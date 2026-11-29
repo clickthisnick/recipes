@@ -35,7 +35,7 @@ test('the recipe screens render from the select list through cooking', async () 
         },
     };
 
-    await import('../src/file.js');
+    const app = await import('../src/file.js');
     document.dispatchEvent(new window.Event('DOMContentLoaded'));
 
     assert.equal(document.title, 'Recipes');
@@ -105,4 +105,13 @@ test('the recipe screens render from the select list through cooking', async () 
     assert.ok(badges.includes('6m 40s'));
     assert.ok(badges.includes('9m'));
     assert.equal(cooking.includes('32 ounces'), false);
+
+    startOver();
+    document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
+    open('start-cooking');
+    assert.ok(
+        document.body.textContent.includes(
+            `Write today's date: ${app.formatTodayDate()} on the Macadamia Nut Milk bottle with a Sharpie`,
+        ),
+    );
 });

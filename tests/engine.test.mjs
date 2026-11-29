@@ -8,6 +8,7 @@ import {
     createRecipe,
     e,
     formatIngredient,
+    formatTodayDate,
     generateCleanupLabels,
     getSelectedRecipes,
     getServings,
@@ -75,11 +76,53 @@ test('step builders chain dependencies and date labels land after the last use',
     const heat = timerStep('heat milk', 60, { ingredients: [milk], equipment: ['pan'] });
     const recipe = createRecipe('label-test', 'Label test', [heat]);
     assert.equal(recipe.steps.length, 2);
-    assert.match(recipe.steps[1].text, /date/);
+    assert.equal(
+        recipe.steps[1].text,
+        `Write today's date: ${formatTodayDate()} on the Macadamia Nut Milk bottle with a Sharpie`,
+    );
     assert.deepEqual(
         [...walkSteps(recipe.steps)].map((step) => step.type),
         ['timer', 'instruction'],
     );
+});
+
+test('formatTodayDate prints the local calendar date', () => {
+    assert.equal(formatTodayDate(new Date(2026, 10, 28, 12)), 'Sat, Nov 28, 2026');
+    assert.equal(formatTodayDate(new Date(2026, 0, 1, 0, 30)), 'Thu, Jan 1, 2026');
+});
+
+test('a date label reads today when the step is shown', () => {
+    const saturday = Date.UTC(2026, 10, 28, 15);
+    const sunday = Date.UTC(2026, 10, 29, 15);
+    const RealDate = Date;
+    let now = saturday;
+    class ClockDate extends RealDate {
+        /** @param {...unknown} args */
+        constructor(...args) {
+            super(...(args.length === 0 ? [now] : args));
+        }
+
+        /** @returns {number} */
+        static now() {
+            return now;
+        }
+    }
+    globalThis.Date = ClockDate;
+    try {
+        const milk = i.macadamiaNutMilk(1, u.cup);
+        const step = generateCleanupLabels([milk])[0];
+        assert.equal(
+            step.text,
+            "Write today's date: Sat, Nov 28, 2026 on the Macadamia Nut Milk bottle with a Sharpie",
+        );
+        now = sunday;
+        assert.equal(
+            step.text,
+            "Write today's date: Sun, Nov 29, 2026 on the Macadamia Nut Milk bottle with a Sharpie",
+        );
+    } finally {
+        globalThis.Date = RealDate;
+    }
 });
 
 test('the NuWave pan preheats in 2 minutes and other appliances stay at 15', () => {

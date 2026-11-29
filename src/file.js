@@ -585,20 +585,29 @@ export function info(text, opts = {}) {
     return createStep({ type: 'info', text, ...opts });
 }
 
+/** Local calendar date, e.g. "Sat, Nov 28, 2026". @param {Date} [now] @returns {string} */
+export function formatTodayDate(now = new Date()) {
+    return now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 /**
  * @param {Ingredient[]} ingredients
  * @param {Record<string, string>} [customTexts]
  * @returns {Step[]}
  */
-export function generateCleanupLabels(
-    ingredients,
-    customTexts
-) {
-    return ingredients
-        .filter(ing => ing.requiresDateLabel)
-        .map(ing => instruction(
-            customTexts?.[ing.name] ?? `Write today's date on the ${ing.name} bottle with a Sharpie`
-        ));
+export function generateCleanupLabels(ingredients, customTexts) {
+    return ingredients.filter(ing => ing.requiresDateLabel).map(ing => {
+        const text = customTexts?.[ing.name];
+        const step = instruction(text ?? '');
+        // Read at view time, in the viewer's local time zone.
+        if (text === undefined) {
+            Object.defineProperty(step, 'text', {
+                enumerable: true,
+                get: () => `Write today's date: ${formatTodayDate()} on the ${ing.name} bottle with a Sharpie`,
+            });
+        }
+        return step;
+    });
 }
 
 // EQUIPMENT
@@ -3828,15 +3837,9 @@ export const stores = {
 // INGREDIENT FACTORY
 /** @typedef {Partial<IngredientFields>} IngredientDefaults */
 
-// Every ingredient must resolve to real nutrition data - there is no "missing" path. That data
-// can live in exactly one of two places, and the two overloads below are what enforce it at
-// compile time:
-//   1. A single `nutrition` label on the ingredient itself - for a true single product just
-//      sold at multiple retailers (e.g. the same jar of jam at Amazon vs. Whole Foods).
-//   2. `nutrition` on every entry in `products` - for a genuine multi-SKU category (e.g. peanut
-//      butter: Organic Unsweetened / Creamy / Crunchy really do have different macros, so no
-//      single generic number would be honest for whichever variant isn't selected).
-// Passing neither is a compile error, not a silently-missing-data ingredient.
+// Nutrition is required. The overloads below accept one ingredient-level label
+// (the same product sold at several stores) or a label on every product when
+// the variants differ. Passing neither is a compile error.
 /**
  * @overload
  * @param {string} name
