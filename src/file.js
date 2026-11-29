@@ -142,6 +142,8 @@ export function cheapestListing(product) {
  * @property {boolean} [prep]
  * @property {boolean} [prepOnly]
  * @property {string} [linkRecipeId] info steps only: renders a clickable link to another recipe
+ * @property {string} [doneness] gate only: a key of donenessTemps. The question marks where the target goes.
+ * @property {string} [href] page linked from the step. Doneness gates point at meatTemp.html.
  * @property {(...steps: Step[]) => Step} waitFor
  * @property {(...steps: Step[]) => Step} startWhen
  */
@@ -553,6 +555,7 @@ export const Timer = {
     /**
      * Asks `question` immediately. "No" cooks for `retryAmount retryUnit` (with an alarm at
      * the end) and re-asks; "Yes" completes the step. Loops until answered "Yes".
+     * Pass `doneness` to fill the temp mark from donenessTemps and link meatTemp.html.
      * @param {string} question
      * @param {number} retryAmount
      * @param {'s' | 'm' | 'h'} retryUnit
@@ -560,9 +563,38 @@ export const Timer = {
      * @returns {Step}
      */
     gate: (question, retryAmount, retryUnit, opts = {}) => {
-        return createStep({ type: 'gate', text: question, durationSeconds: toSeconds(retryAmount, retryUnit), ...opts });
+        const text = opts.doneness ? donenessText(question, opts.doneness) : question;
+        return createStep({
+            type: 'gate',
+            durationSeconds: toSeconds(retryAmount, retryUnit),
+            ...opts,
+            text,
+            ...(opts.doneness ? { href: MEAT_TEMP_HREF } : {}),
+        });
     },
 };
+
+/** Internal temperatures a doneness gate can cite. Keep these in step with meatTemp.html. */
+export const donenessTemps = {
+    chicken: '165°F',
+    chickenThighs: '175°F',
+    porkShoulder: '195–205°F',
+};
+
+const MEAT_TEMP_HREF = 'meatTemp.html';
+const TEMP_MARK = '{temp}';
+
+/**
+ * @param {string} question
+ * @param {string} key
+ * @returns {string}
+ */
+function donenessText(question, key) {
+    const temp = /** @type {Record<string, string | undefined>} */ (donenessTemps)[key];
+    if (temp === undefined) throw new Error(`Unknown doneness target: ${key}`);
+    if (!question.includes(TEMP_MARK)) throw new Error(`Doneness gate is missing ${TEMP_MARK}: ${question}`);
+    return question.split(TEMP_MARK).join(temp);
+}
 
 /**
  * @param {string} equipmentName
@@ -591,6 +623,54 @@ export function formatTodayDate(now = new Date()) {
 }
 
 /**
+ * Local calendar day shifted by months, then days. A short month clamps to its last day
+ * so Jan 31 plus one month stays in February.
+ * @param {Date} now
+ * @param {number} days
+ * @param {number} months
+ * @returns {Date}
+ */
+function calendarDate(now, days, months) {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (months) {
+        const day = date.getDate();
+        date.setDate(1);
+        date.setMonth(date.getMonth() + months);
+        const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+        date.setDate(Math.min(day, last));
+    }
+    if (days) date.setDate(date.getDate() + days);
+    return date;
+}
+
+/**
+ * Sharpie line for a batch. `days` is fridge life (the recipe's perishableDays).
+ * `freezerMonths` adds the freezer date. Read from the viewer's local calendar.
+ * @param {number} days
+ * @param {{ freezerMonths?: number, now?: Date }} [opts]
+ * @returns {string}
+ */
+export function formatUseByLabel(days, opts = {}) {
+    const now = opts.now ?? new Date();
+    const made = formatTodayDate(now);
+    const fridge = formatTodayDate(calendarDate(now, days, 0));
+    if (!opts.freezerMonths) return `Label: made ${made}, use by ${fridge}`;
+    const frozen = formatTodayDate(calendarDate(now, 0, opts.freezerMonths));
+    return `Label: made ${made}, use by ${fridge} in the fridge or ${frozen} in the freezer`;
+}
+
+/**
+ * Step text read when the step is shown, not when the recipe is defined.
+ * @param {() => string} read
+ * @returns {Step}
+ */
+function labelStep(read) {
+    const step = instruction('');
+    Object.defineProperty(step, 'text', { enumerable: true, get: read });
+    return step;
+}
+
+/**
  * @param {Ingredient[]} ingredients
  * @param {Record<string, string>} [customTexts]
  * @returns {Step[]}
@@ -598,16 +678,20 @@ export function formatTodayDate(now = new Date()) {
 export function generateCleanupLabels(ingredients, customTexts) {
     return ingredients.filter(ing => ing.requiresDateLabel).map(ing => {
         const text = customTexts?.[ing.name];
-        const step = instruction(text ?? '');
+        if (text !== undefined) return instruction(text);
         // Read at view time, in the viewer's local time zone.
-        if (text === undefined) {
-            Object.defineProperty(step, 'text', {
-                enumerable: true,
-                get: () => `Write today's date: ${formatTodayDate()} on the ${ing.name} bottle with a Sharpie`,
-            });
-        }
-        return step;
+        return labelStep(() => `Write today's date: ${formatTodayDate()} on the ${ing.name} bottle with a Sharpie`);
     });
+}
+
+/**
+ * Sharpie use-by label for a recipe with perishableDays. Place it after portioning.
+ * @param {number} days
+ * @param {{ freezerMonths?: number }} [opts]
+ * @returns {Step}
+ */
+export function useByLabel(days, opts = {}) {
+    return labelStep(() => formatUseByLabel(days, opts));
 }
 
 // EQUIPMENT
@@ -3178,8 +3262,20 @@ function renderGateQuestion(step, panel, onDone) {
             },
         },
     });
+    const question = h('div', { class: 'gate-question' });
+    question.append(step.text);
+    if (step.href) {
+        question.appendChild(h('a', {
+            class: 'info-step-link',
+            href: step.href,
+            target: '_blank',
+            rel: 'noopener',
+            text: 'Meat temperature chart',
+            on: { click: (ev) => ev.stopPropagation() },
+        }));
+    }
     panel.append(
-        h('div', { class: 'gate-question', text: step.text }),
+        question,
         ...(runCount > 0 ? [h('div', { class: 'gate-run-count', text: `Checked ${runCount}×` })] : []),
         h('div', { class: 'gate-button-row' },
             answer('gate-yes-btn', 'Yes', () => completeTimer(step, panel, onDone)),
@@ -3867,10 +3963,6 @@ function ingredientFactory(name, defaults = {}) {
 
 // ITEMS
 export const i = {
-    // No nutrition available yet - a real fruit with meaningful calories/carbs, so a zero
-    // placeholder would be actively misleading.
-    // Generic/typical nutrition (not from this listing's own label) - a standard whole
-    // grapefruit, ~236g. Real produce values, just not brand-specific.
     grapefruit: ingredientFactory('Pink Grapefruit', {
         products: [{
             brand: 'Organic', variant: 'Red Grapefruit', size: 1, sizeUnit: u.unit,
@@ -3881,8 +3973,6 @@ export const i = {
         }],
     }),
 
-    // Nutrition zeroed at the user's request - vinegar is close enough to calorie-free at
-    // typical usage to be a defensible placeholder (same reasoning as whiteVinegar above).
     champagneVinegar: ingredientFactory('Champagne Vinegar', {
         products: [{
             brand: 'O Olive Oil & Vinegar', variant: 'California Champagne Vinegar', size: 10.1, sizeUnit: u.fluidOunce,
@@ -3893,8 +3983,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - salt is essentially
-    // pure sodium chloride regardless of brand, so ~2300mg sodium/tsp is a standard real value.
     seaSalt: ingredientFactory('Sea Salt', {
         products: [{
             brand: 'Ancient', variant: 'Spring Salt, Organic', size: 7, sizeUnit: u.ounce, organic: true,
@@ -3905,8 +3993,6 @@ export const i = {
         }],
     }),
 
-    // Nutrition zeroed at the user's request - the label is image-only on Amazon (typical
-    // for dried herbs), so this is a placeholder, not a real (scraped or measured) value.
     rosemary: ingredientFactory('Rosemary', {
         products: [{
             brand: '365', variant: 'Organic', organic: true,
@@ -3917,8 +4003,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard mushroom
-    // values, per roughly one whole king trumpet mushroom (~100g).
     kingOysterMushroom: ingredientFactory('King Trumpet Mushroom', {
         products: [{
             brand: 'Mushroom King Farm', variant: 'Organic Sliced', size: 4, sizeUnit: u.ounce, organic: true,
@@ -3949,8 +4033,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard fennel bulb
-    // values, per one medium bulb (~234g).
     fennel: ingredientFactory('Fennel', {
         products: [{
             brand: 'Organic', size: 1, sizeUnit: u.unit,
@@ -3961,8 +4043,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard radicchio
-    // values, per one head (~350g).
     radicchio: ingredientFactory('Radicchio', {
         products: [{
             brand: 'Organic', size: 1, sizeUnit: u.unit,
@@ -3973,8 +4053,6 @@ export const i = {
         }],
     }),
 
-    // Nutrition zeroed at the user's request - the label is image-only on Amazon (typical
-    // for dried herbs), so this is a placeholder, not a real (scraped or measured) value.
     dillWeed: ingredientFactory('Dill Weed', {
         products: [{
             brand: '365', variant: 'Organic', size: 0.46, sizeUnit: u.ounce, organic: true,
@@ -3985,9 +4063,6 @@ export const i = {
         }],
     }),
 
-    // Nutrition zeroed at the user's request - the label is image-only on Amazon; distilled
-    // white vinegar is also close enough to calorie-free at typical usage to be a defensible
-    // placeholder even so, but flagging same as the others since it's not from a real label.
     whiteVinegar: ingredientFactory('White Vinegar', {
         products: [{
             brand: '365', variant: 'Organic Distilled', size: 32, sizeUnit: u.fluidOunce, organic: true,
@@ -4008,9 +4083,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition - recipes use this by the spray (a mister/pump dose, ~0.2g),
-    // which is genuinely small enough that standard cooking-oil-spray labels round it to
-    // 0 cal/0g fat per spray (the same convention as e.g. PAM) - not a placeholder zero.
     avocadoOil: ingredientFactory('Avocado Oil', {
         shimmerAt: 330,
         products: [{
@@ -4022,8 +4094,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard honey-mustard
-    // dressing values, per 1 tbsp (15g).
     honeyDijonMustard: ingredientFactory('Honey Dijon Mustard', {
         products: [{
             brand: 'SideDish', variant: 'Honey Dijon Dressing', size: 8, sizeUnit: u.fluidOunce,
@@ -4034,8 +4104,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - a standard medium
-    // orange, ~131g.
     orange: ingredientFactory('Orange', {
         products: [{
             brand: 'Organic', variant: 'Valencia', size: 1, sizeUnit: u.unit,
@@ -4046,8 +4114,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard arugula
-    // values, per 100g.
     arugula: ingredientFactory('Arugula', {
         products: [{
             brand: '365', variant: 'Organic Baby Arugula Salad', size: 5, sizeUnit: u.ounce, organic: true,
@@ -4081,8 +4147,6 @@ export const i = {
         }],
     }),
 
-    // Nutrition zeroed at the user's request - Amazon's label for this listing is
-    // image-only, so this is a placeholder, not a real (scraped or measured) value.
     garlicPowder: ingredientFactory('Garlic Powder', {
         products: [{
             brand: '365', variant: 'Organic', size: 2.33, sizeUnit: u.ounce, organic: true,
@@ -4093,8 +4157,6 @@ export const i = {
         }],
     }),
 
-    // Nutrition zeroed at the user's request - Amazon's label for this listing is
-    // image-only, so this is a placeholder, not a real (scraped or measured) value.
     onionPowder: ingredientFactory('Onion Powder', {
         products: [{
             brand: '365', variant: 'Organic', size: 2.33, sizeUnit: u.ounce, organic: true,
@@ -4105,9 +4167,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard mayonnaise
-    // values, scaled up from a typical ~94 cal/tbsp to a full cup (16 tbsp), matching how
-    // this ingredient is actually consumed in the one recipe that uses it.
     mayonnaise: ingredientFactory('Mayonnaise', {
         products: [{
             brand: '365', variant: 'Organic Squeezable', size: 11.2, sizeUnit: u.fluidOunce, organic: true,
@@ -4128,9 +4187,6 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard plant-based
-    // Italian sausage values, scaled to the whole 10oz (283g) package (recipe consumes it as
-    // "1 bag").
     abbotPeaItalianSausage: ingredientFactory('Abbot\'s Plant-Based Italian Sausage', {
         products: [{
             brand: "Abbot's", size: 10, sizeUnit: u.ounce,
@@ -4163,11 +4219,6 @@ export const i = {
         }],
     }),
 
-    // No nutrition available yet - Amazon didn't expose a text nutrition table for this
-    // listing (baking soda is chemically invariant across brands, but serving-size
-    // conventions differ enough between labels that a real one is still needed here).
-    // Nutrition zeroed at the user's request - no text nutrition table was available for
-    // this listing, so this is a placeholder, not a real (scraped or measured) value.
     bakingSoda: ingredientFactory('Baking Soda', {
         products: [{
             brand: 'Arm & Hammer', size: 16, sizeUnit: u.ounce,
@@ -4188,8 +4239,6 @@ export const i = {
         }],
     }),
 
-    // Nutrition zeroed at the user's request - the label is image-only on Amazon (typical
-    // for dried herbs), so this is a placeholder, not a real (scraped or measured) value.
     parsleyFlakes: ingredientFactory('Parsley Flakes', {
         products: [{
             brand: '365', variant: 'Organic Parsley', size: 0.24, sizeUnit: u.ounce, organic: true,
@@ -4220,8 +4269,6 @@ export const i = {
         },
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard onion values,
-    // per 1 tbsp minced (~10g), matching how this ingredient is actually used in recipes.
     whiteOnion: ingredientFactory('White Onion', {
         products: [{
             brand: 'Organic', size: 1, sizeUnit: u.unit,
@@ -4232,8 +4279,6 @@ export const i = {
         }],
     }),
 
-    // Nutrition zeroed at the user's request - Amazon's label for these listings is
-    // image-only, so this is a placeholder, not a real (scraped or measured) value.
     blackPepper: ingredientFactory('Black Pepper', {
         products: [{
             brand: '365', variant: 'Organic Ground (1.8 oz)', size: 1.8, sizeUnit: u.ounce, organic: true,
@@ -4403,16 +4448,12 @@ export const i = {
         },
     }),
 
-    // Generic/typical nutrition - standard USDA values for cooked quinoa, per 1 cup (~185g).
     quinoa: ingredientFactory('Cooked Quinoa', {
         nutrition: {
             [u.cup.name]: { servings: 1, servingSize: 1, calories: 222, fat: 3.6, saturatedFat: 0.4, transFat: 0, cholesterol: 0, carbs: 39, sodium: 13, sugar: 1.6, protein: 8.1, fiber: 5.2 },
         },
     }),
 
-    // Generic/typical nutrition - standard USDA values for canned black beans, drained,
-    // per 1 cup. One 15 oz (425 g) can yields ~1.5 cups drained, which is how the recipe
-    // measures it.
     blackBean: ingredientFactory('Black Beans', {
         nutrition: {
             [u.cup.name]: { servings: 1, servingSize: 1, calories: 218, fat: 0.9, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 40, sodium: 460, sugar: 1, protein: 14.5, fiber: 16.6 },
@@ -4628,8 +4669,6 @@ export const i = {
         },
     }),
 
-    // Generic/typical nutrition (not from a specific brand's label) - standard black brewed
-    // coffee per USDA data, brand-agnostic since cold brew is commonly home-brewed.
     coldBrewCoffee: ingredientFactory('Cold Brew Coffee', {
         nutrition: {
             [u.fluidOunce.name]: { servings: 1, servingSize: 8, calories: 5, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 5, sugar: 0, protein: 1, fiber: 0 },
@@ -5367,6 +5406,7 @@ withPlan(createRecipe(
         }));
         s(Timer.set(2, 'h', 'Refrigerate for at least 2 hours', { equipment: [pan.name] }));
         s(instruction('Cut into 10 equal bars'));
+        s(useByLabel(14));
         s(info('No baking needed. Since the bars use water, not milk, they stay shelf-stable. If they are soft, chill them longer before cutting.'));
 
         return steps;
@@ -5497,6 +5537,7 @@ registerRecipe(withPlan(createRecipe(
             ingredients: [BLENDED],
         }));
         s(instruction('Taste and adjust seasoning if needed, then cap and refrigerate'));
+        s(useByLabel(14));
         return steps;
     })(),
     'Sauces',
@@ -5661,8 +5702,8 @@ registerGroup('Dinner', [
         s(pan.flip());
         s(pan.cook('Sear second side, uncovered - golden crust, no lid', time.minutes(5), 325));
         s(instruction(`Cover the pan with the lid over ${formatIngredient(SAUSAGES)}`, { equipment: [pan.name], ingredients: [SAUSAGES] }));
-        s(pan.cook('Cook with the lid on until the sausages reach 165°F in the center', time.minutes(6), 325));
-        s(Timer.gate('Are the sausages at least 165°F in the center?', 2, 'm', { ingredients: [SAUSAGES], equipment: [pan.name] }));
+        s(pan.cook(`Cook with the lid on until the sausages reach ${donenessTemps.chicken} in the center`, time.minutes(6), 325));
+        s(Timer.gate('Are the sausages at least {temp} in the center?', 2, 'm', { doneness: 'chicken', ingredients: [SAUSAGES], equipment: [pan.name] }));
         s(instruction('Remove the lid and rest the sausages 5 minutes before serving', { equipment: [pan.name], ingredients: [SAUSAGES] }));
         s(Timer.set(5, 'm', 'Rest before serving', { equipment: [pan.name], ingredients: [SAUSAGES] }));
 
@@ -5690,7 +5731,7 @@ registerGroup('Dinner', [
         s(pot.stir());
         s(pot.cook('Cook spaghetti (second half)', time.minutes(7), 7));
         s(pan.add([i.spaghettiSauce(1, u.bag)]));
-        s(pan.cook('Simmer sauce with sausage', time.minutes(5) * 60, 7));
+        s(pan.cook('Simmer sauce with sausage', time.minutes(5), 7));
 
         return steps;
     })()),
@@ -5864,7 +5905,7 @@ registerGroup('Dinner', [
         s(pan.flip());
         s(pan.cook('Cook second side, covered', time.minutes(6), 325));
         s(instruction('Remove lid', { equipment: [pan.name] }));
-        s(Timer.gate('Is the thickest thigh at least 175°F?', 2, 'm', { ingredients: [THIGHS], equipment: [pan.name] }));
+        s(Timer.gate('Is the thickest thigh at least {temp}?', 2, 'm', { doneness: 'chickenThighs', ingredients: [THIGHS], equipment: [pan.name] }));
         s(Timer.set(5, 'm', `Rest ${THIGHS.name} before eating`, { ingredients: [THIGHS], equipment: [pan.name] }));
 
         return steps;
@@ -6018,10 +6059,12 @@ registerGroup('Dinner', [
             ingredients: [i.oliveOil(1, u.spray)],
         }));
 
+        s(oven.preheat(375));
         s(oven.cook('Bake until golden and set', time.minutes(15), 375));
         s(instruction('Flip the patties', { equipment: [oven.name] }));
         s(oven.cook('Bake until edges are golden', time.minutes(10), 375));
         s(Timer.gate('Are the edges golden?', 2, 'm', { equipment: [oven.name] }));
+        s(useByLabel(4, { freezerMonths: 1 }));
 
         return steps;
     })()), { planMinutes: 20, portable: false, prepMinutes: 25, perishableDays: 4 }),
@@ -6058,7 +6101,7 @@ registerGroup('Dinner', [
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
 
-        s(info('For a 2 lb pork shoulder. Set the NuWave to 375°F, brown the pork uncovered, then cook it covered at 225°F for 2–3 hours until it hits 195–205°F inside.'));
+        s(info(`For a 2 lb pork shoulder. Set the NuWave to 375°F, brown the pork uncovered, then cook it covered at 225°F for 2–3 hours until it hits ${donenessTemps.porkShoulder} inside.`));
 
         s(pan.setTemp(375));
         s(pan.addOil(i.avocadoOil(1, u.spray), 'a little oil for browning'));
@@ -6083,10 +6126,10 @@ registerGroup('Dinner', [
         s(instruction(`Turn ${formatIngredient(PORK)} and add water if it gets low`, { equipment: [pan.name], ingredients: [PORK, i.water(1, u.cup)] }));
         s(pan.cook('Cook covered, second half', time.minutes(60), 225));
         s(Timer.gate('Can a fork twist easily in the meat?', 15, 'm', { equipment: [pan.name], ingredients: [PORK] }));
-        s(instruction(`Check the center temperature - it should read 195–205°F. Add water if it gets low`, {
+        s(instruction(`Check the center temperature - it should read ${donenessTemps.porkShoulder}. Add 1 cup of water if it gets low`, {
             equipment: [pan.name], ingredients: [PORK, i.water(1, u.cup)],
         }));
-        s(Timer.gate('Is the pork at 195–205°F in the center?', 15, 'm', { equipment: [pan.name], ingredients: [PORK] }));
+        s(Timer.gate('Is the pork at {temp} in the center?', 15, 'm', { doneness: 'porkShoulder', equipment: [pan.name], ingredients: [PORK] }));
         s(Timer.set(10, 'm', 'Rest before serving', { equipment: [pan.name], ingredients: [PORK] }));
 
         return steps;
@@ -6124,6 +6167,8 @@ registerGroup('Dinner', [
             s(Timer.set(15, 'm', 'Simmer at 215°F until the berries pop - start checking at 10 minutes', { equipment: [pot.name], ingredients: [CRANBERRIES, SUGAR, ORANGE_JUICE, WATER, ZEST, SALT] }));
             s(Timer.gate('Have the berries popped?', 3, 'm', { equipment: [pot.name], ingredients: [CRANBERRIES, SUGAR, ORANGE_JUICE, WATER, ZEST, SALT] }));
             s(Timer.set(30, 'm', 'Let cool until lukewarm or room temperature (about 30 minutes)', { equipment: [pot.name], ingredients: [CRANBERRIES, SUGAR, ORANGE_JUICE, WATER, ZEST, SALT] }));
+            s(instruction('Portion into containers'));
+            s(useByLabel(10));
 
             return steps;
         })(),
@@ -6182,6 +6227,7 @@ registerGroup('Lentils', [
         s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
         s(Timer.set(10, 'm', 'Let lentils cool', { ingredients: [LENTILS] }));
         s(Timer.set(10, 'm', 'Portion cooked lentils into thirds (~139g each) into three stainless steel containers', { equipment: [pot.name], ingredients: [LENTILS] }));
+        s(useByLabel(3));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
         return steps;
     })()), { planMinutes: 3, portable: true, prepMinutes: 24, perishableDays: 3, sortOrder: 0 }),
@@ -6203,6 +6249,7 @@ registerGroup('Lentils', [
         s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
         s(Timer.set(10, 'm', 'Let lentils cool', { ingredients: [LENTILS] }));
         s(instruction('Portion cooked lentils in half (~165g each) into two stainless steel containers', { ingredients: [LENTILS] }));
+        s(useByLabel(3));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
         return steps;
     })()), { planMinutes: 3, portable: true, prepMinutes: 24, perishableDays: 3, sortOrder: 1, hidden: true }),
@@ -6223,6 +6270,7 @@ registerGroup('Lentils', [
         s(Timer.set(21, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
         s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
         s(instruction('Portion 65g cooked lentils into stainless steel container', { ingredients: [LENTILS] }));
+        s(useByLabel(3));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
         return steps;
     })()), { planMinutes: 3, portable: true, prepMinutes: 21, perishableDays: 3, sortOrder: 2 }),
@@ -6242,6 +6290,7 @@ registerGroup('Lentils', [
         s(Timer.set(21, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
         s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
         s(instruction('Portion 65g cooked lentils into stainless steel container', { ingredients: [LENTILS] }));
+        s(useByLabel(3));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
         return steps;
     })()), { planMinutes: 3, portable: true, prepMinutes: 21, perishableDays: 3, sortOrder: 3, hidden: true }),

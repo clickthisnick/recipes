@@ -8,7 +8,9 @@ import {
     createRecipe,
     e,
     formatIngredient,
+    donenessTemps,
     formatTodayDate,
+    formatUseByLabel,
     generateCleanupLabels,
     getSelectedRecipes,
     getServings,
@@ -24,6 +26,7 @@ import {
     time,
     timerStep,
     u,
+    useByLabel,
     walkSteps,
 } from '../src/file.js';
 
@@ -89,6 +92,64 @@ test('step builders chain dependencies and date labels land after the last use',
 test('formatTodayDate prints the local calendar date', () => {
     assert.equal(formatTodayDate(new Date(2026, 10, 28, 12)), 'Sat, Nov 28, 2026');
     assert.equal(formatTodayDate(new Date(2026, 0, 1, 0, 30)), 'Thu, Jan 1, 2026');
+});
+
+test('a use-by label is today plus fridge life, read when the step is shown', () => {
+    const saturday = new Date(2026, 10, 28, 12);
+    assert.equal(formatUseByLabel(3, { now: saturday }), 'Label: made Sat, Nov 28, 2026, use by Tue, Dec 1, 2026');
+    assert.equal(
+        formatUseByLabel(4, { freezerMonths: 1, now: saturday }),
+        'Label: made Sat, Nov 28, 2026, use by Wed, Dec 2, 2026 in the fridge or Mon, Dec 28, 2026 in the freezer',
+    );
+    const monthEnd = new Date(2026, 0, 31, 12);
+    assert.equal(
+        formatUseByLabel(4, { freezerMonths: 1, now: monthEnd }),
+        `Label: made ${formatTodayDate(monthEnd)}, use by ${formatTodayDate(new Date(2026, 1, 4, 12))} in the fridge or ${formatTodayDate(new Date(2026, 1, 28, 12))} in the freezer`,
+    );
+
+    const RealDate = Date;
+    let now = Date.UTC(2026, 10, 28, 15);
+    class ClockDate extends RealDate {
+        /** @param {...unknown} args */
+        constructor(...args) {
+            super(...(args.length === 0 ? [now] : args));
+        }
+
+        /** @returns {number} */
+        static now() {
+            return now;
+        }
+    }
+    globalThis.Date = ClockDate;
+    try {
+        const step = useByLabel(3);
+        assert.equal(step.text, 'Label: made Sat, Nov 28, 2026, use by Tue, Dec 1, 2026');
+        now = Date.UTC(2026, 10, 29, 15);
+        assert.equal(step.text, 'Label: made Sun, Nov 29, 2026, use by Wed, Dec 2, 2026');
+    } finally {
+        globalThis.Date = RealDate;
+    }
+});
+
+test('a doneness gate cites the shared table and links the meat chart', () => {
+    assert.equal(donenessTemps.chicken, '165°F');
+    assert.equal(donenessTemps.chickenThighs, '175°F');
+    assert.equal(donenessTemps.porkShoulder, '195–205°F');
+    const gate = Timer.gate('Are the sausages at least {temp} in the center?', 2, 'm', { doneness: 'chicken' });
+    assert.equal(gate.text, 'Are the sausages at least 165°F in the center?');
+    assert.equal(gate.href, 'meatTemp.html');
+    assert.equal(gate.doneness, 'chicken');
+    assert.equal(
+        Timer.gate('Is the thickest thigh at least {temp}?', 2, 'm', { doneness: 'chickenThighs' }).text,
+        'Is the thickest thigh at least 175°F?',
+    );
+    assert.equal(
+        Timer.gate('Is the pork at {temp} in the center?', 15, 'm', { doneness: 'porkShoulder' }).text,
+        'Is the pork at 195–205°F in the center?',
+    );
+    assert.equal(Timer.gate('set?', 30, 's').href, undefined);
+    assert.throws(() => Timer.gate('Ready?', 1, 'm', { doneness: 'tofu' }), /Unknown doneness target/);
+    assert.throws(() => Timer.gate('Ready?', 1, 'm', { doneness: 'chicken' }), /missing \{temp\}/);
 });
 
 test('a date label reads today when the step is shown', () => {

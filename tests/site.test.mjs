@@ -17,6 +17,7 @@ import {
     cheapestListing,
     convertUnits,
     convertWithDensity,
+    donenessTemps,
     formatIngredient,
     i,
     normalizeInventory,
@@ -29,6 +30,16 @@ import {
 const require = createRequire(import.meta.url);
 const { requestPath, resolveSafePath } = require('../scripts/static-path.js');
 const root = resolve('fixtures-root');
+
+test('doneness targets match the meat temperature chart', () => {
+    const chart = readFileSync(new URL('../meatTemp.html', import.meta.url), 'utf8');
+    assert.match(chart, /<th scope="row">Chicken<\/th>\s*<td>165&#8457;/);
+    assert.match(chart, /<th scope="row">Chicken thighs<\/th>\s*<td>175&#8457;/);
+    assert.match(chart, /<th scope="row">Pork shoulder<\/th>\s*<td>195&#8457; - 205&#8457;/);
+    assert.equal(donenessTemps.chicken, '165°F');
+    assert.equal(donenessTemps.chickenThighs, '175°F');
+    assert.equal(donenessTemps.porkShoulder, '195–205°F');
+});
 
 test('gallon math follows the chart instead of drifting constants', () => {
     assert.equal(gallonsDrank(3.78, 0).gallons, 1);

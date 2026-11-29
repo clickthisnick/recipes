@@ -114,4 +114,89 @@ test('the recipe screens render from the select list through cooking', async () 
             `Write today's date: ${app.formatTodayDate()} on the Macadamia Nut Milk bottle with a Sharpie`,
         ),
     );
+
+    const cookRecipe = (id, query) => {
+        startOver();
+        if (query) {
+            const search = document.querySelector('#recipe-search');
+            search.value = query;
+            search.dispatchEvent(new window.Event('input', { bubbles: true }));
+        }
+        const button = document.querySelector(`[data-testid="recipe-${id}"]`);
+        assert.ok(button, id);
+        button.click();
+        open('start-cooking');
+    };
+    const showsLabel = (days, opts) => {
+        const label = app.formatUseByLabel(days, opts);
+        assert.ok(document.body.textContent.includes(label), label);
+        return label;
+    };
+
+    cookRecipe('ing-black-lentils-induction-195g');
+    const lentilBatch = document.body.textContent;
+    const lentilLabel = showsLabel(3);
+    assert.ok(lentilBatch.indexOf('Portion cooked lentils into thirds') < lentilBatch.indexOf(lentilLabel));
+    assert.ok(lentilBatch.indexOf(lentilLabel) < lentilBatch.indexOf('Rinse pot'));
+
+    cookRecipe('ing-black-lentils-induction-130g', '130g');
+    const half = document.body.textContent;
+    const halfLabel = showsLabel(3);
+    assert.ok(half.indexOf('Portion cooked lentils in half') < half.indexOf(halfLabel));
+
+    cookRecipe('ing-black-lentils-induction');
+    showsLabel(3);
+    cookRecipe('ing-black-lentils-gas', 'Gas Stovetop');
+    showsLabel(3);
+
+    cookRecipe('cranberry-sauce-serves-24');
+    const cranberry = document.body.textContent;
+    const cranberryLabel = showsLabel(10);
+    assert.ok(cranberry.indexOf('Portion into containers') < cranberry.indexOf(cranberryLabel));
+
+    cookRecipe('shelf-stable-vanilla-chip-chewy-granola-bars');
+    const bars = document.body.textContent;
+    const barLabel = showsLabel(14);
+    assert.ok(bars.indexOf('Cut into 10 equal bars') < bars.indexOf(barLabel));
+
+    cookRecipe('taco-ames-hot-sauce');
+    const sauce = document.body.textContent;
+    const sauceLabel = showsLabel(14);
+    assert.ok(sauce.indexOf('cap and refrigerate') < sauce.indexOf(sauceLabel));
+
+    cookRecipe('quinoa-falafel');
+    const falafel = document.body.textContent;
+    const falafelLabel = showsLabel(4, { freezerMonths: 1 });
+    const preheatAt = falafel.indexOf('Preheat oven to 375°');
+    const bakeAt = falafel.indexOf('Bake until golden and set');
+    assert.ok(preheatAt !== -1 && preheatAt < bakeAt);
+    assert.ok(bakeAt < falafel.indexOf(falafelLabel));
+    const falafelPreheat = [...document.querySelectorAll('.panel')].find((panel) =>
+        panel.textContent.includes('Preheat oven to 375°'),
+    );
+    assert.equal(falafelPreheat.querySelector('.timer-duration-badge').textContent, '15m');
+    const golden = [...document.querySelectorAll('.gate-question')].find((el) =>
+        el.textContent.includes('edges golden'),
+    );
+    assert.equal(golden.querySelector('a'), null);
+
+    const showsTarget = (id, sentence) => {
+        cookRecipe(id);
+        const gate = [...document.querySelectorAll('.gate-question')].find((el) => el.textContent.includes(sentence));
+        assert.ok(gate, sentence);
+        const link = gate.querySelector('a');
+        assert.equal(link.textContent, 'Meat temperature chart');
+        assert.equal(link.target, '_blank');
+        assert.ok(link.getAttribute('href') === 'meatTemp.html' || link.href.endsWith('meatTemp.html'));
+        link.click();
+    };
+    showsTarget('pan-seared-chicken-sausage', 'Are the sausages at least 165°F in the center?');
+    showsTarget('nuwave-chicken-thighs', 'Is the thickest thigh at least 175°F?');
+    showsTarget('nuwave-pork-shoulder', 'Is the pork at 195–205°F in the center?');
+
+    cookRecipe('abbot-pea-protein-spaghetti');
+    const simmer = [...document.querySelectorAll('.panel')].find((panel) =>
+        panel.textContent.includes('Simmer sauce with sausage'),
+    );
+    assert.equal(simmer.querySelector('.timer-duration-badge').textContent, '5m');
 });
