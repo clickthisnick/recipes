@@ -1203,9 +1203,99 @@ export function createRecipe(
     return { id, name, steps, group, estimatedMinutes };
 }
 
+/**
+ * Copy a recipe and multiply every finite ingredient quantity by `factor`.
+ * Amounts written with formatIngredient stay in the step text, plurals included
+ * (1 cup becomes 2 cups, 1 Egg becomes 2 Eggs). Any other quantity is copied
+ * unchanged, and the original recipe is left as it was.
+ * @param {Recipe} recipe
+ * @param {number} factor
+ * @param {{ id?: string, name?: string }} [overrides]
+ * @returns {Recipe}
+ */
+export function scale(recipe, factor, overrides = {}) {
+    const id = overrides.id ?? recipe.id;
+    const name = overrides.name ?? recipe.name;
+    /** @type {Map<Ingredient, Ingredient>} */
+    const copies = new Map();
+    /**
+     * @param {Ingredient} ing
+     * @returns {Ingredient}
+     */
+    function copyIng(ing) {
+        const hit = copies.get(ing);
+        if (hit) return hit;
+        const quantity = typeof ing.quantity === 'number' && Number.isFinite(ing.quantity) ? ing.quantity * factor : ing.quantity;
+        const copy = /** @type {Ingredient} */ ({ ...ing, quantity });
+        copy.rename = (newName) => { copy.name = newName; };
+        copies.set(ing, copy);
+        const parts = /** @type {{ _constituents?: Ingredient[] }} */ (ing)._constituents;
+        if (Array.isArray(parts)) /** @type {{ _constituents?: Ingredient[] }} */ (copy)._constituents = parts.map(copyIng);
+        return copy;
+    }
+    for (const step of walkSteps(recipe.steps)) for (const ing of step.ingredients ?? []) copyIng(ing);
+    const pairs = [...copies].flatMap(([from, to]) => {
+        const before = formatIngredient(from);
+        const after = formatIngredient(to);
+        return before && before !== after ? [{ before, after }] : [];
+    }).sort((a, b) => b.before.length - a.before.length);
+    const pattern = pairs.length === 0 ? null : new RegExp(pairs.map((pair) => pair.before.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+    /**
+     * @param {string} text
+     * @returns {string}
+     */
+    function rewrite(text) {
+        if (!pattern) return text;
+        return text.replace(pattern, (match) => pairs.find((pair) => pair.before === match)?.after ?? match);
+    }
+    /** @type {Map<number, number>} */
+    const ids = new Map();
+    /** @type {Map<Step, { waitForIds?: number[], startWhenIds?: number[] }>} */
+    const links = new Map();
+    /**
+     * @param {Step} step
+     * @returns {Step}
+     */
+    function copyStep(step) {
+        const text = Object.getOwnPropertyDescriptor(step, 'text');
+        /** @type {Partial<Step> & { type: StepType, text: string }} */
+        const input = {
+            type: step.type,
+            text: text?.get ? '' : rewrite(step.text),
+            equipment: [...(step.equipment ?? [])],
+            ingredients: (step.ingredients ?? []).map(copyIng),
+            children: (step.children ?? []).map(copyStep),
+            recipeId: id,
+        };
+        if (step.durationSeconds !== undefined) input.durationSeconds = step.durationSeconds;
+        if (step.prep) input.prep = true;
+        if (step.prepOnly) input.prepOnly = true;
+        if (step.linkRecipeId) input.linkRecipeId = step.linkRecipeId;
+        const created = createStep(input);
+        if (text?.get) Object.defineProperty(created, 'text', text);
+        ids.set(step.id, created.id);
+        links.set(created, { waitForIds: step.waitForIds, startWhenIds: step.startWhenIds });
+        return created;
+    }
+    const steps = recipe.steps.map(copyStep);
+    for (const step of walkSteps(steps)) {
+        const link = links.get(step);
+        /** @param {number} oldId @returns {number} */
+        const mapId = (oldId) => ids.get(oldId) ?? oldId;
+        if (link?.waitForIds?.length) step.waitForIds = link.waitForIds.map(mapId);
+        if (link?.startWhenIds?.length) step.startWhenIds = link.startWhenIds.map(mapId);
+    }
+    return { ...recipe, ...overrides, id, name, steps };
+}
+
 /** @param {Recipe} recipe */
 export function registerRecipe(recipe) {
     state.recipes.set(recipe.id, recipe);
+}
+
+/** @param {string} id @returns {Recipe | undefined} */
+export function recipeById(id) {
+    return state.recipes.get(id);
 }
 
 /**
@@ -5113,13 +5203,12 @@ export const i = {
 };
 
 // RECIPES
-registerGroup('Breakfast', [
-    withPlan(createRecipe('blueprint-smoothie', 'Blueprint Smoothie (Nutribullet, 1 serving)', (() => {
+const blueprintSmoothie = withPlan(createRecipe('blueprint-smoothie', 'Blueprint Smoothie (Nutribullet, 1 serving)', (() => {
         const mixer = e.bulletMixer();
         const bag = e.siliconeBag('OXO silicone bag');
         const knife = e.knife();
         const board = e.cuttingBoard();
-        const MACADAMIA_MILK = i.macadamiaNutMilk(1.25, u.cup);
+        const MACADAMIA_MILK = i.macadamiaNutMilk(1.5, u.cup);
         const MACADAMIA_NUT  = i.macadamiaNut(0.25, u.cup);
         const CHERRY         = i.cherry(3, u.unit);
         const BERRY_BLEND    = i.antiOxidantBerryBlend(0.5, u.cup);
@@ -5175,83 +5264,17 @@ registerGroup('Breakfast', [
         s(mixer.mix());
 
         return steps;
-    })(), undefined, 8), { planMinutes: 8, portable: false, prepMinutes: 75 }),
-    withPlan(createRecipe('blueprint-smoothie-nuwave', 'Blueprint Smoothie (Nuwave) (x2)', (() => {
-        const mixer = e.bulletMixer();
-        const bagA = e.siliconeBag('OXO silicone bag 1');
-        const bagB = e.siliconeBag('OXO silicone bag 2');
-        const knife = e.knife();
-        const board = e.cuttingBoard();
-        const MACADAMIA_MILK = i.macadamiaNutMilk(2.5, u.cup);
-        const MACADAMIA_NUT  = i.macadamiaNut(0.5, u.cup);
-        const LEMON          = i.lemonJuice(4, u.tbsp);
-        const NIBS           = i.cocoaNibs(2, u.tsp);
-        const CHIA           = i.chiaSeed(2, u.tsp);
-        const HEMP           = i.hempSeed(2, u.tbsp);
-        const VANILLA        = i.vanillaExtract(0.5, u.tsp);
-        const BANANA_A = i.banana(1, u.unit);
-        const BANANA_B = i.banana(1, u.unit);
-        const CHERRY_A = i.cherry(3, u.unit);
-        const CHERRY_B = i.cherry(3, u.unit);
-        const BERRY_A  = i.antiOxidantBerryBlend(0.5, u.cup);
-        const BERRY_B  = i.antiOxidantBerryBlend(0.5, u.cup);
-        const KALE_A   = i.kale(0.5, u.cup);
-        const KALE_B   = i.kale(0.5, u.cup);
-        const SPINACH_A = i.spinach(0.25, u.cup);
-        const SPINACH_B = i.spinach(0.25, u.cup);
-        const CELERY_A = i.celery(1, u.unit);
-        const CELERY_B = i.celery(1, u.unit);
-        const PACK_A = [BANANA_A, CHERRY_A, BERRY_A, KALE_A, SPINACH_A, CELERY_A];
-        const PACK_B = [BANANA_B, CHERRY_B, BERRY_B, KALE_B, SPINACH_B, CELERY_B];
-        /** @type {Step[]} */
-        const steps = [];
-        /** @param {...Step} newSteps */
-        const s = (...newSteps) => steps.push(...newSteps);
+    })(), undefined, 8), { planMinutes: 8, portable: false, prepMinutes: 75 });
 
-        s(info(`Use two ${bagA.name.replace(' 1', '')}s, one serving of produce in each, not one double bag. For the week, repeat the tray-freeze and flat-bag steps once per smoothie. Keep the macadamia nuts, cocoa nibs, chia, and hemp out of the freezer and pre-portion one serving of them into a small pantry jar.`));
-        s(prepOnly(`Slice ${formatIngredient(BANANA_A)} for each bag`, {
-            ingredients: [BANANA_A, BANANA_B], equipment: [knife.name, board.name],
-        }));
-        s(prepOnly(`Pat ${formatIngredient(KALE_A)}, ${formatIngredient(SPINACH_A)}, and ${formatIngredient(CELERY_A)} dry for each bag`, {
-            ingredients: [KALE_A, KALE_B, SPINACH_A, SPINACH_B, CELERY_A, CELERY_B],
-        }));
-        s(prepOnly(`Chop ${formatIngredient(CELERY_A)} into about ½-inch pieces for each bag`, {
-            ingredients: [CELERY_A, CELERY_B], equipment: [knife.name, board.name],
-        }));
-        s(prepOnly(`Line a sheet pan with parchment and spread ${formatIngredient(BANANA_A)}, ${formatIngredient(CHERRY_A)}, and ${formatIngredient(BERRY_A)} per bag in a single layer so the pieces do not touch`, {
-            ingredients: [BANANA_A, BANANA_B, CHERRY_A, CHERRY_B, BERRY_A, BERRY_B], equipment: ['sheet pan'],
-        }));
-        const freezeTray = Timer.set(1, 'h', 'Freeze the fruit on the tray until the pieces are firm and separate', {
-            equipment: ['sheet pan'],
-            ingredients: [BANANA_A, BANANA_B, CHERRY_A, CHERRY_B, BERRY_A, BERRY_B],
-        });
-        freezeTray.prep = true;
-        freezeTray.prepOnly = true;
-        s(freezeTray);
-        const bagPrepA = bagA.add(PACK_A);
-        bagPrepA.prep = true;
-        bagPrepA.prepOnly = true;
-        s(bagPrepA);
-        const bagPrepB = bagB.add(PACK_B);
-        bagPrepB.prep = true;
-        bagPrepB.prepOnly = true;
-        s(bagPrepB);
-        s(prepOnly(`Press the air out of ${bagA.name} and ${bagB.name}, seal them, and freeze each bag flat`, {
-            equipment: [bagA.name, bagB.name],
-        }));
+// Doubled from the single. Id and Nuwave title stay. The old 2x also used two bags and a 90s Nut Milk setting.
+const blueprintSmoothie2x = scale(blueprintSmoothie, 2, {
+    id: 'blueprint-smoothie-nuwave',
+    name: 'Blueprint Smoothie (Nuwave) (x2)',
+});
 
-        s(mixer.add([MACADAMIA_MILK, MACADAMIA_NUT, LEMON, NIBS, CHIA, HEMP, VANILLA]));
-        s(Timer.set(90, 's', 'Use Nut Milk setting', { equipment: [mixer.name], ingredients: [MACADAMIA_MILK] }));
-        s(instruction(`Snap ${bagA.name} and ${bagB.name} apart by hand so each frozen pack breaks into pieces`, {
-            equipment: [bagA.name, bagB.name],
-        }));
-        s(bagA.transfer(mixer, PACK_A));
-        s(bagB.transfer(mixer, PACK_B));
-        s(Timer.set(4, 'm', 'Let the frozen packs sit in the cup (3–5 min)', { equipment: [mixer.name] }));
-        s(mixer.mix());
-
-        return steps;
-    })(), undefined, 8), { planMinutes: 8, portable: false, prepMinutes: 75 }),
+registerGroup('Breakfast', [
+    blueprintSmoothie,
+    blueprintSmoothie2x,
     withPlan(createRecipe('instant-oatmeal-maple-brown-sugar', 'Instant Oatmeal (Maple & Brown Sugar, Lower Sugar)', (() => {
         const bowl   = e.bowl();
         const kettle = e.kettle();
