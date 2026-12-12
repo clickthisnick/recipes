@@ -144,6 +144,8 @@ export function cheapestListing(product) {
  * @property {string} [linkRecipeId] info steps only: renders a clickable link to another recipe
  * @property {string} [doneness] gate only: a key of donenessTemps. The question marks where the target goes.
  * @property {string} [href] page linked from the step. Doneness gates point at meatTemp.html.
+ * @property {number} [temperature] NuWave pan heat steps: the temperature (°F) or heat level set
+ * @property {NuwaveWattage} [wattage] NuWave pan heat steps: the wattage set alongside the temperature
  * @property {(...steps: Step[]) => Step} waitFor
  * @property {(...steps: Step[]) => Step} startWhen
  */
@@ -1035,6 +1037,43 @@ class Equipment {
     }
 }
 
+/**
+ * Wattage level of the NuWave induction pan. It has three levels: 700, 900, and 1500 watts.
+ * @typedef {700 | 900 | 1500} NuwaveWattage
+ */
+
+/** The wattage levels the NuWave pan supports. */
+export const NUWAVE_WATTAGES = /** @type {readonly NuwaveWattage[]} */ ([700, 900, 1500]);
+
+/** Wattage used when a NuWave pan heat step leaves the wattage out. Nicholas's usual setting. */
+export const DEFAULT_NUWAVE_WATTAGE = /** @type {NuwaveWattage} */ (700);
+
+/**
+ * @param {NuwaveWattage | undefined} wattage
+ * @param {string} method
+ * @returns {NuwaveWattage}
+ */
+function resolveNuwaveWattage(wattage, method) {
+    if (wattage === undefined) return DEFAULT_NUWAVE_WATTAGE;
+    if (!NUWAVE_WATTAGES.includes(wattage)) {
+        throw new Error('NuWave pan ' + method + '(): wattage must be 700, 900, or 1500, got ' + String(wattage));
+    }
+    return wattage;
+}
+
+/**
+ * Records the heat setting on a NuWave pan step so the temperature and wattage stay together.
+ * @param {Step} step
+ * @param {number | undefined} temperature
+ * @param {NuwaveWattage} wattage
+ * @returns {Step}
+ */
+function tagNuwaveHeat(step, temperature, wattage) {
+    if (temperature !== undefined) step.temperature = temperature;
+    step.wattage = wattage;
+    return step;
+}
+
 // The one stovetop pan. Every recipe pan is this NuWave induction pan.
 // A label overrides the displayed name (granola's 8×8, the panko pan, the test pan)
 // without changing preheat timings. Instances stay separate so contents and the
@@ -1044,12 +1083,85 @@ class Pan extends Equipment {
     constructor(label) { super('Nuwave pan', label); }
 
     /**
+     * Wattage set by the last preheat/setTemp/cook call. Undefined until one runs.
+     * @type {NuwaveWattage | undefined}
+     */
+    _wattage;
+
+    /** @returns {NuwaveWattage | undefined} */
+    get wattage() { return this._wattage; }
+
+    /**
+     * Every heat setting records a temperature and a wattage. Omitting the wattage uses
+     * DEFAULT_NUWAVE_WATTAGE (700); scripts/validate-recipes.js requires recipes to pass it explicitly.
      * @param {number} temperature
+     * @param {NuwaveWattage} [wattage]
      * @returns {Step}
      */
-    preheat(temperature) {
+    preheat(temperature, wattage) {
+        const w = resolveNuwaveWattage(wattage, 'preheat');
         this._targetTemp = temperature;
-        return timerStep(`Preheat ${this.name} to ${temperature}°`, time.minutes(2), { equipment: [this.name] });
+        this._wattage = w;
+        return tagNuwaveHeat(
+            timerStep('Preheat ' + this.name + ' to ' + temperature + '° (' + w + 'W)', time.minutes(2), { equipment: [this.name] }),
+            temperature,
+            w,
+        );
+    }
+
+    /**
+     * @param {number} temperature
+     * @param {NuwaveWattage} [wattage]
+     * @returns {Step}
+     */
+    setTemp(temperature, wattage) {
+        const w = resolveNuwaveWattage(wattage, 'setTemp');
+        this._targetTemp = temperature;
+        this._wattage = w;
+        return tagNuwaveHeat(
+            createStep({
+                type: 'instruction',
+                text: 'Set ' + this.name + ' to ' + temperature + '° (' + w + 'W)',
+                equipment: [this.name],
+            }),
+            temperature,
+            w,
+        );
+    }
+
+    /**
+     * @param {string} label
+     * @param {number} durationSeconds
+     * @param {number} [temperature]
+     * @param {NuwaveWattage | Equipment[]} [wattage] 700, 900, or 1500 (the Equipment[] form is the
+     *   base class's extraEquipment, kept so Pan stays assignable to Equipment; wattage then defaults to 700)
+     * @param {Equipment[]} [extraEquipment]
+     * @returns {Step}
+     */
+    cook(label, durationSeconds, temperature, wattage, extraEquipment = []) {
+        if (Array.isArray(wattage)) {
+            extraEquipment = wattage;
+            wattage = undefined;
+        }
+        const w = resolveNuwaveWattage(wattage, 'cook');
+        this._wattage = w;
+        const step = super.cook(label, durationSeconds, temperature, extraEquipment);
+        if (temperature !== undefined) step.text = label + ' (' + temperature + '°, ' + w + 'W)';
+        return tagNuwaveHeat(step, temperature, w);
+    }
+
+    /**
+     * Shows the wattage the pan was last set to next to the pan temperature.
+     * @param {Ingredient} [oil]
+     * @param {number} [overrideSeconds]
+     * @returns {Step}
+     */
+    heatUp(oil, overrideSeconds) {
+        const step = super.heatUp(oil, overrideSeconds);
+        const w = this._wattage ?? DEFAULT_NUWAVE_WATTAGE;
+        const suffix = String(this.targetTemp ?? 325) + '° pan)';
+        if (step.text.endsWith(suffix)) step.text = step.text.slice(0, -1) + ', ' + w + 'W)';
+        return tagNuwaveHeat(step, this.targetTemp ?? 325, w);
     }
 }
 
@@ -5110,6 +5222,35 @@ export const i = {
         },
     }),
 
+    // Generic/typical nutrition (not from a specific label) - standard dry enriched
+    // spaghetti, per 2 oz (56g) dry.
+    spaghetti: ingredientFactory('Spaghetti', {
+        nutrition: {
+            [u.ounce.name]: { servings: 1, servingSize: 2, calories: 200, fat: 1, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 42, sodium: 0, sugar: 1.5, protein: 7, fiber: 2 },
+        },
+    }),
+
+    // Generic/typical nutrition (not from a specific label) - grated Parmesan, per 1 tbsp (~5g).
+    parmesan: ingredientFactory('Grated Parmesan', {
+        nutrition: {
+            [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 22, fat: 1.4, saturatedFat: 0.9, transFat: 0, cholesterol: 4, carbs: 0.2, sodium: 76, sugar: 0, protein: 2, fiber: 0 },
+        },
+    }),
+
+    // Generic/typical nutrition (not from a specific label) - fresh basil leaves, per 1 tbsp chopped (~0.6g).
+    freshBasil: ingredientFactory('Fresh Basil', {
+        nutrition: {
+            [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 0.1, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
+        },
+    }),
+
+    // Generic/typical nutrition (not from a specific label) - hard grating cheese, per 1 tbsp (~5g), same as grated Parmesan.
+    romanoParmigiano: ingredientFactory('Romano-Parmigiano', {
+        nutrition: {
+            [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 22, fat: 1.4, saturatedFat: 0.9, transFat: 0, cholesterol: 4, carbs: 0.2, sodium: 76, sugar: 0, protein: 2, fiber: 0 },
+        },
+    }),
+
 };
 
 // RECIPES
@@ -5288,13 +5429,13 @@ registerGroup('Breakfast', [
         const WHISKED = bowl.result;
         const EGG     = i.egg(3, u.unit);
 
-        s(pan.preheat(300));
+        s(pan.preheat(300, 700));
         s(instruction('Flick a wet finger at the pan to test - the droplet should bead and skitter rather than vanish instantly. If it violently sprays everywhere, the pan is too hot - lower the temperature briefly', { equipment: [pan.name] }));
         const OIL         = i.oliveOil(1.5, u.tsp);
         s(pan.addOil(OIL));
         s(pan.heatUp(OIL));
 
-        s(pan.setTemp(250));
+        s(pan.setTemp(250, 700));
         s(bowl.transfer(pan, [WHISKED]));
         s(Timer.set(18, 's', "Don't touch - let the bottom begin to set", { equipment: [pan.name], ingredients: [WHISKED] }));
         s(instruction(`Gently push the cooked ${formatIngredient(WHISKED)} toward the center with a silicone spatula, tilting the pan so uncooked egg runs into the empty areas`, { equipment: [pan.name], ingredients: [WHISKED, EGG] }));
@@ -5693,16 +5834,16 @@ registerGroup('Dinner', [
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
 
-        s(pan.preheat(350));
+        s(pan.preheat(350, 700));
         s(pan.add([
             i.avocadoOil(1, u.spray),
             [SAUSAGES, 'add in a single layer'],
         ]));
-        s(pan.cook('Sear first side, uncovered - golden crust, no lid', time.minutes(5), 325));
+        s(pan.cook('Sear first side, uncovered - golden crust, no lid', time.minutes(5), 325, 700));
         s(pan.flip());
-        s(pan.cook('Sear second side, uncovered - golden crust, no lid', time.minutes(5), 325));
+        s(pan.cook('Sear second side, uncovered - golden crust, no lid', time.minutes(5), 325, 700));
         s(instruction(`Cover the pan with the lid over ${formatIngredient(SAUSAGES)}`, { equipment: [pan.name], ingredients: [SAUSAGES] }));
-        s(pan.cook(`Cook with the lid on until the sausages reach ${donenessTemps.chicken} in the center`, time.minutes(6), 325));
+        s(pan.cook(`Cook with the lid on until the sausages reach ${donenessTemps.chicken} in the center`, time.minutes(6), 325, 700));
         s(Timer.gate('Are the sausages at least {temp} in the center?', 2, 'm', { doneness: 'chicken', ingredients: [SAUSAGES], equipment: [pan.name] }));
         s(instruction('Remove the lid and rest the sausages 5 minutes before serving', { equipment: [pan.name], ingredients: [SAUSAGES] }));
         s(Timer.set(5, 'm', 'Rest before serving', { equipment: [pan.name], ingredients: [SAUSAGES] }));
@@ -5719,19 +5860,19 @@ registerGroup('Dinner', [
         const s = (...newSteps) => steps.push(...newSteps);
 
         s(pan.add([i.avocadoOil(1, u.spray), i.abbotPeaItalianSausage(1, u.bag)]));
-        s(pan.cook('Cook sausage', time.minutes(5), 5));
+        s(pan.cook('Cook sausage', time.minutes(5), 5, 700));
         s(pot.add([i.water(30, u.ounce)]));
         s(pot.cook('Bring water to boil', time.minutes(6), 9));
         s(pot.add([
             i.avocadoOil(1, u.spray),
             [i.lentilSpaghetti(8, u.ounce), 'break into 3 even sections first'],
         ]));
-        s(pan.cook('Continue cooking sausage', time.minutes(10), 7));
+        s(pan.cook('Continue cooking sausage', time.minutes(10), 7, 700));
         s(pot.cook('Cook spaghetti (first half)', time.minutes(7), 7));
         s(pot.stir());
         s(pot.cook('Cook spaghetti (second half)', time.minutes(7), 7));
         s(pan.add([i.spaghettiSauce(1, u.bag)]));
-        s(pan.cook('Simmer sauce with sausage', time.minutes(5), 7));
+        s(pan.cook('Simmer sauce with sausage', time.minutes(5), 7, 700));
 
         return steps;
     })()),
@@ -5896,14 +6037,14 @@ registerGroup('Dinner', [
         ]));
         s(seasoningBowl.mix());
         s(instruction(`Season ${formatIngredient(THIGHS)} on both sides with seasoning mixture`, { ingredients: [THIGHS] }));
-        s(pan.preheat(325));
+        s(pan.preheat(325, 700));
         const OIL = i.avocadoOil(1, u.spray);
         s(...pan.spray(OIL, { heatUp: true }));
         s(pan.add([[THIGHS, 'smooth side down']]));
         s(instruction('Place lid fully on pan', { equipment: [pan.name] }));
-        s(pan.cook('Cook first side, covered - do not move', time.minutes(6), 325));
+        s(pan.cook('Cook first side, covered - do not move', time.minutes(6), 325, 700));
         s(pan.flip());
-        s(pan.cook('Cook second side, covered', time.minutes(6), 325));
+        s(pan.cook('Cook second side, covered', time.minutes(6), 325, 700));
         s(instruction('Remove lid', { equipment: [pan.name] }));
         s(Timer.gate('Is the thickest thigh at least {temp}?', 2, 'm', { doneness: 'chickenThighs', ingredients: [THIGHS], equipment: [pan.name] }));
         s(Timer.set(5, 'm', `Rest ${THIGHS.name} before eating`, { ingredients: [THIGHS], equipment: [pan.name] }));
@@ -5980,13 +6121,13 @@ registerGroup('Dinner', [
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
 
-        s(pan.preheat(320));
+        s(pan.preheat(320, 700));
         s(...pan.spray(OIL, { heatUp: true }));
         s(pan.add([[BURGER, 'both frozen, straight from the freezer']]));
-        const firstCook  = pan.cook('Cook first side - both burgers at once', time.minutes(5), 320);
+        const firstCook  = pan.cook('Cook first side - both burgers at once', time.minutes(5), 320, 700);
         s(firstCook);
         s(pan.flip());
-        const secondCook = pan.cook('Cook second side - both burgers at once', time.minutes(5), 320);
+        const secondCook = pan.cook('Cook second side - both burgers at once', time.minutes(5), 320, 700);
         s(secondCook);
         // Unlock the onion slicing the moment the second side's cook timer starts, but
         // don't wait for it to finish - the cutter can prep while the burgers cook.
@@ -5999,7 +6140,7 @@ registerGroup('Dinner', [
         s(instruction(`Place ${formatIngredient(BUN)} cut-side down on the pan`, {
             equipment: [pan.name], ingredients: [BUN],
         }));
-        s(pan.cook('Toast buns cut-side down until golden and crisp', time.minutes(1), 320));
+        s(pan.cook('Toast buns cut-side down until golden and crisp', time.minutes(1), 320, 700));
 
         s(instruction(`Assemble burger on ${formatIngredient(BUN)} with ${formatIngredient(MUSTARD)}, ${formatIngredient(ONION)}, ${formatIngredient(PICKLE)}, and ${formatIngredient(BURGER)}`, {
             ingredients: [BUN, MUSTARD, ONION, PICKLE, BURGER],
@@ -6103,12 +6244,12 @@ registerGroup('Dinner', [
 
         s(info(`For a 2 lb pork shoulder. Set the NuWave to 375°F, brown the pork uncovered, then cook it covered at 225°F for 2–3 hours until it hits ${donenessTemps.porkShoulder} inside.`));
 
-        s(pan.setTemp(375));
+        s(pan.setTemp(375, 700));
         s(pan.addOil(i.avocadoOil(1, u.spray), 'a little oil for browning'));
         s(pan.add([[PORK, 'brown uncovered, 3–5 minutes per side']]));
-        s(pan.cook('Brown first side, uncovered', time.minutes(5), 375));
+        s(pan.cook('Brown first side, uncovered', time.minutes(5), 375, 700));
         s(pan.flip());
-        s(pan.cook('Brown second side, uncovered', time.minutes(5), 375));
+        s(pan.cook('Brown second side, uncovered', time.minutes(5), 375, 700));
 
         s(pan.add([
             [i.water(1.5, u.cup), 'or broth, a third to halfway up the meat'],
@@ -6119,12 +6260,12 @@ registerGroup('Dinner', [
         ], 'season the liquid - no extra salt, the pork is already salted'));
 
         s(instruction('Bring to a gentle simmer, put the lid on', { equipment: [pan.name] }));
-        s(pan.setTemp(225));
+        s(pan.setTemp(225, 700));
         s(instruction('If you need to keep a few slow bubbles going, go up toward 275°F', { equipment: [pan.name] }));
-        s(pan.cook('Cook covered', time.minutes(90), 225));
+        s(pan.cook('Cook covered', time.minutes(90), 225, 700));
         s(Timer.gate('Has it cooked at least 1.5 hours?', 30, 'm', { equipment: [pan.name], ingredients: [PORK] }));
         s(instruction(`Turn ${formatIngredient(PORK)} and add water if it gets low`, { equipment: [pan.name], ingredients: [PORK, i.water(1, u.cup)] }));
-        s(pan.cook('Cook covered, second half', time.minutes(60), 225));
+        s(pan.cook('Cook covered, second half', time.minutes(60), 225, 700));
         s(Timer.gate('Can a fork twist easily in the meat?', 15, 'm', { equipment: [pan.name], ingredients: [PORK] }));
         s(instruction(`Check the center temperature - it should read ${donenessTemps.porkShoulder}. Add 1 cup of water if it gets low`, {
             equipment: [pan.name], ingredients: [PORK, i.water(1, u.cup)],
@@ -6173,6 +6314,65 @@ registerGroup('Dinner', [
             return steps;
         })(),
     ), { planMinutes: 15, portable: false, prepMinutes: 30, perishableDays: 10 }),
+
+    createRecipe('spaghetti-nuwave-pan', 'Spaghetti on a NuWave Pan', (() => {
+        const pan      = e.pan();
+        const colander = e.colander();
+        /** @type {Step[]} */
+        const steps = [];
+        /** @param {...Step} newSteps */
+        const s = (...newSteps) => steps.push(...newSteps);
+
+        const WATER     = i.water(40, u.ounce);
+        const SALT      = i.seaSalt(0.5, u.tsp);
+        const SPAGHETTI = i.spaghetti(8, u.ounce);
+        const OIL       = i.oliveOil(1, u.tbsp);
+        const GARLIC    = i.garlicClove(2, u.unit);
+        const SAUCE     = i.spaghettiSauce(1.5, u.cup);
+        const PEPPER    = i.blackPepper(0.25, u.tsp);
+        const CHEESE    = i.romanoParmigiano(0, u.none);
+        const BASIL     = i.freshBasil(2, u.tbsp);
+
+        s(info('Serves 2. Boil the spaghetti in 40 oz of water on the NuWave pan, drain it, then toss it with a quick garlic marinara made in the same pan.'));
+        s(info('Wattage: 1500W at 575°F for the 10-minute boil-up and the 13-minute pasta cook; the sauce finishes at 300°F and 700W, the default Nicholas uses on the NuWave.'));
+
+        // Start: water, lid on, 575°F - before any pasta steps.
+        s(pan.add([WATER], 'fill the NuWave pan with 40 oz water'));
+        s(instruction('Place lid fully on pan', { equipment: [pan.name] }));
+        s(pan.setTemp(575, 1500));
+        s(instruction('Bring the water to a boil at 575°F with the lid on', { equipment: [pan.name], ingredients: [WATER] }));
+        s(Timer.set(10, 'm', 'Bring the water to a boil with the lid on', { equipment: [pan.name], ingredients: [WATER] }));
+
+        s(instruction('Remove the lid', { equipment: [pan.name] }));
+        s(pan.add([SALT, [SPAGHETTI, 'break in half if needed so it lies flat in the pan']], 'gently separate with tongs'));
+        s(pan.cook('Cook the spaghetti, stirring with tongs every minute or so so it does not stick', time.minutes(13), 575, 1500));
+        s(Timer.gate('Is the spaghetti al dente?', 1, 'm', { equipment: [pan.name], ingredients: [SPAGHETTI] }));
+        s(instruction(`Drain ${formatIngredient(SPAGHETTI)} in the colander, reserving about 1/4 cup of the pasta water, and set the spaghetti aside`, {
+            equipment: [pan.name, colander.name],
+            ingredients: [SPAGHETTI, WATER],
+        }));
+
+        s(pan.addOil(OIL, 'pour out any water left in the pan first'));
+        s(pan.setTemp(300, 700));
+        s(pan.cook('Warm the olive oil', time.seconds(30), 300, 700));
+        s(pan.add([[GARLIC, 'minced']]));
+        s(pan.cook('Sauté the garlic until fragrant, about 30-60 seconds - do not let it brown', time.seconds(45), 300, 700));
+        s(pan.add([SAUCE, PEPPER, [CHEESE, 'cheese, amount unspecified / to taste'], [i.oliveOil(1, u.tsp), 'a few splashes, right after the sauce and cheese']]));
+        s(pan.cook('Simmer the sauce', time.minutes(3), 300, 700));
+        s(pan.add([[SPAGHETTI, 'drained']]));
+        s(instruction(`Toss ${formatIngredient(SPAGHETTI)} in the sauce until coated, adding a splash of the reserved pasta water if it looks dry`, {
+            equipment: [pan.name],
+            ingredients: [SPAGHETTI, SAUCE, WATER],
+        }));
+        s(instruction('Turn off the NuWave', { equipment: [pan.name] }));
+        s(pan.add([[BASIL, 'torn, optional']]));
+        s(instruction(`Toss with ${formatIngredient(BASIL)}, then serve`, {
+            equipment: [pan.name],
+            ingredients: [BASIL],
+        }));
+
+        return steps;
+    })(), undefined, 30),
 ]);
 
 registerGroup('Blueprint', [
@@ -6388,7 +6588,7 @@ registerRecipe(withPlan(createRecipe(
         }));
 
         s(oven.preheat(400));    // fixed 15 min duration - tap 3× to skip
-        s(nuwave.preheat(325));  // Pan preheat - 2 min - tap 3× to skip
+        s(nuwave.preheat(325, 700));  // Pan preheat - 2 min - tap 3× to skip
 
         s(pan.add([i.oliveOil(1, u.tbsp)]));
         s(cuttingBoard.slice(MUSHROOM));

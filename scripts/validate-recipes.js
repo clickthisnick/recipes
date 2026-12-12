@@ -502,7 +502,19 @@ const STEP_FACTORY_RE = /\b(instruction|prep|prepOnly|Timer\.set|Timer\.gate|tim
     const methodCalls = [];
     for (let i = 0; i < lines.length; i++) {
         if (!ACTION_TEMP_METHODS.test(lines[i])) continue;
-        const m = lines[i].match(new RegExp(`\\b(?:cook|place|preheat|setTemp)\\([^)]*?\\b(\\d{3})\\s*\\)`));
+        // Last argument: skip a trailing NuWave wattage (700, 900, 1500 after a comma) so the
+        // reported temperature stays the heat setting, not the wattage.
+        const call = lines[i].match(/\b(?:cook|place|preheat|setTemp)\(/);
+        const openIdx = call.index + call[0].length - 1;
+        const closeIdx = readBalanced(lines[i], openIdx);
+        const callArgs = closeIdx === -1 ? [] : splitTopLevelArgs(lines[i].slice(openIdx + 1, closeIdx));
+        // Drop a trailing extraEquipment array and a trailing NuWave wattage so the last
+        // remaining 3-digit argument is the temperature the action renders.
+        while (callArgs.length && /^\[/.test(callArgs[callArgs.length - 1])) callArgs.pop();
+        if (callArgs.length > 1 && /^(700|900|1500)$/.test(callArgs[callArgs.length - 1])) callArgs.pop();
+        const lastArg = callArgs[callArgs.length - 1] ?? '';
+        const tempMatch = lastArg.match(/^\d{3}$/);
+        const m = tempMatch ? [null, tempMatch[0]] : null;
         if (m) methodCalls.push({ lineNum: i + 1, temp: m[1] });
     }
 
@@ -630,7 +642,8 @@ const OIL_SMOKE_POINTS = {
         // "to 350°" phrasing. Cook-step seconds are deliberately excluded - the step
         // that can actually burn the oil is the preheat.
         const temps = [];
-        for (const t of block.matchAll(/\.preheat\([^)]*?(\d{3,})\s*\)/g)) temps.push(Number(t[1]));
+        // First argument only: a NuWave pan preheat's second argument is the wattage (700, 900, 1500).
+        for (const t of block.matchAll(/\.preheat\(\s*(\d{3,})/g)) temps.push(Number(t[1]));
         for (const t of block.matchAll(/\bto\s+(\d{3,})\s*°/g)) temps.push(Number(t[1]));
         const maxTemp = temps.length ? Math.max(...temps) : 0;
         if (maxTemp === 0) continue;
@@ -643,6 +656,43 @@ const OIL_SMOKE_POINTS = {
                     `(${smoke}°F) - preheat is ${maxTemp}°F; swap in a higher-smoke-point oil ` +
                     `(e.g. avocado) or lower the temperature`,
             );
+        }
+    }
+}
+
+// ── Check 7 (error): every NuWave pan heat setting records a wattage ───────────
+//
+// The NuWave induction pan has three wattage levels: 700, 900, and 1500. Every
+// pan.preheat(), pan.setTemp(), and pan.cook() call on an e.pan() variable must
+// pass one of them explicitly as its wattage argument:
+//   pan.preheat(temp, wattage)   pan.setTemp(temp, wattage)   pan.cook(label, seconds, temp, wattage)
+// The runtime falls back to 700 W when the wattage is left out, but that silent
+// default is exactly what this check refuses, so a recipe never hides which
+// wattage it was cooked at. 'unknown', other numbers, and a missing argument fail.
+{
+    const panVars = new Set([...src.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*e\.pan\(/g)].map((m) => m[1]));
+    const VALID_WATTAGES = new Set(['700', '900', '1500']);
+    const WATTAGE_ARG_INDEX = { preheat: 1, setTemp: 1, cook: 3 };
+    if (panVars.size > 0) {
+        const callRe = new RegExp('\\b(' + [...panVars].join('|') + ')\\.(preheat|setTemp|cook)\\(', 'g');
+        let wm;
+        while ((wm = callRe.exec(src)) !== null) {
+            const openIdx = wm.index + wm[0].length - 1;
+            const closeIdx = readBalanced(src, openIdx);
+            if (closeIdx === -1) continue;
+            const args = splitTopLevelArgs(src.slice(openIdx + 1, closeIdx));
+            const lineNum = src.slice(0, wm.index).split('\n').length;
+            const where = 'line ' + lineNum + ': ' + wm[1] + '.' + wm[2] + '(...)';
+            // A cook step with no temperature sets no heat, so it needs no wattage.
+            if (wm[2] === 'cook' && args.length < 3) continue;
+            const wattage = args[WATTAGE_ARG_INDEX[wm[2]]];
+            if (wattage === undefined) {
+                errors.push(
+                    where + ' is missing its NuWave wattage; pass 700, 900, or 1500 (700 is the default Nicholas uses)',
+                );
+            } else if (!VALID_WATTAGES.has(wattage)) {
+                errors.push(where + ' has wattage ' + wattage + '; NuWave wattage must be 700, 900, or 1500');
+            }
         }
     }
 }

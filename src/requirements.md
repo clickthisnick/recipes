@@ -46,7 +46,7 @@ withPlan(
             const EGG = i.egg(3, u.unit);
 
             s(pan.add([EGG]));
-            s(pan.cook('Cook eggs', time.minutes(5)));
+            s(pan.cook('Cook eggs', time.minutes(5), 300, 700));
             return steps;
         })(),
         undefined,
@@ -58,6 +58,7 @@ withPlan(
 
 - Reuse one ingredient object when later steps must lock or transfer that same item. A second `i.egg(...)` is a different item.
 - `e.pan()` is the NuWave pan: preheat is 2 minutes. Other equipment preheats for 15 minutes.
+- `e.pan()` heat settings carry a wattage as well as a temperature: `pan.preheat(temp, watts)`, `pan.setTemp(temp, watts)`, and `pan.cook(label, seconds, temp, watts)`. Watts is `700`, `900`, or `1500`. 700 is the default Nicholas uses; the runtime falls back to 700 when it is left out, but `npm run validate` fails a pan heat call that does not state one. Steps render it, e.g. `Preheat Nuwave pan to 350° (700W)`, and store `temperature` and `wattage`.
 - `transfer()` throws at definition time if the ingredient is not in the source vessel.
 - `prep(text)` shows on Prep and Cooking. `prepOnly(text)` shows on Prep only.
 - `requiresDateLabel: true` inserts a "write today's date" step after the ingredient's last use.
@@ -76,6 +77,7 @@ withPlan(
 4. An `instruction()` that lists ingredients but does not state an amount. Use `` `${formatIngredient(ITEM)}` `` or write the amount in the text. `Equipment.add()` is exempt.
 5. Step text that repeats a temperature already carried by `.cook()`, `.place()`, `.preheat()`, or `.setTemp()`.
 6. A pan step that heats an oil above that oil's smoke point. Boiling in water is not flagged.
+7. A NuWave pan `preheat()`, `setTemp()`, or `cook()` (with a temperature) that omits the wattage or passes anything other than `700`, `900`, or `1500`.
 
 Warnings, which do not fail the run:
 

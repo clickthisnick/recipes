@@ -190,7 +190,7 @@ test('the NuWave pan preheats in 2 minutes and other appliances stay at 15', () 
     const pan = e.pan();
     const step = pan.preheat(350);
     assert.equal(pan.targetTemp, 350);
-    assert.equal(step.text, 'Preheat Nuwave pan to 350°');
+    assert.equal(step.text, 'Preheat Nuwave pan to 350° (700W)');
     assert.equal(step.durationSeconds, time.minutes(2));
     assert.equal(e.pan().preheat(300).durationSeconds, time.minutes(2));
     assert.equal(e.pan().preheat(400).durationSeconds, time.minutes(2));
