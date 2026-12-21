@@ -118,6 +118,7 @@ export function cheapestListing(product) {
  * @property {NutritionLabel} [nutrition]
  * @property {Product[]} [products]
  * @property {string} [defaultBrand]
+ * @property {string} [defaultVariant]
  * @property {boolean} [isMeatProduct]
  * @property {boolean} [requiresDateLabel]
  * @property {IngredientConversions} [conversions]
@@ -1538,7 +1539,7 @@ function buildShoppingList() {
         const servings = getServings(recipe.id);
         for (const ingredient of stepIngredients(recipe.steps)) {
             if (isComposite(ingredient)) continue;
-            const key      = `${ingredient.name}-${ingredient.unit?.name ?? ''}`;
+            const key      = `${ingredient.name}-${ingredient.unit?.name ?? ''}${ingredient.defaultVariant ?? ''}`;
             const addQty   = (ingredient.quantity ?? 0) * servings;
             const existing = combined.get(key);
             if (!existing) {
@@ -1596,7 +1597,7 @@ function saveInventory(inventory) {
  * @returns {string}
  */
 function inventoryKey(ingredient, byPackage) {
-    const base = `${ingredient.name}-${ingredient.unit?.name ?? ''}`;
+    const base = `${ingredient.name}-${ingredient.unit?.name ?? ''}${ingredient.defaultVariant ?? ''}`;
     return byPackage ? `${base}::pkg` : base;
 }
 
@@ -1649,6 +1650,8 @@ function isComposite(ing) {
 function selectedProduct(ing) {
     const ps = ing.products ?? [];
     if (ps.length === 0) return undefined;
+    const pinned = ing.defaultVariant ? ps.find(p => p.variant === ing.defaultVariant) : undefined;
+    if (pinned) return pinned;
     return ps.find(p => p.brand === ing.defaultBrand) ?? ps[0];
 }
 
@@ -4073,6 +4076,11 @@ function ingredientFactory(name, defaults = {}) {
     };
 }
 
+/** @param {number} calories @param {number} carbs @param {number} [sodium] @param {number} [fiber] */
+function scoop(calories, carbs, sodium = 0, fiber = 0) {
+    return { [u.unit.name]: { servings: 30, servingSize: 1, calories, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs, sodium, sugar: 0, protein: 0, fiber } };
+}
+
 // ITEMS
 export const i = {
     grapefruit: ingredientFactory('Pink Grapefruit', {
@@ -4871,11 +4879,12 @@ export const i = {
 
     longevityMix: ingredientFactory('Longevity Mix', {
         products: [{
-            brand: 'Blueprint', variant: 'Blood Orange (30 servings)', listings: [{ store: stores.amazon, price: 49, link: 'https://www.amazon.com/dp/B0D3GBRNSX', discount: { subscribeAndSave10: true } }], size: 30, sizeUnit: u.unit,
+            brand: 'Blueprint', variant: 'Blood Orange', listings: [{ store: stores.amazon, price: 49, link: 'https://www.amazon.com/dp/B0D3GBRNSX', discount: { subscribeAndSave10: true } }], size: 30, sizeUnit: u.unit,
+            nutrition: scoop(10, 3),
+        }, {
+            brand: 'Blueprint', variant: 'Raspberry',
+            nutrition: scoop(10, 0),
         }],
-        nutrition: {
-            [u.unit.name]: { servings: 30, servingSize: 1, calories: 10, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 3, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
-        },
     }),
 
     collagenPowder: ingredientFactory('Collagen Peptides', {
@@ -5249,6 +5258,13 @@ export const i = {
         nutrition: {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 22, fat: 1.4, saturatedFat: 0.9, transFat: 0, cholesterol: 4, carbs: 0.2, sodium: 76, sugar: 0, protein: 2, fiber: 0 },
         },
+    }),
+
+    superShrooms: ingredientFactory('Super Shrooms', {
+        products: [{
+            brand: 'Blueprint', variant: 'Mushroom coffee', listings: [{ price: 29 }], size: 30, sizeUnit: u.unit,
+            nutrition: scoop(15, 4, 50, 2),
+        }],
     }),
 
 };
@@ -6375,38 +6391,33 @@ registerGroup('Dinner', [
     })(), undefined, 30),
 ]);
 
+/** @param {string} flavor */
+function longevityDrink(flavor) {
+    const mix = i.longevityMix(1, u.unit);
+    mix.defaultVariant = flavor;
+    return [
+        instruction(`Add 1 scoop Blueprint Longevity Mix (${flavor}) to 9 fl oz of water`, { equipment: ['glass'], ingredients: [mix, i.water(9, u.fluidOunce), i.orange(1, u.unit)] }),
+        instruction('Add 1 scoop Blueprint Collagen Peptides', { ingredients: [i.collagenPowder(1, u.unit)] }),
+        instruction('Add 1 scoop (5g) Blueprint Creatine Monohydrate and stir until dissolved', { ingredients: [i.creatine(1, u.unit)] }),
+    ];
+}
+
+/** @param {boolean} [withShrooms] */
+function nuttyPudding(withShrooms) {
+    const steps = [
+        instruction('Have 1 scoop Blueprint longevity protein on hand', { ingredients: [i.longevityProtein(1, u.unit)] }),
+        instruction('Have 1 scoop Blueprint blueberry nut mix on hand', { ingredients: [i.blueberryNutMix(1, u.unit)] }),
+        instruction('Take 2 shots of Blueprint olive oil', { ingredients: [i.oliveOil(2, u.shot)] }),
+    ];
+    if (withShrooms) steps.push(instruction('Have 1 scoop Blueprint Super Shrooms on hand', { ingredients: [i.superShrooms(1, u.unit)] }));
+    return steps;
+}
+
 registerGroup('Blueprint', [
-    withPlan(createRecipe(
-        'protein-nutmix-oliveoil',
-        'Blueprint (Nutty Pudding) - Protein, Nut Mix & Olive Oil',
-        [
-            instruction('Have 1 scoop Blueprint longevity protein on hand', {
-                ingredients: [i.longevityProtein(1, u.unit)],
-            }),
-            instruction('Have 1 scoop Blueprint blueberry nut mix on hand', {
-                ingredients: [i.blueberryNutMix(1, u.unit)],
-            }),
-            instruction('Take 2 shots of Blueprint olive oil', {
-                ingredients: [i.oliveOil(2, u.shot)],
-            }),
-        ],
-    ), { planMinutes: 5, portable: false }),
-    withPlan(createRecipe(
-        'blueprint-longevity-drink',
-        'Blueprint Longevity Drink (Longevity Mix, Collagen, Creatine)',
-        [
-            instruction('Add 1 scoop Blueprint Longevity Mix (Blood Orange) to a glass of water', {
-                equipment: ['glass'],
-                ingredients: [i.longevityMix(1, u.unit), i.water(8, u.fluidOunce), i.orange(1, u.unit)],
-            }),
-            instruction('Add 1 scoop Blueprint Collagen Peptides', {
-                ingredients: [i.collagenPowder(1, u.unit)],
-            }),
-            instruction('Add 1 scoop (5g) Blueprint Creatine Monohydrate and stir until dissolved', {
-                ingredients: [i.creatine(1, u.unit)],
-            }),
-        ],
-    ), { planMinutes: 3, portable: false }),
+    withPlan(createRecipe('protein-nutmix-oliveoil', 'Blueprint (Nutty Pudding) - Protein, Nut Mix & Olive Oil', nuttyPudding()), { planMinutes: 5 }),
+    withPlan(createRecipe('protein-nutmix-oliveoil-super-shrooms', 'Blueprint (Nutty Pudding) - Protein, Nut Mix, Olive Oil & Super Shrooms', nuttyPudding(true)), { planMinutes: 5 }),
+    withPlan(createRecipe('blueprint-longevity-drink', 'Blueprint Longevity Drink (Blood Orange Longevity Mix)', longevityDrink('Blood Orange')), { planMinutes: 3 }),
+    withPlan(createRecipe('blueprint-longevity-drink-raspberry', 'Blueprint Longevity Drink (Raspberry Longevity Mix)', longevityDrink('Raspberry')), { planMinutes: 3 }),
 ]);
 
 registerGroup('Lentils', [
