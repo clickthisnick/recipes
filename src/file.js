@@ -1381,6 +1381,7 @@ export function getServings(recipeId) {
     return state.selectedRecipeIds.filter(id => id === recipeId).length;
 }
 
+
 /**
  * Recipes matching a name query, in catalog order.
  * An empty query lists the catalog and hides hidden recipes unless "Show hidden"
@@ -4130,6 +4131,13 @@ export const i = {
             nutrition: {
                 [u.unit.name]: { servings: 1, servingSize: 1, calories: 22, fat: 0.3, saturatedFat: 0.1, transFat: 0, cholesterol: 0, carbs: 3, sodium: 5, sugar: 2, protein: 3, fiber: 1 },
             },
+        },
+        {
+            brand: 'Ri Mushroom Co', variant: 'Organic King Trumpet (8 oz)', size: 8, sizeUnit: u.ounce, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 9.99, link: 'https://www.amazon.com/dp/B0HBQSYC42' }],
+            nutrition: {
+                [u.ounce.name]: { servings: 8, servingSize: 1, calories: 13.15, fat: 0.09, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 2.41, sodium: 0.22, sugar: 0, protein: 0.68, fiber: 0.85 },
+            },
         }],
     }),
 
@@ -4231,6 +4239,13 @@ export const i = {
             nutrition: {
                 [u.unit.name]: { servings: 1, servingSize: 1, calories: 62, fat: 0.2, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 15, sodium: 0, sugar: 12, protein: 1, fiber: 3 },
             },
+        },
+        {
+            brand: 'Whole Foods Market', variant: 'Navel (sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+            listings: [{ store: stores.wholeFoods, price: 2.29, link: 'https://www.amazon.com/dp/B000SE9NUG' }],
+            nutrition: {
+                [u.ounce.name]: { servings: 16, servingSize: 1, calories: 13.89, fat: 0.04, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 3.56, sodium: 0.28, sugar: 2.41, protein: 0.26, fiber: 0.62 },
+            },
         }],
     }),
 
@@ -4253,6 +4268,13 @@ export const i = {
             listings: [{ store: stores.wholeFoods, price: 3.39, link: 'https://www.amazon.com/365-Whole-Foods-Market-Organic/dp/B07BS4YGL5' }],
             nutrition: {
                 [u.tbsp.name]: { servings: 8, servingSize: 2, calories: 60, fat: 5, saturatedFat: 3, transFat: 0, cholesterol: 0, carbs: 2, sodium: 20, sugar: 2, protein: 1, fiber: 0 },
+            },
+        },
+        {
+            brand: 'Organic Valley', variant: 'Organic Sour Cream (16 oz)', size: 16, sizeUnit: u.ounce, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 5.49, link: 'https://www.amazon.com/dp/B000O6GA5O' }],
+            nutrition: {
+                [u.tbsp.name]: { servings: 15, servingSize: 2, calories: 60, fat: 5, saturatedFat: 3.5, transFat: 0, cholesterol: 25, carbs: 2, sodium: 20, sugar: 1, protein: 1, fiber: 0 },
             },
         }],
     }),
@@ -4321,6 +4343,13 @@ export const i = {
         products: [{
             brand: '365', variant: 'Organic Large Brown Grade A (12 Count)', size: 12, sizeUnit: u.unit, organic: true,
             listings: [{ store: stores.wholeFoods, price: 5.99, link: 'https://www.amazon.com/365-Everyday-Value-Brown-Organic/dp/B07PDH5138' }],
+            nutrition: {
+                [u.unit.name]: { servings: 12, servingSize: 1, calories: 80, fat: 5, saturatedFat: 2, transFat: 0, cholesterol: 210, carbs: 0, sodium: 80, sugar: 0, protein: 7, fiber: 0 },
+            },
+        },
+        {
+            brand: '365', variant: 'Organic Extra Large Brown Grade A (12 Count)', size: 12, sizeUnit: u.unit, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 6.29, link: 'https://www.amazon.com/dp/B074H5HG3G' }],
             nutrition: {
                 [u.unit.name]: { servings: 12, servingSize: 1, calories: 80, fat: 5, saturatedFat: 2, transFat: 0, cholesterol: 210, carbs: 0, sodium: 80, sugar: 0, protein: 7, fiber: 0 },
             },
@@ -4445,6 +4474,13 @@ export const i = {
             brand: '365', variant: 'Organic Shredded (10 oz)', listings: [{ store: stores.wholeFoods, price: 2.99, link: 'https://www.amazon.com/dp/B078J1FS9V' }], size: 10, sizeUnit: u.ounce,
         }, {
             brand: 'CAL ORGANIC', variant: 'Organic Whole (16 oz)', listings: [{ store: stores.wholeFoods, price: 1.79, link: 'https://www.amazon.com/dp/B00E3JELZ4' }], size: 16, sizeUnit: u.ounce, organic: true,
+        },
+        {
+            brand: 'Whole Foods Market', variant: 'Organic Whole Carrots (32 oz bag)', size: 32, sizeUnit: u.ounce, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 3.29, link: 'https://www.amazon.com/dp/B07FY873SS' }],
+            nutrition: {
+                [u.ounce.name]: { servings: 32, servingSize: 1, calories: 11.62, fat: 0.07, saturatedFat: 0.01, transFat: 0, cholesterol: 0, carbs: 2.72, sodium: 19.56, sugar: 1.34, protein: 0.26, fiber: 0.79 },
+            },
         }],
         nutrition: {
             [u.cup.name]:  { servings: 1, servingSize: 1, calories: 52,  fat: 0,    saturatedFat: 0,   transFat: 0, cholesterol: 0, carbs: 12, sodium: 88, sugar: 6, protein: 1,   fiber: 3   },
@@ -4703,10 +4739,18 @@ export const i = {
     }),
 
     celery: ingredientFactory('Celery', {
+        products: [{
+            brand: 'Organic', variant: 'Organic Celery Bunch', size: 1, sizeUnit: u.unit, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 3.49, link: 'https://www.amazon.com/dp/B000P6H21O' }],
+            nutrition: {
+                [u.cup.name]: { servings: 6, servingSize: 0.5, calories: 8, fat: 0.09, saturatedFat: 0.02, transFat: 0, cholesterol: 0, carbs: 1.5, sodium: 40, sugar: 0.677, protein: 0.35, fiber: 0.81 },
+            },
+        }],
         nutrition: { [u.unit.name]: { servings: 1, servingSize: 1, calories: 6, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1.5, sodium: 32, sugar: 1, protein: 0.3, fiber: 1 } },
         conversions: {
             // 1 medium stalk chopped ≈ ½ cup (8 tbsp) - lets tbsp-measured amounts resolve nutrition.
             [u.tbsp.name]: { to: u.unit, factor: 0.125 },
+            [u.unit.name]: { to: u.cup, factor: 0.5 },
         },
     }),
 
@@ -4733,6 +4777,13 @@ export const i = {
     }),
 
     banana: ingredientFactory('Organic Banana', {
+        products: [{
+            brand: 'Organic', variant: 'Organic Banana (sold individually)', size: 1, sizeUnit: u.unit, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 0.23, link: 'https://www.amazon.com/dp/B0787Y4V6T' }],
+            nutrition: {
+                [u.unit.name]: { servings: 1, servingSize: 1, calories: 105.02, fat: 0.39, saturatedFat: 0.13, transFat: 0, cholesterol: 0, carbs: 26.95, sodium: 1.18, sugar: 14.43, protein: 1.29, fiber: 3.07 },
+            },
+        }],
         nutrition: { [u.unit.name]: { servings: 1, servingSize: 1, calories: 105, fat: 0.3, saturatedFat: 0.1, transFat: 0, cholesterol: 0, carbs: 27, sodium: 1, sugar: 14, protein: 1.3, fiber: 3 } },
     }),
 
@@ -4790,6 +4841,13 @@ export const i = {
     }),
 
     coldBrewCoffee: ingredientFactory('Cold Brew Coffee', {
+        products: [{
+            brand: 'Pop & Bottle', variant: 'Cold Brew Light Roast Unsweet Black, Organic (50 fl oz)', size: 50, sizeUnit: u.fluidOunce, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 7.49, link: 'https://www.amazon.com/dp/B0G1TMHF6N' }],
+            nutrition: {
+                [u.fluidOunce.name]: { servings: 4.17, servingSize: 12, calories: 10, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 2, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
+            },
+        }],
         nutrition: {
             [u.fluidOunce.name]: { servings: 1, servingSize: 8, calories: 5, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 5, sugar: 0, protein: 1, fiber: 0 },
         },
@@ -4798,6 +4856,20 @@ export const i = {
     // Generic/typical nutrition (not from a specific brand's label) - standard flavored
     // liquid coffee creamer (e.g. French Vanilla style) per tablespoon serving.
     coffeeCreamer: ingredientFactory('Coffee Creamer', {
+        products: [{
+            brand: 'Chobani', variant: 'Sweet Cream (24 fl oz)', size: 24, sizeUnit: u.fluidOunce,
+            listings: [{ store: stores.wholeFoods, price: 4.72, link: 'https://www.amazon.com/dp/B07Z191DQ6' }],
+            nutrition: {
+                [u.tbsp.name]: { servings: 47, servingSize: 1, calories: 35, fat: 1.5, saturatedFat: 1, transFat: 0, cholesterol: 5, carbs: 5, sodium: 10, sugar: 5, protein: 0, fiber: 0 },
+            },
+        },
+        {
+            brand: 'Chobani', variant: 'Caramel Macchiato (24 fl oz)', size: 24, sizeUnit: u.fluidOunce,
+            listings: [{ store: stores.wholeFoods, price: 4.72, link: 'https://www.amazon.com/dp/B0D79Q7HMB' }],
+            nutrition: {
+                [u.tbsp.name]: { servings: 48, servingSize: 1, calories: 35, fat: 1.5, saturatedFat: 1, transFat: 0, cholesterol: 0, carbs: 5, sodium: 5, sugar: 5, protein: 0, fiber: 0 },
+            },
+        }],
         nutrition: {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 35, fat: 1.5, saturatedFat: 1, transFat: 0, cholesterol: 0, carbs: 5, sodium: 5, sugar: 5, protein: 0, fiber: 0 },
         },
@@ -4989,6 +5061,13 @@ export const i = {
 
     // Generic/typical nutrition - standard USDA values for fresh cilantro, per 1 tbsp chopped (~1g).
     cilantro: ingredientFactory('Fresh Cilantro', {
+        products: [{
+            brand: 'Nature\'s Reward', variant: 'Fresh Cilantro (1 bunch)', size: 1, sizeUnit: u.bunch,
+            listings: [{ store: stores.wholeFoods, price: 0.89, link: 'https://www.amazon.com/dp/B08731HWZV' }],
+            nutrition: {
+                [u.cup.name]: { servings: 1, servingSize: 1.5, calories: 20, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 3, sodium: 15, sugar: 2, protein: 1, fiber: 1 },
+            },
+        }],
         nutrition: {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 1, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0.1, sodium: 0, sugar: 0, protein: 0, fiber: 0.1 },
         },
@@ -5120,6 +5199,13 @@ export const i = {
             nutrition: {
                 [u.cup.name]: { servings: 1, servingSize: 0.25, calories: 200, fat: 16, saturatedFat: 10, transFat: 0, cholesterol: 0, carbs: 24, sodium: 0, sugar: 20, protein: 2, fiber: 2 },
             },
+        },
+        {
+            brand: 'Guittard', variant: 'Semi-Sweet Chocolate Baking Chips (9 oz)', size: 9, sizeUnit: u.ounce,
+            listings: [{ store: stores.wholeFoods, price: 5.79, link: 'https://www.amazon.com/dp/B0GV4LDM1F' }],
+            nutrition: {
+                [u.gram.name]: { servings: 17, servingSize: 15, calories: 80, fat: 4, saturatedFat: 2.5, transFat: 0, cholesterol: 0, carbs: 10, sodium: 0, sugar: 8, protein: 1, fiber: 2 },
+            },
         }],
     }),
 
@@ -5132,6 +5218,20 @@ export const i = {
             listings: [{ store: stores.wholeFoods, price: 7.99, link: 'https://www.wholefoodsmarket.com/product/365-by-whole-foods-market-organic-italian-style-chicken-sausage-12-oz-b00jgzgq00' }],
             nutrition: {
                 [u.unit.name]: { servings: 5, servingSize: 1, calories: 190, fat: 13, saturatedFat: 3.5, transFat: 0.5, cholesterol: 80, carbs: 1, sodium: 420, sugar: 0, protein: 17, fiber: 0 },
+            },
+        },
+        {
+            brand: 'Whole Foods Market', variant: 'Spicy Italian Chicken Sausage Links (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+            listings: [{ store: stores.wholeFoods, price: 5.99, link: 'https://www.amazon.com/dp/B07FZGK294' }],
+            nutrition: {
+                [u.ounce.name]: { servings: 5.33, servingSize: 3, calories: 100, fat: 3.5, saturatedFat: 1, transFat: 0, cholesterol: 75, carbs: 1, sodium: 710, sugar: 0, protein: 16, fiber: 1 },
+            },
+        },
+        {
+            brand: 'Whole Foods Market', variant: 'Organic Chicken Bratwurst (4 links, 12 oz)', size: 4, sizeUnit: u.unit, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 7.29, link: 'https://www.amazon.com/dp/B07NRFRFL7' }],
+            nutrition: {
+                [u.unit.name]: { servings: 4, servingSize: 1, calories: 110, fat: 5, saturatedFat: 1.5, transFat: 0, cholesterol: 70, carbs: 0, sodium: 570, sugar: 0, protein: 15, fiber: 0 },
             },
         }],
     }),
@@ -5176,10 +5276,24 @@ export const i = {
             nutrition: {
                 [u.ounce.name]: { servings: 1, servingSize: 1, calories: 14, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 3.6, sodium: 0, sugar: 1.4, protein: 0.1, fiber: 1.4 },
             },
+        },
+        {
+            brand: 'Organic', variant: 'Organic Fresh Cranberries (12 oz)', size: 12, sizeUnit: u.ounce, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 3.5, link: 'https://www.amazon.com/dp/B000P717RS' }],
+            nutrition: {
+                [u.ounce.name]: { servings: 12, servingSize: 1, calories: 13.04, fat: 0.04, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 3.39, sodium: 0.57, sugar: 1.21, protein: 0.13, fiber: 1.02 },
+            },
         }],
     }),
 
     sugar: ingredientFactory('Sugar', {
+        products: [{
+            brand: '365', variant: 'Organic Sugar (32 oz)', size: 32, sizeUnit: u.ounce, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 4.29, link: 'https://www.amazon.com/dp/B074VBL8FP' }],
+            nutrition: {
+                [u.tsp.name]: { servings: 113, servingSize: 2, calories: 30, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 8, sodium: 0, sugar: 8, protein: 0, fiber: 0 },
+            },
+        }],
         conversions: {
             [u.cup.name]: { to: u.ounce, factor: 7.1 },
         },
@@ -5217,6 +5331,13 @@ export const i = {
     // USDA SR Legacy 173410, Butter, salted, scaled from per 100 g to 1 tbsp (14.2 g).
     // The Cheddy Mac box says "butter" and does not say salted or unsalted.
     saltedButter: ingredientFactory('Salted Butter', {
+        products: [{
+            brand: '365', variant: 'Salted Butter (16 oz)', size: 16, sizeUnit: u.ounce,
+            listings: [{ store: stores.wholeFoods, price: 3.99, link: 'https://www.amazon.com/dp/B08BQS7BRR' }],
+            nutrition: {
+                [u.tbsp.name]: { servings: 32, servingSize: 1, calories: 100, fat: 11, saturatedFat: 7, transFat: 0, cholesterol: 0, carbs: 0, sodium: 90, sugar: 0, protein: 0, fiber: 0 },
+            },
+        }],
         nutrition: {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 102, fat: 11.52, saturatedFat: 7.29, transFat: 0.47, cholesterol: 30.53, carbs: 0.01, sodium: 91, sugar: 0.01, protein: 0.12, fiber: 0 },
         },
@@ -5258,6 +5379,1090 @@ export const i = {
         nutrition: {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 22, fat: 1.4, saturatedFat: 0.9, transFat: 0, cholesterol: 4, carbs: 0.2, sodium: 76, sugar: 0, protein: 2, fiber: 0 },
         },
+    }),
+
+    // From the product label for Dry Quinoa.
+    dryQuinoa: ingredientFactory('Uncooked Quinoa', {
+        products: [
+            {
+                brand: '365', variant: 'Organic White Quinoa (16 oz)', size: 16, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 5.19, link: 'https://www.amazon.com/dp/B084NHCJWK' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 10, servingSize: 0.25, calories: 160, fat: 2.5, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 31, sodium: 0, sugar: 1, protein: 6, fiber: 3 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Apple.
+    apple: ingredientFactory('Apple', {
+        products: [
+            {
+                brand: 'Organic', variant: 'Honeycrisp (sold by lb)', size: 1, sizeUnit: u.pound, organic: true, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 3.29, link: 'https://www.amazon.com/dp/B001GIP2A8' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 17.02, fat: 0.03, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 4.16, sodium: 0.04, sugar: 3.51, protein: 0.03, fiber: 0.49 },
+                },
+            },
+            {
+                brand: 'Organic', variant: 'Granny Smith (sold by lb)', size: 1, sizeUnit: u.pound, organic: true, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 2.49, link: 'https://www.amazon.com/dp/B003TQA73M' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 16.44, fat: 0.05, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 3.86, sodium: 0.28, sugar: 2.72, protein: 0.12, fiber: 0.79 },
+                },
+            },
+            {
+                brand: 'Organic', variant: 'Fuji (sold by lb)', size: 1, sizeUnit: u.pound, organic: true, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 2.49, link: 'https://www.amazon.com/dp/B000YTXXDI' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 17.86, fat: 0.05, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 4.31, sodium: 0.28, sugar: 3.31, protein: 0.06, fiber: 0.6 },
+                },
+            },
+            {
+                brand: 'Organic', variant: 'Cosmic Crisp (sold by lb)', size: 1, sizeUnit: u.pound, organic: true, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 3.49, link: 'https://www.amazon.com/dp/B0829RV69F' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 14.74, fat: 0.05, saturatedFat: 0.01, transFat: 0, cholesterol: 0, carbs: 3.92, sodium: 0.28, sugar: 2.95, protein: 0.07, fiber: 0.68 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Sweet Potato.
+    sweetPotato: ingredientFactory('Sweet Potato', {
+        products: [
+            {
+                brand: 'Organic', variant: 'Orange Sweet Potato (sold by lb)', size: 1, sizeUnit: u.pound, organic: true, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 2.99, link: 'https://www.amazon.com/dp/B07FZKXQT2' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 24.38, fat: 0.01, saturatedFat: 0.01, transFat: 0, cholesterol: 0, carbs: 5.7, sodium: 15.59, sugar: 1.19, protein: 0.45, fiber: 0.85 },
+                },
+            },
+            {
+                brand: 'Organic', variant: 'Red Sweet Potato (sold by lb)', size: 1, sizeUnit: u.pound, organic: true, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 1.99, link: 'https://www.amazon.com/dp/B0787TK7XY' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 24.38, fat: 0.01, saturatedFat: 0.01, transFat: 0, cholesterol: 0, carbs: 5.7, sodium: 15.59, sugar: 1.19, protein: 0.45, fiber: 0.85 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Red Onion.
+    redOnion: ingredientFactory('Red Onion', {
+        products: [
+            {
+                brand: 'Generic', variant: 'Red Onion (sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 2.19, link: 'https://www.amazon.com/dp/B0787T926H' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 11.34, fat: 0.03, saturatedFat: 0.01, transFat: 0, cholesterol: 0, carbs: 2.65, sodium: 1.13, sugar: 1.2, protein: 0.31, fiber: 0.48 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Jalapeño Pepper.
+    jalapeno: ingredientFactory('Jalapeño Pepper', {
+        products: [
+            {
+                brand: 'Generic', variant: 'Green Jalapeño (sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 3.99, link: 'https://www.amazon.com/dp/B0787VZY5V' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 8.22, fat: 0.1, saturatedFat: 0.03, transFat: 0, cholesterol: 0, carbs: 1.84, sodium: 0.85, sugar: 1.17, protein: 0.26, fiber: 0.79 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Peach.
+    peach: ingredientFactory('Peach', {
+        products: [
+            {
+                brand: 'Generic', variant: 'Yellow Peach (sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 2.79, link: 'https://www.amazon.com/dp/B07J6Y2K75' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 11.06, fat: 0.07, saturatedFat: 0.01, transFat: 0, cholesterol: 0, carbs: 2.7, sodium: 0, sugar: 2.38, protein: 0.26, fiber: 0.43 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Pear.
+    pear: ingredientFactory('Pear', {
+        products: [
+            {
+                brand: 'Organic', variant: 'D\'Anjou (sold by lb)', size: 1, sizeUnit: u.pound, organic: true, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 2.69, link: 'https://www.amazon.com/dp/B000P6L3QE' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 16.16, fat: 0.04, saturatedFat: 0.01, transFat: 0, cholesterol: 0, carbs: 4.32, sodium: 0.28, sugar: 2.76, protein: 0.1, fiber: 0.88 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Brussels Sprouts.
+    brusselsSprouts: ingredientFactory('Brussels Sprouts', {
+        products: [
+            {
+                brand: 'Generic', variant: 'Fresh Brussels Sprouts (2 lb bag)', size: 2, sizeUnit: u.pound,
+                listings: [{ store: stores.wholeFoods, price: 5.69, link: 'https://www.amazon.com/dp/B08285KYVT' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 32, servingSize: 1, calories: 12.19, fat: 0.09, saturatedFat: 0.02, transFat: 0, cholesterol: 0, carbs: 2.54, sodium: 7.09, sugar: 0.62, protein: 0.96, fiber: 1.08 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Avocado.
+    avocado: ingredientFactory('Avocado', {
+        products: [
+            {
+                brand: 'Organic', variant: 'Hass Large (sold individually)', size: 1, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 2.5, link: 'https://www.amazon.com/dp/B0014GLSE6' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 4, servingSize: 0.25, calories: 80, fat: 7, saturatedFat: 1.1, transFat: 0, cholesterol: 0, carbs: 4.3, sodium: 3.5, sugar: 0.33, protein: 1, fiber: 3.4 },
+                },
+            },
+            {
+                brand: 'Organic', variant: 'Hass Avocado Bag (4 ct)', size: 4, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 4.99, link: 'https://www.amazon.com/dp/B07FYCB4WX' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 16, servingSize: 0.25, calories: 80, fat: 7, saturatedFat: 1.1, transFat: 0, cholesterol: 0, carbs: 4.3, sodium: 3.5, sugar: 0.33, protein: 1, fiber: 3.4 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Mandarin / Clementine.
+    mandarin: ingredientFactory('Mandarin / Clementine', {
+        products: [
+            {
+                brand: 'Whole Foods Market', variant: 'Clementine (3 lb bag)', size: 3, sizeUnit: u.pound,
+                listings: [{ store: stores.wholeFoods, price: 4.99, link: 'https://www.amazon.com/dp/B01M2VFYCN' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 18, servingSize: 1, calories: 40, fat: 0.24, saturatedFat: 0.03, transFat: 0, cholesterol: 0, carbs: 10, sodium: 1.5, sugar: 8.041, protein: 0.62, fiber: 1.4 },
+                },
+            },
+            {
+                brand: 'Organic', variant: 'Organic Mandarins (2 lb bag)', size: 2, sizeUnit: u.pound, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 3.99, link: 'https://www.amazon.com/dp/B07PNCQ2RR' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 10, servingSize: 1, calories: 50, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 12, sodium: 0, sugar: 10, protein: 1, fiber: 2 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Pork Sausage.
+    porkSausage: ingredientFactory('Pork Sausage', {
+        isMeatProduct: true,
+        products: [
+            {
+                brand: 'Whole Foods Market', variant: 'Spicy Italian Pork Sausage (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 5.99, link: 'https://www.amazon.com/dp/B07PK4W2K7' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 5.33, servingSize: 3, calories: 160, fat: 10, saturatedFat: 3.5, transFat: 0, cholesterol: 50, carbs: 1, sodium: 510, sugar: 0, protein: 15, fiber: 0 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market', variant: 'Bulk Mild Italian Pork Sausage (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 7.39, link: 'https://www.amazon.com/dp/B0787Z4BLG' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 5.33, servingSize: 3, calories: 160, fat: 11, saturatedFat: 3.5, transFat: 0, cholesterol: 0, carbs: 1, sodium: 480, sugar: 0, protein: 15, fiber: 0 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market', variant: 'Country Pork Breakfast Sausage (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 5.98, link: 'https://www.amazon.com/dp/B07R7P7BQQ' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 5.33, servingSize: 3, calories: 320, fat: 25, saturatedFat: 9, transFat: 0, cholesterol: 75, carbs: 2, sodium: 770, sugar: 2, protein: 17, fiber: 0 },
+                },
+            },
+            {
+                brand: '365', variant: 'Country Breakfast Pork Sausage (16 oz package)', size: 16, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 6.49, link: 'https://www.amazon.com/dp/B0914WXJZ7' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 6, servingSize: 2.5, calories: 210, fat: 16, saturatedFat: 5, transFat: 0, cholesterol: 40, carbs: 1, sodium: 500, sugar: 0.99, protein: 10, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Ground Beef.
+    groundBeef: ingredientFactory('Ground Beef', {
+        isMeatProduct: true,
+        products: [
+            {
+                brand: 'Whole Foods Market', variant: '90/10 Ground Beef (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 8.99, link: 'https://www.amazon.com/dp/B07DS8DMQC' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 4, servingSize: 4, calories: 210, fat: 12, saturatedFat: 5, transFat: 0, cholesterol: 80, carbs: 0, sodium: 80, sugar: 0, protein: 24, fiber: 0 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market', variant: '80/20 Ground Beef (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 6.39, link: 'https://www.amazon.com/dp/B0FK5KMY1P' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 5.33, servingSize: 3, calories: 230, fat: 18, saturatedFat: 7, transFat: 0, cholesterol: 65, carbs: 0, sodium: 60, sugar: 0, protein: 16, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Pork Chop.
+    porkChop: ingredientFactory('Pork Loin', {
+        isMeatProduct: true,
+        products: [
+            {
+                brand: 'Whole Foods Market', variant: 'Bone-In Loin Chop (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 5.25, link: 'https://www.amazon.com/dp/B07NQPWTMC' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 48.19, fat: 2.56, saturatedFat: 0.85, transFat: 0.03, cholesterol: 19.56, carbs: 0, sodium: 15.59, sugar: 0, protein: 5.87, fiber: 0 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market', variant: 'Boneless Loin Chop (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 7.99, link: 'https://www.amazon.com/dp/B07G592VN5' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 56.98, fat: 3.67, saturatedFat: 1.25, transFat: 0.02, cholesterol: 16.73, carbs: 0, sodium: 23.25, sugar: 0, protein: 5.99, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Beef Steak.
+    beefSteak: ingredientFactory('Beef Steak', {
+        isMeatProduct: true,
+        products: [
+            {
+                brand: 'Whole Foods Market', variant: 'Bone-In Ribeye Steak (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 21.59, link: 'https://www.amazon.com/dp/B078TFVXX2' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 72.04, fat: 5.68, saturatedFat: 2.26, transFat: 0.28, cholesterol: 17.76, carbs: 0, sodium: 12.06, sugar: 0, protein: 5.31, fiber: 0 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market', variant: 'Chuck Flat Iron Steak, Pasture Raised (fresh)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 6.99, link: 'https://www.amazon.com/dp/B07DF7XJCW' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 65.69, fat: 5.05, saturatedFat: 1.8, transFat: 0.19, cholesterol: 18.92, carbs: 0, sodium: 13.73, sugar: 0, protein: 5.22, fiber: 0 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market', variant: 'Boneless Ribeye Steak (fresh, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 27.99, link: 'https://www.amazon.com/dp/B07D9LXYFM' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 72.04, fat: 5.68, saturatedFat: 2.26, transFat: 0.28, cholesterol: 17.76, carbs: 0, sodium: 12.06, sugar: 0, protein: 5.31, fiber: 0 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market', variant: 'Organic Grass-Fed NY Strip Steak, boneless (fresh, sold by lb)', size: 1, sizeUnit: u.pound, organic: true, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 23.19, link: 'https://www.amazon.com/dp/B0FK5JSJRP' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 16, servingSize: 1, calories: 46.16, fat: 2.31, saturatedFat: 0.98, transFat: 0, cholesterol: 17.31, carbs: 0, sodium: 12.79, sugar: 0, protein: 6.27, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for White Mushroom.
+    whiteMushroom: ingredientFactory('White Mushroom', {
+        products: [
+            {
+                brand: 'Whole Foods Market', variant: 'Organic White Mushrooms (8 oz)', size: 8, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 3.49, link: 'https://www.amazon.com/dp/B07NQKHX9N' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 8, servingSize: 1, calories: 6.24, fat: 0.1, saturatedFat: 0.01, transFat: 0, cholesterol: 0, carbs: 0.92, sodium: 1.42, sugar: 0.56, protein: 0.88, fiber: 0.28 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Portabella Mushroom.
+    portabellaMushroom: ingredientFactory('Portabella Mushroom', {
+        products: [
+            {
+                brand: 'Phillips Mushroom Farms', variant: 'Organic Portabella Mushroom Caps (14 oz)', size: 14, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 7.39, link: 'https://www.amazon.com/dp/B07FTTPJPG' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 14, servingSize: 1, calories: 6.24, fat: 0.1, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1.1, sodium: 2.55, sugar: 0.71, protein: 0.6, fiber: 0.37 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Green Peas (Frozen).
+    greenPeas: ingredientFactory('Green Peas (Frozen)', {
+        products: [
+            {
+                brand: '365', variant: 'Organic Green Peas No Salt Added (Frozen, 16 oz)', size: 16, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 3.89, link: 'https://www.amazon.com/dp/B074H4SHTD' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 5, servingSize: 0.5, calories: 70, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 12, sodium: 0, sugar: 4, protein: 4, fiber: 4 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Sweet Corn (Frozen).
+    sweetCorn: ingredientFactory('Sweet Corn (Frozen)', {
+        products: [
+            {
+                brand: 'Cascadian Farm', variant: 'Organic Sweet Corn (Frozen, 10 oz)', size: 10, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 5.99, link: 'https://www.amazon.com/dp/B000REL6V6' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 3.33, servingSize: 0.75, calories: 90, fat: 1, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 19, sodium: 0, sugar: 4, protein: 3, fiber: 2 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Greek Yogurt.
+    greekYogurt: ingredientFactory('Greek Yogurt', {
+        products: [
+            {
+                brand: '365', variant: 'Organic Greek Whole Milk Yogurt, Plain (32 oz)', size: 32, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 6.99, link: 'https://www.amazon.com/dp/B07MYG86VS' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 5, servingSize: 0.75, calories: 150, fat: 6, saturatedFat: 3.5, transFat: 0, cholesterol: 0, carbs: 7, sodium: 65, sugar: 5, protein: 16, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Feta Cheese.
+    fetaCheese: ingredientFactory('Feta', {
+        products: [
+            {
+                brand: '365', variant: 'Feta Crumbles (6 oz)', size: 6, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 4.49, link: 'https://www.amazon.com/dp/B074JD6HH5' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 6, servingSize: 1, calories: 70, fat: 4, saturatedFat: 2.5, transFat: 0, cholesterol: 15, carbs: 2, sodium: 340, sugar: 0.99, protein: 6, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Cheddar Cheese.
+    cheddarCheese: ingredientFactory('Cheddar', {
+        products: [
+            {
+                brand: 'Cabot', variant: 'Seriously Sharp Cheddar Bar (8 oz)', size: 8, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 2.51, link: 'https://www.amazon.com/dp/B00LN76PC6' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 8, servingSize: 1, calories: 110, fat: 9, saturatedFat: 6, transFat: 0, cholesterol: 30, carbs: 1, sodium: 200, sugar: 0, protein: 7, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Pecorino Romano.
+    pecorinoRomano: ingredientFactory('Pecorino Romano', {
+        products: [
+            {
+                brand: 'Fulvi', variant: 'Pecorino Romano (wedge, sold by lb)', size: 1, sizeUnit: u.pound, bulk: true,
+                listings: [{ store: stores.wholeFoods, price: 16.81, link: 'https://www.amazon.com/dp/B078F7M6GJ' }],
+                nutrition: {
+                    [u.tbsp.name]: { servings: 90.7, servingSize: 1, calories: 20, fat: 2, saturatedFat: 1, transFat: 0, cholesterol: 5, carbs: 0, sodium: 100, sugar: 0, protein: 1, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Smoked Salmon.
+    smokedSalmon: ingredientFactory('Smoked Salmon', {
+        isMeatProduct: true,
+        products: [
+            {
+                brand: 'Spence', variant: 'Traditional Scottish Style Smoked Salmon (4 oz)', size: 4, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 9.59, link: 'https://www.amazon.com/dp/B010OUFRI0' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 2, servingSize: 2, calories: 130, fat: 8, saturatedFat: 2, transFat: 0, cholesterol: 35, carbs: 0, sodium: 700, sugar: 0, protein: 13, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Turkey Bacon.
+    turkeyBacon: ingredientFactory('Turkey Bacon', {
+        isMeatProduct: true,
+        products: [
+            {
+                brand: '365', variant: 'Organic Sugar-Free Uncured Turkey Bacon (8 oz)', size: 8, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 5.62, link: 'https://www.amazon.com/dp/B0FBSD9L7B' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 8, servingSize: 1, calories: 45, fat: 2.5, saturatedFat: 0.5, transFat: 0, cholesterol: 20, carbs: 0, sodium: 270, sugar: 0, protein: 6, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Vegan Buttery Spread.
+    veganButterySpread: ingredientFactory('Vegan Buttery Spread Alternative', {
+        products: [
+            {
+                brand: 'Earth Balance', variant: 'Organic Buttery Whipped Spread (13 oz)', size: 13, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 4.49, link: 'https://www.amazon.com/dp/B01MZH88DU' }],
+                nutrition: {
+                    [u.tbsp.name]: { servings: 33, servingSize: 1, calories: 80, fat: 9, saturatedFat: 2.5, transFat: 0, cholesterol: 0, carbs: 0, sodium: 90, sugar: 0, protein: 0, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Non-Alcoholic Beer.
+    nonAlcoholicBeer: ingredientFactory('Non-Alcoholic Beer', {
+        products: [
+            {
+                brand: 'Stella Artois', variant: '0.0 Non-Alcoholic Beer (6 pack, 11.2 fl oz)', size: 6, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 9.99, link: 'https://www.amazon.com/dp/B0BRP8BY8X' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 6, servingSize: 11.2, calories: 59, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 13.2, sodium: 0, sugar: 0, protein: 1.5, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Ginger Ale (Zero Sugar).
+    gingerAle: ingredientFactory('Ginger Ale (Zero Sugar)', {
+        products: [
+            {
+                brand: 'Zevia', variant: 'Zero Sugar Ginger Ale (6 pack, 12 oz)', size: 6, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 7.59, link: 'https://www.amazon.com/dp/B00C0TEHVC' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 6, servingSize: 12, calories: 0, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Prebiotic Soda.
+    prebioticSoda: ingredientFactory('Prebiotic Soda', {
+        products: [
+            {
+                brand: 'Poppi', variant: 'Cherry Limeade (4 pack, 12 fl oz)', size: 4, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 6.49, link: 'https://www.amazon.com/dp/B0C34QZD1L' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 4, servingSize: 12, calories: 25, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 7, sodium: 0, sugar: 5, protein: 0, fiber: 2 },
+                },
+            },
+            {
+                brand: 'Olipop', variant: 'Caramel Apple (12 oz can)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 1.99, link: 'https://www.amazon.com/dp/B0GKD2XP4G' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 1, servingSize: 12, calories: 50, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 16, sodium: 30, sugar: 5, protein: 0, fiber: 9 },
+                },
+            },
+            {
+                brand: 'Poppi', variant: 'Watermelon (12 oz can)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 2.49, link: 'https://www.amazon.com/dp/B092KKW86T' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 1, servingSize: 12, calories: 25, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 7, sodium: 0, sugar: 5, protein: 0, fiber: 2 },
+                },
+            },
+            {
+                brand: 'Poppi', variant: 'Root Beer (12 oz can)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 2.49, link: 'https://www.amazon.com/dp/B09G9B91J3' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 1, servingSize: 12, calories: 25, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 7, sodium: 35, sugar: 5, protein: 0, fiber: 2 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Baby Food Pouch (Meat & Veg).
+    babyFoodPouch: ingredientFactory('Baby Food Pouch (Meat & Veg)', {
+        isMeatProduct: true,
+        products: [
+            {
+                brand: 'Serenity Kids', variant: 'Chicken Organic Pouch (3.5 oz)', size: 1, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 4.19, link: 'https://www.amazon.com/dp/B07NR6CJLN' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 1, servingSize: 1, calories: 90, fat: 5, saturatedFat: 1, transFat: 0, cholesterol: 10, carbs: 8, sodium: 60, sugar: 3, protein: 5, fiber: 3 },
+                },
+            },
+            {
+                brand: 'Serenity Kids', variant: 'Grass-Fed Bison, Kabocha Squash & Spinach Organic Pouch (3.5 oz)', size: 1, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 4.19, link: 'https://www.amazon.com/dp/B07NRKKMRL' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 1, servingSize: 1, calories: 80, fat: 5, saturatedFat: 1, transFat: 0, cholesterol: 10, carbs: 5, sodium: 25, sugar: 2, protein: 5, fiber: 2 },
+                },
+            },
+            {
+                brand: 'Serenity Kids', variant: 'Beef, Sweet Potato & Kale Organic Pouch (3.5 oz)', size: 1, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 4.19, link: 'https://www.amazon.com/dp/B07NRCDWGB' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 1, servingSize: 1, calories: 100, fat: 5, saturatedFat: 2, transFat: 0, cholesterol: 10, carbs: 10, sodium: 25, sugar: 3, protein: 5, fiber: 2 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Prepared Soup.
+    soup: ingredientFactory('Prepared Soup', {
+        products: [
+            {
+                brand: 'Whole Foods Market Kitchens', variant: 'Nana\'s Chicken Noodle Soup (24 oz)', size: 24, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 6.74, link: 'https://www.amazon.com/dp/B0884VYWR3' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 3, servingSize: 1, calories: 80, fat: 1, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 11, sodium: 620, sugar: 2, protein: 7, fiber: 1 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market Kitchens', variant: 'Turkey & Wild Rice Soup (24 oz)', size: 24, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 6.74, link: 'https://www.amazon.com/dp/B089PMDGR3' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 3, servingSize: 1, calories: 190, fat: 8, saturatedFat: 4.5, transFat: 0, cholesterol: 35, carbs: 22, sodium: 720, sugar: 3, protein: 8, fiber: 3 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market Kitchens', variant: 'Double Cheddar Broccoli Soup (24 oz)', size: 24, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 9.99, link: 'https://www.amazon.com/dp/B089PMG9LB' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 3, servingSize: 1, calories: 310, fat: 23, saturatedFat: 14, transFat: 1, cholesterol: 75, carbs: 14, sodium: 870, sugar: 3, protein: 13, fiber: 1 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market Kitchens', variant: 'Chile Verde Chicken Soup (24 oz)', size: 24, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 10.79, link: 'https://www.amazon.com/dp/B09XC2L3DS' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 3, servingSize: 1, calories: 159, fat: 7, saturatedFat: 1, transFat: 0, cholesterol: 14.7, carbs: 18, sodium: 629.7, sugar: 4, protein: 7, fiber: 2 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market Kitchens', variant: 'Classic Beef Chili (24 oz)', size: 24, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 7.34, link: 'https://www.amazon.com/dp/B089PMTQ67' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 2.5, servingSize: 1, calories: 300, fat: 17, saturatedFat: 6, transFat: 0, cholesterol: 55, carbs: 25, sodium: 600, sugar: 7, protein: 20, fiber: 9 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Frozen Pizza.
+    frozenPizza: ingredientFactory('Frozen Pizza', {
+        products: [
+            {
+                brand: 'Whole Foods Market', variant: 'Mushroom with Truffle Sauce Pizza (13.4 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 7.69, link: 'https://www.amazon.com/dp/B0CNS3V1CM' }],
+                nutrition: {
+                    [u.gram.name]: { servings: 3, servingSize: 126, calories: 310, fat: 13, saturatedFat: 4.5, transFat: 0, cholesterol: 20, carbs: 37, sodium: 550, sugar: 1, protein: 12, fiber: 3 },
+                },
+            },
+            {
+                brand: 'Caulipower', variant: 'Cheese Lovers Cauliflower Crust Pizza (11.1 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 7.74, link: 'https://www.amazon.com/dp/B0B9J5DXP6' }],
+                nutrition: {
+                    [u.gram.name]: { servings: 2, servingSize: 157, calories: 400, fat: 18, saturatedFat: 7, transFat: 0, cholesterol: 55, carbs: 46, sodium: 630, sugar: 4, protein: 14, fiber: 3 },
+                },
+            },
+            {
+                brand: 'Caulipower', variant: 'Veggie Cauliflower Crust Pizza (10.9 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 7.74, link: 'https://www.amazon.com/dp/B0747V9FBB' }],
+                nutrition: {
+                    [u.gram.name]: { servings: 2, servingSize: 165, calories: 310, fat: 14, saturatedFat: 4, transFat: 0, cholesterol: 0, carbs: 37, sodium: 500, sugar: 2, protein: 10, fiber: 3 },
+                },
+            },
+            {
+                brand: 'Whole Foods Market', variant: 'Burrata Pesto Pizza (13.5 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 7.69, link: 'https://www.amazon.com/dp/B0CNS4KYFR' }],
+                nutrition: {
+                    [u.gram.name]: { servings: 3, servingSize: 128, calories: 330, fat: 15, saturatedFat: 5, transFat: 0, cholesterol: 15, carbs: 38, sodium: 620, sugar: 2, protein: 11, fiber: 3 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Taco Shells.
+    tacoShell: ingredientFactory('Taco Shells', {
+        products: [
+            {
+                brand: '365', variant: 'Organic Blue Corn Taco Shells (5.5 oz)', size: 12, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 3.49, link: 'https://www.amazon.com/dp/B074J7QC8R' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 6, servingSize: 2, calories: 120, fat: 7, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 14, sodium: 0, sugar: 0, protein: 2, fiber: 1 },
+                },
+            },
+            {
+                brand: '365', variant: 'Organic Yellow Corn Taco Shells (5.5 oz)', size: 12, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 3.49, link: 'https://www.amazon.com/dp/B074H577W3' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 6, servingSize: 2, calories: 120, fat: 7, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 14, sodium: 0, sugar: 0, protein: 2, fiber: 1 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Bagels.
+    bagel: ingredientFactory('Bagels', {
+        products: [
+            {
+                brand: 'Dave\'s Killer Bread', variant: 'Organic Cinnamon Raisin Remix Bagels (5 ct)', size: 5, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 6.39, link: 'https://www.amazon.com/dp/B01N5I0QS2' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 5, servingSize: 1, calories: 270, fat: 3, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 51, sodium: 400, sugar: 11, protein: 12, fiber: 3 },
+                },
+            },
+            {
+                brand: '365', variant: 'Everything Bagels (6 ct, 18 oz)', size: 6, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 3.19, link: 'https://www.amazon.com/dp/B0DPXJWSQD' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 6, servingSize: 1, calories: 240, fat: 2, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 44, sodium: 280, sugar: 3, protein: 8, fiber: 1 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Crescent Rolls.
+    crescentRoll: ingredientFactory('Crescent Rolls', {
+        products: [
+            {
+                brand: 'Immaculate Baking Company', variant: 'Organic Crescent Rolls (8 oz, 8 ct)', size: 8, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 5.34, link: 'https://www.amazon.com/dp/B07N3F2PDV' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 8, servingSize: 1, calories: 90, fat: 3, saturatedFat: 1.5, transFat: 0, cholesterol: 0, carbs: 13, sodium: 300, sugar: 2, protein: 1, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // Generic/typical nutrition (USDA FoodData Central) for Cinnamon Rolls.
+    cinnamonRoll: ingredientFactory('Cinnamon Rolls', {
+        products: [
+            {
+                brand: 'Immaculate Baking Company', variant: 'Organic Gingerbread Cinnamon Rolls with Icing (5 ct, 17.5 oz)', size: 5, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 6, link: 'https://www.amazon.com/dp/B0FG8FZFSZ' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 5, servingSize: 1, calories: 330, fat: 12, saturatedFat: 5, transFat: 0, cholesterol: 0, carbs: 53, sodium: 710, sugar: 24, protein: 4, fiber: 2 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Croissants.
+    croissant: ingredientFactory('Croissants', {
+        products: [
+            {
+                brand: 'Whole Foods Market', variant: 'Frozen Mini Butter Croissants (12 ct, 11 oz)', size: 12, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 5.44, link: 'https://www.amazon.com/dp/B0HCNRFW2W' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 12, servingSize: 1, calories: 130, fat: 7, saturatedFat: 4.5, transFat: 0, cholesterol: 25, carbs: 14, sodium: 135, sugar: 2, protein: 3, fiber: 1 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Cupcake.
+    cupcake: ingredientFactory('Cupcake', {
+        products: [
+            {
+                brand: 'Whole Foods Market Kitchens', variant: 'Carrot Cupcake, Vegan (3 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 3.29, link: 'https://www.amazon.com/dp/B0DTB3RP54' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 1, servingSize: 1, calories: 380, fat: 20, saturatedFat: 4, transFat: 0, cholesterol: 0, carbs: 48, sodium: 240, sugar: 34, protein: 3, fiber: 1 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Pretzel Crisps.
+    pretzelCrisps: ingredientFactory('Pretzel Crisps', {
+        products: [
+            {
+                brand: 'Snack Factory', variant: 'Brioche Pretzel Crisps (7.2 oz)', size: 7.2, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 3.27, link: 'https://www.amazon.com/dp/B0DCQJBDFK' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 7, servingSize: 1, calories: 110, fat: 1, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 23, sodium: 220, sugar: 2, protein: 3, fiber: 0.5 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Cereal.
+    cereal: ingredientFactory('Cereal', {
+        products: [
+            {
+                brand: 'Food for Life', variant: 'Ezekiel 4:9 Organic Sprouted Cinnamon Raisin (16 oz)', size: 16, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 8.49, link: 'https://www.amazon.com/dp/B000VK9VY0' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 8, servingSize: 0.5, calories: 190, fat: 1, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 41, sodium: 160, sugar: 8, protein: 7, fiber: 5 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Frozen Waffles.
+    frozenWaffles: ingredientFactory('Frozen Waffles', {
+        products: [
+            {
+                brand: 'Van\'s', variant: 'Power Grains Waffles (9 oz)', size: 6, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.69, link: 'https://www.amazon.com/dp/B00CJ5U2IE' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 3, servingSize: 2, calories: 200, fat: 7, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 26, sodium: 170, sugar: 6, protein: 10, fiber: 1 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Fruit & Nut Crisps.
+    fruitNutCrisps: ingredientFactory('Fruit & Nut Crisps', {
+        products: [
+            {
+                brand: 'Raincoast Crisps', variant: 'Rosemary Raisin Pecan (5.3 oz)', size: 5.3, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 7.19, link: 'https://www.amazon.com/dp/B0781225KS' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 10, servingSize: 3, calories: 70, fat: 2.5, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 9, sodium: 90, sugar: 3, protein: 2, fiber: 1 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Taco Seasoning.
+    tacoSeasoning: ingredientFactory('Taco Seasoning Mix', {
+        products: [
+            {
+                brand: 'Simply Organic', variant: 'Mild Taco Seasoning Mix (1 oz)', size: 1, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 1.99, link: 'https://www.amazon.com/dp/B06X9TWZHM' }],
+                nutrition: {
+                    [u.tbsp.name]: { servings: 4, servingSize: 1, calories: 20, fat: 0.5, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 4, sodium: 310, sugar: 1, protein: 1, fiber: 2 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Plant-Based Chicken Wings (Frozen).
+    plantBasedWings: ingredientFactory('Plant-Based Chicken Wings (Frozen)', {
+        products: [
+            {
+                brand: 'Daring', variant: 'Plant-Based Buffalo Chicken Wings (8 oz)', size: 8, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 5.39, link: 'https://www.amazon.com/dp/B0BC26YRDT' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 3, servingSize: 6, calories: 170, fat: 8, saturatedFat: 1, transFat: 0, cholesterol: 0, carbs: 17, sodium: 760, sugar: 0, protein: 9, fiber: 4 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Plant-Based Steak (Frozen).
+    plantBasedSteak: ingredientFactory('Plant-Based Steak (Frozen)', {
+        products: [
+            {
+                brand: 'Chunk', variant: 'Plant Based Steaks (2 ct, 8 oz)', size: 2, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 10.49, link: 'https://www.amazon.com/dp/B0G7LRDGZV' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2, servingSize: 1, calories: 160, fat: 4.5, saturatedFat: 3.5, transFat: 0, cholesterol: 0, carbs: 4, sodium: 220, sugar: 0, protein: 25, fiber: 3 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Blue Zones Kitchen Spicy Sweet Hawaiian Bowl.
+    blueZonesSpicySweetHawaiianBowl: ingredientFactory('Blue Zones Kitchen Spicy Sweet Hawaiian Bowl', {
+        products: [
+            {
+                brand: 'Blue Zones Kitchen', variant: 'Spicy Sweet Hawaiian Bowl (8.5 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 5.96, link: 'https://www.amazon.com/dp/B0F24SJSRT' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 1, servingSize: 1, calories: 250, fat: 9, saturatedFat: 4.5, transFat: 0, cholesterol: 0, carbs: 35, sodium: 430, sugar: 6, protein: 10, fiber: 8 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Blue Zones Kitchen Ginger Sesame Bowl.
+    blueZonesGingerSesameBowl: ingredientFactory('Blue Zones Kitchen Ginger Sesame Bowl', {
+        products: [
+            {
+                brand: 'Blue Zones Kitchen', variant: 'Ginger Sesame Bowl (8 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 5.96, link: 'https://www.amazon.com/dp/B0CDZL6QSD' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 1, servingSize: 1, calories: 240, fat: 7, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 35, sodium: 460, sugar: 5, protein: 11, fiber: 7 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Salad Kit.
+    saladKit: ingredientFactory('Salad Kit', {
+        products: [
+            {
+                brand: '365', variant: 'Organic Kale Caesar Salad Kit (9.25 oz)', size: 9.25, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 4.99, link: 'https://www.amazon.com/dp/B07B66G7MT' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 2, servingSize: 1, calories: 25, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 5, sodium: 15, sugar: 2, protein: 2, fiber: 2 },
+                },
+            },
+            {
+                brand: '365', variant: 'Organic Classic Caesar Salad Kit (7.8 oz)', size: 7.8, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 5.19, link: 'https://www.amazon.com/dp/B08TZBCD7R' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 2, servingSize: 1, calories: 10, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 2, sodium: 5, sugar: 0.99, protein: 0.99, fiber: 1 },
+                },
+            },
+            {
+                brand: 'Ark Foods', variant: 'Chopped Taco Truck Salad Kit (9 oz)', size: 9, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 4.49, link: 'https://www.amazon.com/dp/B0DJFQ9WJN' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 2.5, servingSize: 1, calories: 180, fat: 14, saturatedFat: 2.5, transFat: 0, cholesterol: 15, carbs: 11, sodium: 200, sugar: 3, protein: 4, fiber: 2 },
+                },
+            },
+            {
+                brand: 'Gotham Greens', variant: 'Caesar Salad Kit (6.35 oz)', size: 6.35, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 5.49, link: 'https://www.amazon.com/dp/B0D84DFBF1' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 1, servingSize: 1, calories: 390, fat: 33, saturatedFat: 8, transFat: 0, cholesterol: 45, carbs: 14, sodium: 690, sugar: 4, protein: 12, fiber: 2 },
+                },
+            },
+        ],
+    }),
+
+    // Kinder's organic wing sauce, per 1 tbsp (17 g).
+    wingSauce: ingredientFactory('Wing Sauce', {
+        products: [
+            {
+                brand: 'Kinder\'s', variant: 'Organic Bourbon Peach BBQ Wing Sauce (15.2 oz)', size: 15.2, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 8.49, link: 'https://www.amazon.com/dp/B0DGHQ81H2' }],
+                nutrition: {
+                    [u.tbsp.name]: { servings: 25, servingSize: 1, calories: 30, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 7, sodium: 150, sugar: 7, protein: 0, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Kombucha.
+    kombucha: ingredientFactory('Kombucha', {
+        products: [
+            {
+                brand: 'Health-Ade', variant: 'Organic Berry Lemonade Kombucha (16 fl oz bottle)', size: 1, sizeUnit: u.unit, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 4.19, link: 'https://www.amazon.com/dp/B09RQK2BYQ' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 1, servingSize: 1, calories: 80, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 17, sodium: 0, sugar: 16, protein: 0, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Tortilla Chips.
+    tortillaChips: ingredientFactory('Tortilla Chips', {
+        products: [
+            {
+                brand: '365', variant: 'Organic Restaurant Style White Corn Tortilla Chips (14 oz)', size: 14, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 3.99, link: 'https://www.amazon.com/dp/B07NQVC7VR' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 14, servingSize: 1, calories: 140, fat: 7, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 18, sodium: 65, sugar: 0, protein: 2, fiber: 2 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Sparkling White Tea.
+    sparklingWhiteTea: ingredientFactory('Sparkling White Tea', {
+        products: [
+            {
+                brand: 'TÖST', variant: 'Rosé Ginger & Elderberry Sparkling White Tea (25.4 fl oz)', size: 25.4, sizeUnit: u.fluidOunce,
+                listings: [{ store: stores.wholeFoods, price: 6.99, link: 'https://www.amazon.com/dp/B091GPJRLX' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 3.175, servingSize: 8, calories: 40, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 9, sodium: 0, sugar: 9, protein: 0, fiber: 0 },
+                },
+            },
+            {
+                brand: 'TÖST', variant: 'White Cranberry Ginger & Spice Sparkling White Tea (750 ml)', size: 25.4, sizeUnit: u.fluidOunce,
+                listings: [{ store: stores.wholeFoods, price: 6.99, link: 'https://www.amazon.com/dp/B07GVVRM35' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 3.175, servingSize: 8, calories: 45, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 11, sodium: 0, sugar: 11, protein: 0, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // Goodles mac & cheese boxes. Label values are per serving of dry mix (about 2.6 oz / 75 g); servingSize is the fraction of a box per serving.
+    goodlesMacAndCheese: ingredientFactory('Goodles Assortment', {
+        products: [
+            {
+                brand: 'Goodles', variant: 'Down The Hatch Mac & Cheese (5.25 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.59, link: 'https://www.amazon.com/dp/B0BPTPKKDJ' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2, servingSize: 0.5, calories: 260, fat: 4, saturatedFat: 1.5, transFat: 0, cholesterol: 10, carbs: 47, sodium: 570, sugar: 5, protein: 14, fiber: 8 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Wild Wild Pesto Mac & Cheese (5.25 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.59, link: 'https://www.amazon.com/dp/B0GSHB8Z9J' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2, servingSize: 0.5, calories: 260, fat: 4, saturatedFat: 2, transFat: 0, cholesterol: 10, carbs: 45, sodium: 650, sugar: 4, protein: 14, fiber: 7 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Twirly Hot Shot / Hotshot Jackpot Mac & Cheese (5.25 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.59, link: 'https://www.amazon.com/dp/B0GV19GPQC' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2, servingSize: 0.5, calories: 260, fat: 3.5, saturatedFat: 1.5, transFat: 0, cholesterol: 10, carbs: 47, sodium: 690, sugar: 5, protein: 14, fiber: 7 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Twist My Parm Asiago & Parmesan Spirals Mac & Cheese (5.25 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.59, link: 'https://www.amazon.com/dp/B09Y54W719' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2, servingSize: 0.5, calories: 260, fat: 4, saturatedFat: 2, transFat: 0, cholesterol: 10, carbs: 47, sodium: 630, sugar: 4, protein: 14, fiber: 6 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Vegan Is Believin\' Mac & Cheese (5.25 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 5.79, link: 'https://www.amazon.com/dp/B0B1SQ2WSY' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2, servingSize: 0.5, calories: 260, fat: 3.5, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 49, sodium: 530, sugar: 3, protein: 12, fiber: 7 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Twirly Alfredo Heights Mac & Cheese (5.25 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.59, link: 'https://www.amazon.com/dp/B0GVVKSNSD' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2, servingSize: 0.5, calories: 260, fat: 4.5, saturatedFat: 2, transFat: 0, cholesterol: 10, carbs: 46, sodium: 680, sugar: 3, protein: 14, fiber: 7 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Shella Good Aged White Cheddar & Shells Mac (6 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.59, link: 'https://www.amazon.com/dp/B09RV1ZH11' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2.5, servingSize: 0.4, calories: 260, fat: 4, saturatedFat: 2, transFat: 0, cholesterol: 10, carbs: 46, sodium: 590, sugar: 6, protein: 14, fiber: 6 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Smokey Dokey Mac & Cheese (6 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.59, link: 'https://www.amazon.com/dp/B0CP4M1Y4L' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2.5, servingSize: 0.4, calories: 260, fat: 3.5, saturatedFat: 1.5, transFat: 0, cholesterol: 10, carbs: 47, sodium: 600, sugar: 5, protein: 14, fiber: 7 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Dreamy Creamy Mac & Cheese (5.25 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.59, link: 'https://www.amazon.com/dp/B0DPGP3CGR' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2, servingSize: 0.5, calories: 270, fat: 5, saturatedFat: 2.5, transFat: 0, cholesterol: 15, carbs: 46, sodium: 620, sugar: 3, protein: 14, fiber: 7 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Here Comes Truffle Mac & Cheese (6 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 5.79, link: 'https://www.amazon.com/dp/B0BPTXRFRN' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2.5, servingSize: 0.4, calories: 260, fat: 3.5, saturatedFat: 1.5, transFat: 0, cholesterol: 10, carbs: 47, sodium: 600, sugar: 5, protein: 14, fiber: 7 },
+                },
+            },
+            {
+                brand: 'Goodles', variant: 'Thrilled Cheese Mac & Cheese (listed 6 oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 4.59, link: 'https://www.amazon.com/dp/B0F7RRBKN8' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 2, servingSize: 0.5, calories: 260, fat: 4, saturatedFat: 1.5, transFat: 0, cholesterol: 10, carbs: 47, sodium: 610, sugar: 4, protein: 14, fiber: 7 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Jerky.
+    jerky: ingredientFactory('Jerky', {
+        isMeatProduct: true,
+        products: [
+            {
+                brand: 'Krave', variant: 'Wagyu Garlic Truffle Beef Jerky (2.1 oz)', size: 2.1, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 8.29, link: 'https://www.amazon.com/dp/B0D1KLCLP5' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 2, servingSize: 1, calories: 70, fat: 2, saturatedFat: 0.5, transFat: 0, cholesterol: 25, carbs: 2, sodium: 400, sugar: 2, protein: 10, fiber: 0 },
+                },
+            },
+            {
+                brand: 'Archer', variant: 'Original Bison Jerky (2 oz)', size: 2, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 5.61, link: 'https://www.amazon.com/dp/B0CSPQJ6P3' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 1, servingSize: 2, calories: 140, fat: 1, saturatedFat: 0, transFat: 0, cholesterol: 50, carbs: 12, sodium: 770, sugar: 8, protein: 19, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Reduced-Fat (2%) Milk.
+    reducedFatMilk: ingredientFactory('Reduced-Fat (2%) Milk', {
+        products: [
+            {
+                brand: '365', variant: 'Reduced Fat 2% Milk (32 fl oz)', size: 32, sizeUnit: u.fluidOunce,
+                listings: [{ store: stores.wholeFoods, price: 2.29, link: 'https://www.amazon.com/dp/B074VDB4V4' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 4, servingSize: 1, calories: 130, fat: 5, saturatedFat: 3, transFat: 0, cholesterol: 20, carbs: 12, sodium: 130, sugar: 12, protein: 8, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // Spindrift sparkling water, one 16 fl oz can per serving.
+    sparklingWater: ingredientFactory('Sparkling Water', {
+        products: [
+            {
+                brand: 'Spindrift', variant: 'Cherry Sparkling Water (16 fl oz can)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 2.29, link: 'https://www.amazon.com/dp/B0HFP56Y6W' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 1, servingSize: 16, calories: 28, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 6, sodium: 0, sugar: 4, protein: 0, fiber: 0 },
+                },
+            },
+            {
+                brand: 'Spindrift', variant: 'Island Punch Sparkling Water (16 fl oz can)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 2.29, link: 'https://www.amazon.com/dp/B0HFP3327H' }],
+                nutrition: {
+                    [u.fluidOunce.name]: { servings: 1, servingSize: 16, calories: 18, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 4, sodium: 0, sugar: 2, protein: 0, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Greek Yogurt Drink.
+    greekYogurtDrink: ingredientFactory('Greek Yogurt Drink', {
+        products: [
+            {
+                brand: 'Chobani', variant: 'Lowfat 20g Protein Greek Yogurt Drink, Peaches & Cream (10 fl oz)', size: 1, sizeUnit: u.unit,
+                listings: [{ store: stores.wholeFoods, price: 3.79, link: 'https://www.amazon.com/dp/B0DLZNSM6F' }],
+                nutrition: {
+                    [u.unit.name]: { servings: 1, servingSize: 1, calories: 160, fat: 3, saturatedFat: 2, transFat: 0, cholesterol: 20, carbs: 14, sodium: 115, sugar: 11, protein: 20, fiber: 1 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Sliced Ham.
+    ham: ingredientFactory('Sliced Ham', {
+        isMeatProduct: true,
+        products: [
+            {
+                brand: 'North Country Smokehouse', variant: 'Organic Applewood Smoked Ham, sliced (6 oz)', size: 6, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 8.29, link: 'https://www.amazon.com/dp/B07XCXXD8S' }],
+                nutrition: {
+                    [u.ounce.name]: { servings: 3, servingSize: 2, calories: 50, fat: 0.6, saturatedFat: 0.5, transFat: 0, cholesterol: 30, carbs: 1, sodium: 440, sugar: 0, protein: 12, fiber: 0 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Raspberries.
+    raspberry: ingredientFactory('Raspberries', {
+        products: [
+            {
+                brand: 'Organic', variant: 'Organic Red Raspberries (6 oz)', size: 6, sizeUnit: u.ounce, organic: true,
+                listings: [{ store: stores.wholeFoods, price: 4.99, link: 'https://www.amazon.com/dp/B0031Q80UM' }],
+                nutrition: {
+                    [u.cup.name]: { servings: 1.38, servingSize: 1, calories: 64, fat: 0.8, saturatedFat: 0.02, transFat: 0, cholesterol: 0, carbs: 15, sodium: 1.2, sugar: 5.44, protein: 1.48, fiber: 8 },
+                },
+            },
+        ],
+    }),
+
+    // From the product label for Salsa.
+    salsa: ingredientFactory('Salsa', {
+        products: [
+            {
+                brand: 'Jalapa Jar', variant: 'Medium Brooklyn Blend Salsa (16 oz)', size: 16, sizeUnit: u.ounce,
+                listings: [{ store: stores.wholeFoods, price: 9.49, link: 'https://www.amazon.com/dp/B072YX84R2' }],
+                nutrition: {
+                    [u.tbsp.name]: { servings: 16, servingSize: 2, calories: 10, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 2, sodium: 230, sugar: 1, protein: 0, fiber: 0 },
+                },
+            },
+        ],
     }),
 
     superShrooms: ingredientFactory('Super Shrooms', {
@@ -6663,7 +7868,61 @@ registerBundle({
     recipeIds: Array(5).fill(DAILY_BLUEPRINT_RECIPE_IDS).flat(),
 });
 
+/** @param {NutritionTotals | NutritionLabel[string] | undefined} src */
+function trackerNutrients(src) {
+    if (!src || !Number.isFinite(Number(src.calories))) return null;
+    const n = (/** @type {unknown} */ value, /** @type {string} */ unit) => ({ value: Number.isFinite(Number(value)) ? Number(value) : 0, unit });
+    return {
+        calories: n(src.calories, 'cal'), protein: n(src.protein, 'g'), carbs: n(src.carbs, 'g'),
+        total_fat: n(src.fat, 'g'), saturated_fat: n(src.saturatedFat, 'g'), fiber: n(src.fiber, 'g'),
+        sugar: n(src.sugar, 'g'), sodium: n(src.sodium, 'mg'),
+    };
+}
+
+/** @param {NutritionLabel | undefined} label */
+function trackerFactsFromLabel(label) {
+    const unit = label && Object.keys(label)[0];
+    const facts = unit ? label[unit] : undefined;
+    const nutrition = trackerNutrients(facts);
+    return nutrition ? { nutrition, serving: `${facts?.servingSize ?? 1} ${unit}` } : null;
+}
+
+/** @returns {{ products: object[], recipes: object[] }} */
+export function trackerCatalog() {
+    /** @type {object[]} */
+    const products = [];
+    for (const [ingKey, factory] of Object.entries(i)) {
+        let ing;
+        try { ing = factory(1, u.unit); } catch { continue; }
+        const list = ing.products ?? [];
+        const add = (/** @type {string} */ key, /** @type {string} */ name, /** @type {NutritionLabel | undefined} */ label) => {
+            const parsed = trackerFactsFromLabel(label);
+            if (parsed) products.push({ key, name: `${name} (${parsed.serving})`, ...parsed.nutrition });
+        };
+        if (list.length) {
+            list.forEach((product, index) => add(
+                `product:${ingKey}:${index}`,
+                [product.brand, product.variant, ing.name].filter(Boolean).join(' '),
+                product.nutrition || ing.nutrition,
+            ));
+        } else add(`product:${ingKey}`, ing.name, ing.nutrition);
+    }
+    /** @type {object[]} */
+    const recipes = [];
+    for (const recipe of state.recipes.values()) {
+        try {
+            const computed = recipeNutrition(recipe);
+            const nutrition = computed.covered ? trackerNutrients(computed.totals) : null;
+            if (nutrition) recipes.push({ key: `recipe:${recipe.id}`, name: recipe.name, ...nutrition });
+        } catch { /* skip incomplete recipes */ }
+    }
+    return { products, recipes };
+}
+
 // START APP
 if (typeof document !== 'undefined') {
-    document.addEventListener('DOMContentLoaded', bootstrap);
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.getElementById('tracker')) return;
+        bootstrap();
+    });
 }
