@@ -1,6 +1,3 @@
-// Shared calculator and form helpers for the static kitchen pages.
-// Plain ESM so the pages can import it without a build step.
-
 export const GALLON_RATES = {
     litersPerGallon: 3.78,
     bottlesPerGallon: 5.12,
@@ -56,6 +53,57 @@ export function isoDate(date) {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+}
+
+export const TRACKER_SELECTION_KEY = 'nutrition-tracker-selected';
+
+export function trackerStorage() {
+    try {
+        return globalThis.localStorage;
+    } catch {
+        return undefined;
+    }
+}
+
+export function readTrackerSelection(storage) {
+    try {
+        const parsed = JSON.parse(storage?.getItem?.(TRACKER_SELECTION_KEY) || '{}');
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        return Object.fromEntries(
+            Object.entries(parsed).filter(([, quantity]) => Number.isFinite(quantity) && quantity > 0),
+        );
+    } catch {
+        return {};
+    }
+}
+
+export function writeTrackerSelection(storage, selected) {
+    try {
+        storage?.setItem?.(TRACKER_SELECTION_KEY, JSON.stringify(selected ?? {}));
+    } catch {
+        // Ignore.
+    }
+}
+
+export function foodMatchesQuery(name, query) {
+    const needle = String(query ?? '')
+        .trim()
+        .toLowerCase();
+    return (
+        !needle ||
+        String(name ?? '')
+            .toLowerCase()
+            .includes(needle)
+    );
+}
+
+export function filterTrackerMenu(groups, query) {
+    return (groups ?? [])
+        .map((group) => ({
+            ...group,
+            items: (group.items ?? []).filter((item) => foodMatchesQuery(item.name, query)),
+        }))
+        .filter((group) => group.items.length);
 }
 
 export function sumSelectedNutrition(foods, selected, nutrients) {

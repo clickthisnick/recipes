@@ -1380,6 +1380,7 @@ export function getServings(recipeId) {
     return state.selectedRecipeIds.filter(id => id === recipeId).length;
 }
 
+
 /**
  * Recipes matching a name query, in catalog order.
  * An empty query lists the catalog and hides hidden recipes unless "Show hidden"
@@ -7856,7 +7857,61 @@ registerBundle({
     recipeIds: Array(5).fill(DAILY_BLUEPRINT_RECIPE_IDS).flat(),
 });
 
+/** @param {NutritionTotals | NutritionLabel[string] | undefined} src */
+function trackerNutrients(src) {
+    if (!src || !Number.isFinite(Number(src.calories))) return null;
+    const n = (/** @type {unknown} */ value, /** @type {string} */ unit) => ({ value: Number.isFinite(Number(value)) ? Number(value) : 0, unit });
+    return {
+        calories: n(src.calories, 'cal'), protein: n(src.protein, 'g'), carbs: n(src.carbs, 'g'),
+        total_fat: n(src.fat, 'g'), saturated_fat: n(src.saturatedFat, 'g'), fiber: n(src.fiber, 'g'),
+        sugar: n(src.sugar, 'g'), sodium: n(src.sodium, 'mg'),
+    };
+}
+
+/** @param {NutritionLabel | undefined} label */
+function trackerFactsFromLabel(label) {
+    const unit = label && Object.keys(label)[0];
+    const facts = unit ? label[unit] : undefined;
+    const nutrition = trackerNutrients(facts);
+    return nutrition ? { nutrition, serving: `${facts?.servingSize ?? 1} ${unit}` } : null;
+}
+
+/** @returns {{ products: object[], recipes: object[] }} */
+export function trackerCatalog() {
+    /** @type {object[]} */
+    const products = [];
+    for (const [ingKey, factory] of Object.entries(i)) {
+        let ing;
+        try { ing = factory(1, u.unit); } catch { continue; }
+        const list = ing.products ?? [];
+        const add = (/** @type {string} */ key, /** @type {string} */ name, /** @type {NutritionLabel | undefined} */ label) => {
+            const parsed = trackerFactsFromLabel(label);
+            if (parsed) products.push({ key, name: `${name} (${parsed.serving})`, ...parsed.nutrition });
+        };
+        if (list.length) {
+            list.forEach((product, index) => add(
+                `product:${ingKey}:${index}`,
+                [product.brand, product.variant, ing.name].filter(Boolean).join(' '),
+                product.nutrition || ing.nutrition,
+            ));
+        } else add(`product:${ingKey}`, ing.name, ing.nutrition);
+    }
+    /** @type {object[]} */
+    const recipes = [];
+    for (const recipe of state.recipes.values()) {
+        try {
+            const computed = recipeNutrition(recipe);
+            const nutrition = computed.covered ? trackerNutrients(computed.totals) : null;
+            if (nutrition) recipes.push({ key: `recipe:${recipe.id}`, name: recipe.name, ...nutrition });
+        } catch { /* skip incomplete recipes */ }
+    }
+    return { products, recipes };
+}
+
 // START APP
 if (typeof document !== 'undefined') {
-    document.addEventListener('DOMContentLoaded', bootstrap);
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.getElementById('tracker')) return;
+        bootstrap();
+    });
 }

@@ -181,6 +181,8 @@ test('static pages keep the fixes agents and the calculators rely on', () => {
     assert.doesNotMatch(tracker, /kalamata_olives_4/);
     assert.match(tracker, /id="custom"/);
     assert.match(tracker, /id="food-select"/);
+    assert.match(tracker, /id="food-search"/);
+    assert.match(tracker, /calories: \{ value: 2100/);
     assert.doesNotMatch(tracker, /category:hover/);
 
     const water = readFileSync(resolve('waterIntake.html'), 'utf8');
