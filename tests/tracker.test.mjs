@@ -6,9 +6,16 @@ import {
     TRACKER_SELECTION_KEY,
     filterTrackerMenu,
     foodMatchesQuery,
+    parseTrackerItemsParam,
+    parseTrackerItemsSearch,
     readTrackerSelection,
+    resolveTrackerLoad,
+    serializeTrackerItems,
     sumSelectedNutrition,
+    trackerShareUrl,
     trackerStorage,
+    trackerUnknownNotice,
+    writeTrackerItemsSearch,
     writeTrackerSelection,
 } from '../src/site-logic.js';
 import { i, trackerCatalog } from '../src/file.js';
@@ -71,6 +78,12 @@ test('the daily calorie target is 2100 kcal', () => {
     assert.match(tracker, /data-testid="food-search"/);
     assert.match(tracker, /type="search"/);
     assert.match(tracker, /data-testid="clear-tracker"/);
+    assert.match(tracker, /data-testid="copy-tracker-link"/);
+    assert.match(tracker, /Copy Link/);
+    assert.match(tracker, /data-testid="tracker-unknown"/);
+    assert.match(tracker, /resolveTrackerLoad/);
+    assert.match(tracker, /window.location.search/);
+    assert.match(tracker, /\$\{window.location.pathname\}\$\{window.location.search\}\$\{next\}/);
     assert.match(tracker, /trackerCatalog/);
 });
 
@@ -116,4 +129,119 @@ test('tracker selection persists and clears through guarded storage', () => {
     assert.equal(trackerStorage(), undefined);
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else delete globalThis.localStorage;
+});
+
+test('tracker item URLs parse quantities, decimals, and default servings', () => {
+    assert.deepEqual(parseTrackerItemsParam(''), { selected: {}, unknown: [] });
+    assert.deepEqual(parseTrackerItemsParam('raspberry_bar'), {
+        selected: { raspberry_bar: 1 },
+        unknown: [],
+    });
+    assert.deepEqual(parseTrackerItemsParam('raspberry_bar*2,product:almond*0.5,recipe:blueprint-smoothie*1.5'), {
+        selected: { raspberry_bar: 2, 'product:almond': 0.5, 'recipe:blueprint-smoothie': 1.5 },
+        unknown: [],
+    });
+    assert.deepEqual(parseTrackerItemsParam(' product:grapefruit:0 , raspberry_bar*2 '), {
+        selected: { 'product:grapefruit:0': 1, raspberry_bar: 2 },
+        unknown: [],
+    });
+    assert.deepEqual(parseTrackerItemsParam('raspberry_bar,raspberry_bar*0.5'), {
+        selected: { raspberry_bar: 1.5 },
+        unknown: [],
+    });
+    assert.deepEqual(parseTrackerItemsSearch('items=raspberry_bar*1.5').selected, { raspberry_bar: 1.5 });
+});
+
+test('tracker item URLs keep unknown and malformed tokens without throwing', () => {
+    const parsed = parseTrackerItemsParam(
+        'raspberry_bar*2,not_a_food,product:almond*nope, *2,recipe:missing*0,bad* -1,product:almond*',
+    );
+    assert.deepEqual(parsed.selected, { raspberry_bar: 2, not_a_food: 1 });
+    assert.deepEqual(parsed.unknown, ['product:almond*nope', '*2', 'recipe:missing*0', 'bad* -1', 'product:almond*']);
+    assert.equal(
+        trackerUnknownNotice(['not_a_food', 'product:almond*nope', 'not_a_food']),
+        'Unrecognized keys: not_a_food, product:almond*nope',
+    );
+    assert.equal(trackerUnknownNotice([]), '');
+});
+
+test('tracker item serialization round-trips and stays deterministic', () => {
+    const selected = {
+        'recipe:blueprint-smoothie': 1.5,
+        raspberry_bar: 1,
+        'product:almond': 0.5,
+        'product:grapefruit:0': 2,
+    };
+    const serialized = serializeTrackerItems(selected);
+    assert.equal(serialized, 'product:almond*0.5,product:grapefruit:0*2,raspberry_bar,recipe:blueprint-smoothie*1.5');
+    assert.deepEqual(parseTrackerItemsParam(serialized).selected, selected);
+    assert.equal(serializeTrackerItems({ raspberry_bar: 1, skip: 0, bad: Number.NaN }), 'raspberry_bar');
+    const search = writeTrackerItemsSearch('?foo=1', selected);
+    assert.equal(
+        search,
+        '?foo=1&items=product:almond*0.5,product:grapefruit:0*2,raspberry_bar,recipe:blueprint-smoothie*1.5',
+    );
+    assert.equal(search.includes('items='), true);
+    assert.deepEqual(parseTrackerItemsSearch(search).selected, selected);
+    assert.deepEqual(parseTrackerItemsSearch('?items=raspberry_bar%2Cproduct%3Aalmond*0.5').selected, {
+        raspberry_bar: 1,
+        'product:almond': 0.5,
+    });
+    const share = trackerShareUrl('https://www.clickthisnick.com/recipes/tracker.html?foo=1#tracker', {
+        raspberry_bar: 2,
+        'product:almond': 0.5,
+    });
+    assert.equal(
+        share,
+        'https://www.clickthisnick.com/recipes/tracker.html?foo=1&items=product:almond*0.5,raspberry_bar*2#tracker',
+    );
+    assert.equal(writeTrackerItemsSearch('?items=raspberry_bar', {}), '');
+});
+
+test('URL items replace localStorage and compute catalog nutrition totals', () => {
+    const catalog = trackerCatalog();
+    const foods = Object.fromEntries(
+        [
+            ...catalog.products,
+            ...catalog.recipes,
+            { key: 'raspberry_bar', name: 'Raspberry Bar', calories: { value: 160 }, protein: { value: 9 } },
+        ].map((food) => [food.key, food]),
+    );
+    const memory = {
+        data: { [TRACKER_SELECTION_KEY]: JSON.stringify({ raspberry_bar: 9 }) },
+        getItem(key) {
+            return this.data[key] ?? null;
+        },
+        setItem(key, value) {
+            this.data[key] = String(value);
+        },
+    };
+    const loaded = resolveTrackerLoad({
+        search: '?items=raspberry_bar*2,product:almond*0.5,recipe:blueprint-smoothie,missing_food,product:almond*nope',
+        storage: memory,
+        foods,
+    });
+    assert.equal(loaded.fromUrl, true);
+    assert.deepEqual(loaded.selected, {
+        raspberry_bar: 2,
+        'product:almond': 0.5,
+        'recipe:blueprint-smoothie': 1,
+    });
+    assert.deepEqual(loaded.unknown, ['product:almond*nope', 'missing_food']);
+    const totals = sumSelectedNutrition(foods, loaded.selected, ['calories', 'protein']);
+    const smoothie = foods['recipe:blueprint-smoothie'];
+    const almonds = foods['product:almond'];
+    assert.equal(totals.calories, 160 * 2 + almonds.calories.value * 0.5 + smoothie.calories.value);
+    assert.equal(totals.protein, 9 * 2 + almonds.protein.value * 0.5 + smoothie.protein.value);
+    const remaining = 2100 - totals.calories;
+    assert.equal(Number(remaining.toFixed(1)), Number((2100 - totals.calories).toFixed(1)));
+    assert.ok(remaining < 2100);
+
+    const stored = resolveTrackerLoad({ search: '', storage: memory, foods });
+    assert.equal(stored.fromUrl, false);
+    assert.deepEqual(stored.selected, { raspberry_bar: 9 });
+
+    const emptyUrl = resolveTrackerLoad({ search: '?items=', storage: memory, foods });
+    assert.equal(emptyUrl.fromUrl, true);
+    assert.deepEqual(emptyUrl.selected, {});
 });

@@ -4534,7 +4534,7 @@ export const i = {
             brand: '365', variant: 'Organic (12 oz)', listings: [{ store: stores.wholeFoods, price: 3.49, link: 'https://www.amazon.com/dp/B07FWN3244' }], size: 12, sizeUnit: u.ounce, packageUnit: u.bag,
         }],
         nutrition: {
-            // Label: ~4 servings per bag, serving size 1 cup (85g)
+            // Label.
             [u.cup.name]: { servings: 4, servingSize: 1, calories: 25, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 6, sodium: 30, sugar: 3, protein: 1, fiber: 2 },
         },
         conversions: {
@@ -4599,7 +4599,7 @@ export const i = {
             brand: 'SideDish', variant: 'Creamy Sesame (8 fl oz)', listings: [{ store: stores.wholeFoods, price: 6.53, link: 'https://www.amazon.com/dp/B0CR56SHBK' }], size: 8, sizeUnit: u.fluidOunce,
         }],
         nutrition: {
-            // Label: ~7 servings per container, serving size 2 tbsp (30g)
+            // Label.
             [u.tbsp.name]: { servings: 7, servingSize: 2, calories: 100, fat: 7, saturatedFat: 1, transFat: 0, cholesterol: 0, carbs: 9, sodium: 330, sugar: 6, protein: 2, fiber: 1 },
         },
     }),
@@ -4666,7 +4666,7 @@ export const i = {
             {
                 brand: 'Blueprint', variant: 'Raw', listings: [{ store: stores.amazon, link: 'https://www.amazon.com/Blueprint-Bryan-Johnson-Macadamia-Nuts/dp/B0DNGJFBS1', price: 12 }], size: 4, sizeUnit: u.ounce, organic: false,
                 nutrition: {
-                    // Label: 1 oz (28g) serving = 210 cal etc; scaled ×4 to a per-cup value (1 cup ≈ 4 oz, per the ingredient's conversion factor above)
+                    // Label.
                     [u.cup.name]: { servings: 1, servingSize: 1, calories: 840, fat: 88, saturatedFat: 16, transFat: 0, cholesterol: 0, carbs: 16, sodium: 8, sugar: 4, protein: 8, fiber: 12 },
                 },
             },
@@ -4760,7 +4760,7 @@ export const i = {
         }],
         nutrition: { [u.ounce.name]: { servings: 1, servingSize: 1, calories: 7, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1, sodium: 24, sugar: 0.1, protein: 0.9, fiber: 1 } },
         conversions: {
-            // Package label: 1 cup (100g) per serving → 100g / 28.3495 g/oz ≈ 3.53 oz/cup
+            // Label.
             [u.cup.name]: { to: u.ounce, factor: 3.53 },
         },
     }),
@@ -4771,7 +4771,7 @@ export const i = {
         }],
         nutrition: { [u.ounce.name]: { servings: 1, servingSize: 1, calories: 8, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1.5, sodium: 11, sugar: 0.2, protein: 0.7, fiber: 1 } },
         conversions: {
-            // Package label: 1⅓ cup (85g) per serving → 85g / 1.333 cup / 28.3495 g/oz ≈ 2.25 oz/cup
+            // Label.
             [u.cup.name]: { to: u.ounce, factor: 2.25 },
         },
     }),
@@ -4853,8 +4853,7 @@ export const i = {
         },
     }),
 
-    // Generic/typical nutrition (not from a specific brand's label) - standard flavored
-    // liquid coffee creamer (e.g. French Vanilla style) per tablespoon serving.
+    // Typical nutrition.
     coffeeCreamer: ingredientFactory('Coffee Creamer', {
         products: [{
             brand: 'Chobani', variant: 'Sweet Cream (24 fl oz)', size: 24, sizeUnit: u.fluidOunce,
@@ -4977,8 +4976,7 @@ export const i = {
         },
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard honey values,
-    // per 1 tsp (~7g). Link is also currently dead ("Page Not Found") - needs a fresh one.
+    // Typical nutrition.
     manukaHoney: ingredientFactory('Manuka Honey', {
         products: [{
             brand: 'Blueprint', variant: 'Manuka Honey', listings: [{ store: stores.amazon, link: 'https://www.amazon.com/dp/B0DQLSXYZ' }],
@@ -5015,8 +5013,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (not from this listing's own label) - standard raw boneless
-    // skinless chicken thigh values, per 1 lb (453.6g).
+    // Typical nutrition.
     chickenThigh: ingredientFactory('Chicken Thighs (Boneless Skinless)', {
         isMeatProduct: true,
         products: [{
@@ -5027,39 +5024,35 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from a specific brand's label) - dried chile de árbol
-    // pods are essentially never sold with a per-pod nutrition label, so this estimates a
-    // single ~1g dried pod from generic dried-chile USDA values.
+    // Typical nutrition.
     chileDeArbol: ingredientFactory('Chile de Árbol (Dried)', {
         nutrition: {
             [u.unit.name]: { servings: 1, servingSize: 1, calories: 3, fat: 0.1, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0.5, sodium: 1, sugar: 0.1, protein: 0.1, fiber: 0.2 },
         },
     }),
 
-    // Generic/typical nutrition - chile pequín and chiltepín are used interchangeably here;
-    // pods are tiny (~0.3g dried), so values are near-negligible per pod.
+    // Typical nutrition.
     chilePequin: ingredientFactory('Chile Pequín / Chiltepín (Dried)', {
         nutrition: {
             [u.unit.name]: { servings: 1, servingSize: 1, calories: 1, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0.2, sodium: 0, sugar: 0, protein: 0, fiber: 0.1 },
         },
     }),
 
-    // Generic/typical nutrition (not from a specific brand's label) - standard USDA values
-    // for one medium red bell pepper (~119g).
+    // Typical nutrition.
     redBellPepper: ingredientFactory('Red Bell Pepper', {
         nutrition: {
             [u.unit.name]: { servings: 1, servingSize: 1, calories: 31, fat: 0.3, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 7.3, sodium: 3, sugar: 5, protein: 1.2, fiber: 2.5 },
         },
     }),
 
-    // Generic/typical nutrition - standard USDA values for one raw garlic clove (~3g).
+    // Typical nutrition.
     garlicClove: ingredientFactory('Garlic Clove', {
         nutrition: {
             [u.unit.name]: { servings: 1, servingSize: 1, calories: 4, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1, sodium: 0.5, sugar: 0, protein: 0.2, fiber: 0.1 },
         },
     }),
 
-    // Generic/typical nutrition - standard USDA values for fresh cilantro, per 1 tbsp chopped (~1g).
+    // Typical nutrition.
     cilantro: ingredientFactory('Fresh Cilantro', {
         products: [{
             brand: 'Nature\'s Reward', variant: 'Fresh Cilantro (1 bunch)', size: 1, sizeUnit: u.bunch,
@@ -5073,29 +5066,28 @@ export const i = {
         },
     }),
 
-    // Generic/typical nutrition - standard USDA values for ground cumin, per 1 tsp (~2.1g).
+    // Typical nutrition.
     cumin: ingredientFactory('Ground Cumin', {
         nutrition: {
             [u.tsp.name]: { servings: 1, servingSize: 1, calories: 8, fat: 0.5, saturatedFat: 0.1, transFat: 0, cholesterol: 0, carbs: 0.9, sodium: 4, sugar: 0.1, protein: 0.4, fiber: 0.2 },
         },
     }),
 
-    // Generic/typical nutrition - standard USDA values for ground coriander, per 1 tsp (~1.8g).
+    // Typical nutrition.
     coriander: ingredientFactory('Ground Coriander', {
         nutrition: {
             [u.tsp.name]: { servings: 1, servingSize: 1, calories: 5, fat: 0.3, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1, sodium: 1, sugar: 0.1, protein: 0.2, fiber: 0.5 },
         },
     }),
 
-    // Generic/typical nutrition - standard USDA values for chili powder, per 1 tsp (~2.7g).
+    // Typical nutrition.
     chiliPowder: ingredientFactory('Chili Powder', {
         nutrition: {
             [u.tsp.name]: { servings: 1, servingSize: 1, calories: 8, fat: 0.4, saturatedFat: 0.1, transFat: 0, cholesterol: 0, carbs: 1.4, sodium: 26, sugar: 0.2, protein: 0.4, fiber: 0.9 },
         },
     }),
 
-    // From the product label: per 1 burger (71g); 4 burgers per 10 oz box. Sold as a
-    // countable frozen patty, so the recipe measures it by the unit and the box counts as 4.
+    // Product label.
     drPraegersCrunchyCauliflowerBurger: ingredientFactory("Dr. Praeger's Crunchy Cauliflower Burger", {
         products: [{
             brand: "Dr. Praeger's", variant: 'Crunchy Cauliflower Veggie Burgers (4 Count, 10 oz)',
@@ -5109,27 +5101,27 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition - standard USDA values for yellow mustard, per 1 tsp (~5g).
+    // Typical nutrition.
     mustard: ingredientFactory('Yellow Mustard', {
         nutrition: {
             [u.tsp.name]: { servings: 1, servingSize: 1, calories: 3, fat: 0.2, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0.4, sodium: 55, sugar: 0.1, protein: 0.2, fiber: 0.1 },
         },
     }),
 
-    // Generic/typical nutrition - a standard white hamburger bun (~50g).
+    // Typical nutrition.
     hamburgerBun: ingredientFactory('Hamburger Bun', {
         nutrition: {
             [u.unit.name]: { servings: 1, servingSize: 1, calories: 120, fat: 2, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 21, sodium: 206, sugar: 3, protein: 4, fiber: 1 },
         },
     }),
 
-    // Generic/typical nutrition - standard USDA values for dill pickles, per 1 medium spear (~35g).
+    // Typical nutrition.
     pickle: ingredientFactory('Dill Pickle', {
         nutrition: {
             [u.unit.name]: { servings: 1, servingSize: 1, calories: 5, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1.5, sodium: 340, sugar: 0.5, protein: 0, fiber: 0.5 },
         },
     }),
-    // Generic/typical nutrition - standard USDA values for rolled oats, per 1 cup (~80g).
+    // Typical nutrition.
     rolledOats: ingredientFactory('Rolled Oats', {
         products: [{
             brand: '365', variant: 'Old Fashioned Rolled Oats', listings: [{ store: stores.wholeFoods }],
@@ -5139,7 +5131,7 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition - standard USDA values for pitted Medjool dates, per 1 date (~24g).
+    // Typical nutrition.
     medjoolDate: ingredientFactory('Medjool Dates (Pitted)', {
         conversions: {
             [u.gram.name]: { to: u.unit, factor: 1 / 24 },  // ~24g per pitted Medjool date
@@ -5152,7 +5144,7 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition - allulose is a noncaloric sweetener, so zeroed.
+    // Typical nutrition.
     allulose: ingredientFactory('Allulose', {
         products: [{
             brand: 'Wholesome Yum', variant: 'Powdered Allulose', listings: [{ store: stores.amazon, price: 16.99, link: 'https://www.amazon.com/dp/B07RLP444V' }],
@@ -5162,7 +5154,7 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition - standard USDA values for maple extract, negligible per tsp.
+    // Typical nutrition.
     mapleExtract: ingredientFactory('Maple Extract', {
         products: [{
             brand: 'McCormick', variant: 'Pure Maple Extract', listings: [{ store: stores.amazon, price: 5.49, link: 'https://www.amazon.com/McCormick-Pure-Maple-Flavor/dp/B00032GJCO' }],
@@ -5172,7 +5164,7 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition - standard USDA values for ground flaxseed, per 1 tbsp (~7g).
+    // Typical nutrition.
     groundFlaxseed: ingredientFactory('Ground Flaxseed', {
         products: [{
             brand: '365', variant: 'Organic Ground Flaxseed', listings: [{ store: stores.wholeFoods }],
@@ -5182,7 +5174,7 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition - standard USDA values for vanilla powder, negligible per ¼ tsp.
+    // Typical nutrition.
     vanillaPowder: ingredientFactory('Vanilla Powder', {
         products: [{
             brand: 'Native Vanilla', variant: 'Bean Powder', listings: [{ store: stores.amazon, price: 15.99, link: 'https://www.amazon.com/Native-Vanilla-Organic-Powder-ounce/dp/B07Z7J3KBK' }],
@@ -5192,7 +5184,7 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition - standard values for mini dark chocolate chips, per 1 tbsp (~11g).
+    // Typical nutrition.
     miniDarkChocolateChip: ingredientFactory('Mini Dark Chocolate Chips', {
         products: [{
             brand: '365', variant: 'Mini Chocolate Chips (Dark)', listings: [{ store: stores.wholeFoods }],
@@ -5209,8 +5201,7 @@ export const i = {
         }],
     }),
 
-    // From the product label: per 1 link (85g), 5 links per 12 oz package. The recipe tracks
-    // the package by count (5 links) and remembers that chicken sausage needs to finish at 165°F.
+    // Product label.
     chickenSausage: ingredientFactory('Chicken Sausage', {
         isMeatProduct: true,
         products: [{
@@ -5236,9 +5227,7 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from a specific brand's label) - standard USDA values
-    // for a raw boneless pork shoulder/butt roast (per pound). The user usually buys a
-    // pre-salted roast, so the cooking steps skip additional salt.
+    // Typical nutrition.
     porkShoulder: ingredientFactory('Pork Shoulder', {
         isMeatProduct: true,
         requiresDateLabel: true,
@@ -5251,8 +5240,7 @@ export const i = {
         }],
     }),
 
-    // From the product label: per 1 pack (100g), 4 servings per 12 oz package. The recipe
-    // cooks one 4-serving pack for 4 minutes, which is also the package's cook time.
+    // Product label.
     tinglyChiliMomofukuNoodles: ingredientFactory('Tingly Chili Momofuku Noodles', {
         products: [{
             brand: 'Momofuku', variant: 'Tingly Chili (12 oz, 4 packs)', size: 4, sizeUnit: u.unit, packageUnit: u.package,
@@ -5267,8 +5255,7 @@ export const i = {
         }],
     }),
 
-    // Generic/typical nutrition (not from a specific brand's label) - fresh cranberries
-    // per 12 oz bag, based on standard USDA values (1 cup whole = ~100g).
+    // Typical nutrition.
     cranberry: ingredientFactory('Fresh Cranberries', {
         products: [{
             brand: 'generic', variant: 'Fresh Cranberries (12 oz bag)', size: 12, sizeUnit: u.ounce,
@@ -5302,8 +5289,7 @@ export const i = {
         },
     }),
 
-    // Generic/typical nutrition (not from a specific brand's label) - zest of one medium
-    // orange (~2 tbsp, ~6g), negligible macros but real flavor.
+    // Typical nutrition.
     orangeZest: ingredientFactory('Orange Zest', {
         nutrition: {
             [u.unit.name]: { servings: 1, servingSize: 1, calories: 1, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0.3, sodium: 0, sugar: 0, protein: 0, fiber: 0.1 },
@@ -5328,8 +5314,7 @@ export const i = {
         }],
     }),
 
-    // USDA SR Legacy 173410, Butter, salted, scaled from per 100 g to 1 tbsp (14.2 g).
-    // The Cheddy Mac box says "butter" and does not say salted or unsalted.
+    // USDA.
     saltedButter: ingredientFactory('Salted Butter', {
         products: [{
             brand: '365', variant: 'Salted Butter (16 oz)', size: 16, sizeUnit: u.ounce,
@@ -5343,45 +5328,42 @@ export const i = {
         },
     }),
 
-    // USDA SR Legacy 170872, milk, lowfat, 1% milkfat, with added vitamin A and D,
-    // scaled from per 100 g to 1 cup (244 g). Trans fat is not reported on that record.
-    // The Cheddy Mac box says "low fat milk".
+    // USDA.
     lowFatMilk: ingredientFactory('Low-Fat Milk', {
         nutrition: {
             [u.cup.name]: { servings: 1, servingSize: 1, calories: 102, fat: 2.37, saturatedFat: 1.54, transFat: 0, cholesterol: 12.2, carbs: 12.18, sodium: 107, sugar: 12.69, protein: 8.22, fiber: 0 },
         },
     }),
 
-    // Generic/typical nutrition (not from a specific label) - standard dry enriched
-    // spaghetti, per 2 oz (56g) dry.
+    // Typical nutrition.
     spaghetti: ingredientFactory('Spaghetti', {
         nutrition: {
             [u.ounce.name]: { servings: 1, servingSize: 2, calories: 200, fat: 1, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 42, sodium: 0, sugar: 1.5, protein: 7, fiber: 2 },
         },
     }),
 
-    // Generic/typical nutrition (not from a specific label) - grated Parmesan, per 1 tbsp (~5g).
+    // Typical nutrition.
     parmesan: ingredientFactory('Grated Parmesan', {
         nutrition: {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 22, fat: 1.4, saturatedFat: 0.9, transFat: 0, cholesterol: 4, carbs: 0.2, sodium: 76, sugar: 0, protein: 2, fiber: 0 },
         },
     }),
 
-    // Generic/typical nutrition (not from a specific label) - fresh basil leaves, per 1 tbsp chopped (~0.6g).
+    // Typical nutrition.
     freshBasil: ingredientFactory('Fresh Basil', {
         nutrition: {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 0.1, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
         },
     }),
 
-    // Generic/typical nutrition (not from a specific label) - hard grating cheese, per 1 tbsp (~5g), same as grated Parmesan.
+    // Typical nutrition.
     romanoParmigiano: ingredientFactory('Romano-Parmigiano', {
         nutrition: {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 22, fat: 1.4, saturatedFat: 0.9, transFat: 0, cholesterol: 4, carbs: 0.2, sodium: 76, sugar: 0, protein: 2, fiber: 0 },
         },
     }),
 
-    // From the product label for Dry Quinoa.
+    // Product label.
     dryQuinoa: ingredientFactory('Uncooked Quinoa', {
         products: [
             {
@@ -5394,7 +5376,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Apple.
+    // Typical nutrition.
     apple: ingredientFactory('Apple', {
         products: [
             {
@@ -5428,7 +5410,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Sweet Potato.
+    // Typical nutrition.
     sweetPotato: ingredientFactory('Sweet Potato', {
         products: [
             {
@@ -5448,7 +5430,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Red Onion.
+    // Typical nutrition.
     redOnion: ingredientFactory('Red Onion', {
         products: [
             {
@@ -5461,7 +5443,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Jalapeño Pepper.
+    // Typical nutrition.
     jalapeno: ingredientFactory('Jalapeño Pepper', {
         products: [
             {
@@ -5474,7 +5456,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Peach.
+    // Typical nutrition.
     peach: ingredientFactory('Peach', {
         products: [
             {
@@ -5487,7 +5469,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Pear.
+    // Typical nutrition.
     pear: ingredientFactory('Pear', {
         products: [
             {
@@ -5500,7 +5482,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Brussels Sprouts.
+    // Typical nutrition.
     brusselsSprouts: ingredientFactory('Brussels Sprouts', {
         products: [
             {
@@ -5513,7 +5495,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Avocado.
+    // Product label.
     avocado: ingredientFactory('Avocado', {
         products: [
             {
@@ -5533,7 +5515,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Mandarin / Clementine.
+    // Product label.
     mandarin: ingredientFactory('Mandarin / Clementine', {
         products: [
             {
@@ -5553,7 +5535,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Pork Sausage.
+    // Product label.
     porkSausage: ingredientFactory('Pork Sausage', {
         isMeatProduct: true,
         products: [
@@ -5588,7 +5570,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Ground Beef.
+    // Product label.
     groundBeef: ingredientFactory('Ground Beef', {
         isMeatProduct: true,
         products: [
@@ -5609,7 +5591,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Pork Chop.
+    // Typical nutrition.
     porkChop: ingredientFactory('Pork Loin', {
         isMeatProduct: true,
         products: [
@@ -5630,7 +5612,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Beef Steak.
+    // Typical nutrition.
     beefSteak: ingredientFactory('Beef Steak', {
         isMeatProduct: true,
         products: [
@@ -5665,7 +5647,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for White Mushroom.
+    // Typical nutrition.
     whiteMushroom: ingredientFactory('White Mushroom', {
         products: [
             {
@@ -5678,7 +5660,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Portabella Mushroom.
+    // Typical nutrition.
     portabellaMushroom: ingredientFactory('Portabella Mushroom', {
         products: [
             {
@@ -5691,7 +5673,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Green Peas (Frozen).
+    // Product label.
     greenPeas: ingredientFactory('Green Peas (Frozen)', {
         products: [
             {
@@ -5704,7 +5686,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Sweet Corn (Frozen).
+    // Product label.
     sweetCorn: ingredientFactory('Sweet Corn (Frozen)', {
         products: [
             {
@@ -5717,7 +5699,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Greek Yogurt.
+    // Product label.
     greekYogurt: ingredientFactory('Greek Yogurt', {
         products: [
             {
@@ -5730,7 +5712,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Feta Cheese.
+    // Product label.
     fetaCheese: ingredientFactory('Feta', {
         products: [
             {
@@ -5743,7 +5725,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Cheddar Cheese.
+    // Product label.
     cheddarCheese: ingredientFactory('Cheddar', {
         products: [
             {
@@ -5756,7 +5738,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Pecorino Romano.
+    // Product label.
     pecorinoRomano: ingredientFactory('Pecorino Romano', {
         products: [
             {
@@ -5769,7 +5751,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Smoked Salmon.
+    // Product label.
     smokedSalmon: ingredientFactory('Smoked Salmon', {
         isMeatProduct: true,
         products: [
@@ -5783,7 +5765,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Turkey Bacon.
+    // Product label.
     turkeyBacon: ingredientFactory('Turkey Bacon', {
         isMeatProduct: true,
         products: [
@@ -5797,7 +5779,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Vegan Buttery Spread.
+    // Product label.
     veganButterySpread: ingredientFactory('Vegan Buttery Spread Alternative', {
         products: [
             {
@@ -5810,7 +5792,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Non-Alcoholic Beer.
+    // Product label.
     nonAlcoholicBeer: ingredientFactory('Non-Alcoholic Beer', {
         products: [
             {
@@ -5823,7 +5805,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Ginger Ale (Zero Sugar).
+    // Product label.
     gingerAle: ingredientFactory('Ginger Ale (Zero Sugar)', {
         products: [
             {
@@ -5836,7 +5818,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Prebiotic Soda.
+    // Product label.
     prebioticSoda: ingredientFactory('Prebiotic Soda', {
         products: [
             {
@@ -5870,7 +5852,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Baby Food Pouch (Meat & Veg).
+    // Product label.
     babyFoodPouch: ingredientFactory('Baby Food Pouch (Meat & Veg)', {
         isMeatProduct: true,
         products: [
@@ -5898,7 +5880,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Prepared Soup.
+    // Product label.
     soup: ingredientFactory('Prepared Soup', {
         products: [
             {
@@ -5939,7 +5921,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Frozen Pizza.
+    // Product label.
     frozenPizza: ingredientFactory('Frozen Pizza', {
         products: [
             {
@@ -5973,7 +5955,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Taco Shells.
+    // Product label.
     tacoShell: ingredientFactory('Taco Shells', {
         products: [
             {
@@ -5993,7 +5975,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Bagels.
+    // Product label.
     bagel: ingredientFactory('Bagels', {
         products: [
             {
@@ -6013,7 +5995,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Crescent Rolls.
+    // Product label.
     crescentRoll: ingredientFactory('Crescent Rolls', {
         products: [
             {
@@ -6026,7 +6008,7 @@ export const i = {
         ],
     }),
 
-    // Generic/typical nutrition (USDA FoodData Central) for Cinnamon Rolls.
+    // Typical nutrition.
     cinnamonRoll: ingredientFactory('Cinnamon Rolls', {
         products: [
             {
@@ -6039,7 +6021,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Croissants.
+    // Product label.
     croissant: ingredientFactory('Croissants', {
         products: [
             {
@@ -6052,7 +6034,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Cupcake.
+    // Product label.
     cupcake: ingredientFactory('Cupcake', {
         products: [
             {
@@ -6065,7 +6047,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Pretzel Crisps.
+    // Product label.
     pretzelCrisps: ingredientFactory('Pretzel Crisps', {
         products: [
             {
@@ -6078,7 +6060,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Cereal.
+    // Product label.
     cereal: ingredientFactory('Cereal', {
         products: [
             {
@@ -6091,7 +6073,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Frozen Waffles.
+    // Product label.
     frozenWaffles: ingredientFactory('Frozen Waffles', {
         products: [
             {
@@ -6104,7 +6086,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Fruit & Nut Crisps.
+    // Product label.
     fruitNutCrisps: ingredientFactory('Fruit & Nut Crisps', {
         products: [
             {
@@ -6117,7 +6099,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Taco Seasoning.
+    // Product label.
     tacoSeasoning: ingredientFactory('Taco Seasoning Mix', {
         products: [
             {
@@ -6130,7 +6112,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Plant-Based Chicken Wings (Frozen).
+    // Product label.
     plantBasedWings: ingredientFactory('Plant-Based Chicken Wings (Frozen)', {
         products: [
             {
@@ -6143,7 +6125,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Plant-Based Steak (Frozen).
+    // Product label.
     plantBasedSteak: ingredientFactory('Plant-Based Steak (Frozen)', {
         products: [
             {
@@ -6156,7 +6138,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Blue Zones Kitchen Spicy Sweet Hawaiian Bowl.
+    // Product label.
     blueZonesSpicySweetHawaiianBowl: ingredientFactory('Blue Zones Kitchen Spicy Sweet Hawaiian Bowl', {
         products: [
             {
@@ -6169,7 +6151,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Blue Zones Kitchen Ginger Sesame Bowl.
+    // Product label.
     blueZonesGingerSesameBowl: ingredientFactory('Blue Zones Kitchen Ginger Sesame Bowl', {
         products: [
             {
@@ -6182,7 +6164,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Salad Kit.
+    // Product label.
     saladKit: ingredientFactory('Salad Kit', {
         products: [
             {
@@ -6229,7 +6211,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Kombucha.
+    // Product label.
     kombucha: ingredientFactory('Kombucha', {
         products: [
             {
@@ -6242,7 +6224,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Tortilla Chips.
+    // Product label.
     tortillaChips: ingredientFactory('Tortilla Chips', {
         products: [
             {
@@ -6255,7 +6237,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Sparkling White Tea.
+    // Product label.
     sparklingWhiteTea: ingredientFactory('Sparkling White Tea', {
         products: [
             {
@@ -6358,7 +6340,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Jerky.
+    // Product label.
     jerky: ingredientFactory('Jerky', {
         isMeatProduct: true,
         products: [
@@ -6379,7 +6361,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Reduced-Fat (2%) Milk.
+    // Product label.
     reducedFatMilk: ingredientFactory('Reduced-Fat (2%) Milk', {
         products: [
             {
@@ -6412,7 +6394,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Greek Yogurt Drink.
+    // Product label.
     greekYogurtDrink: ingredientFactory('Greek Yogurt Drink', {
         products: [
             {
@@ -6425,7 +6407,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Sliced Ham.
+    // Product label.
     ham: ingredientFactory('Sliced Ham', {
         isMeatProduct: true,
         products: [
@@ -6439,7 +6421,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Raspberries.
+    // Product label.
     raspberry: ingredientFactory('Raspberries', {
         products: [
             {
@@ -6452,7 +6434,7 @@ export const i = {
         ],
     }),
 
-    // From the product label for Salsa.
+    // Product label.
     salsa: ingredientFactory('Salsa', {
         products: [
             {
