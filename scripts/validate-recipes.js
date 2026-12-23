@@ -111,6 +111,7 @@ const EXPECTED_ZERO_NUTRITION = [
     'allulose',
     'mapleExtract',
     'vanillaPowder',
+    'gingerAle',
 ];
 
 const ZERO_CHECK_FIELDS = [
