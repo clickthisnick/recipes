@@ -28,6 +28,7 @@
                 justify-content: space-between;
                 gap: 0.5rem;
                 align-items: center;
+                flex-wrap: wrap;
                 background: #e5e5e5;
                 padding: 0.4rem 0.8rem;
                 border-radius: 6px;
@@ -36,6 +37,16 @@
             .food-controls {
                 display: flex;
                 gap: 0.25rem;
+            }
+            .tracker-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+            }
+            .tracker-notice {
+                max-width: 32rem;
+                color: #8a1c13;
+                overflow-wrap: anywhere;
             }
             #nutrition-table {
                 margin-top: 1rem;
@@ -82,8 +93,13 @@
                 </select>
             </div>
             <div class="selected-foods" id="selected-foods"></div>
-            <button type="button" id="update-nutrition" data-testid="update-nutrition">Update Nutrition</button>
-            <button type="button" id="clear-tracker" data-testid="clear-tracker">Clear</button>
+            <p id="tracker-unknown" class="tracker-notice" hidden data-testid="tracker-unknown"></p>
+            <div class="tracker-actions">
+                <button type="button" id="update-nutrition" data-testid="update-nutrition">Update Nutrition</button>
+                <button type="button" id="clear-tracker" data-testid="clear-tracker">Clear</button>
+                <button type="button" id="copy-tracker-link" data-testid="copy-tracker-link">Copy Link</button>
+            </div>
+            <p id="copy-link-status" class="status" role="status"></p>
             <div class="table-wrap" tabindex="0" role="region" aria-labelledby="nutrition-caption">
                 <table id="nutrition-table" hidden>
                     <caption id="nutrition-caption">
@@ -141,10 +157,13 @@
                 bindUserInvalid,
                 customFoodRecord,
                 filterTrackerMenu,
-                readTrackerSelection,
                 registerAgentTools,
+                resolveTrackerLoad,
                 sumSelectedNutrition,
+                trackerShareUrl,
                 trackerStorage,
+                trackerUnknownNotice,
+                writeTrackerItemsSearch,
                 writeTrackerSelection,
             } from './src/site-logic.js';
 
@@ -293,9 +312,19 @@
             const trackerTab = document.getElementById('show-tracker');
             const customTab = document.getElementById('show-custom');
             const storage = trackerStorage();
+            const unknownNotice = document.getElementById('tracker-unknown');
 
             function persistSelection() {
                 writeTrackerSelection(storage, selectedFoods);
+                const next = `${location.pathname}${writeTrackerItemsSearch(location.search, selectedFoods)}${location.hash}`;
+                if (next !== `${location.pathname}${location.search}${location.hash}`)
+                    history.replaceState(null, '', next);
+            }
+
+            function showUnknownKeys(unknown) {
+                const notice = trackerUnknownNotice(unknown);
+                unknownNotice.hidden = !notice;
+                unknownNotice.textContent = notice;
             }
 
             function renderMenu(query) {
@@ -318,10 +347,14 @@
             }
 
             renderMenu('');
-            Object.assign(selectedFoods, readTrackerSelection(storage));
-            Object.keys(selectedFoods).forEach((key) => {
-                if (!foodData[key]) delete selectedFoods[key];
+            const loaded = resolveTrackerLoad({
+                search: window.location.search,
+                storage,
+                foods: foodData,
             });
+            Object.assign(selectedFoods, loaded.selected);
+            showUnknownKeys(loaded.unknown);
+            if (loaded.fromUrl) persistSelection();
 
             function showTab(id) {
                 const custom = id === 'custom';
@@ -330,7 +363,9 @@
                 trackerTab.setAttribute('aria-pressed', custom ? 'false' : 'true');
                 customTab.setAttribute('aria-pressed', custom ? 'true' : 'false');
                 const next = custom ? '#custom' : '#tracker';
-                if (window.location.hash !== next) history.replaceState(null, '', next);
+                if (window.location.hash !== next) {
+                    history.replaceState(null, '', `${window.location.pathname}${window.location.search}${next}`);
+                }
             }
 
             trackerTab.addEventListener('click', () => showTab('tracker'));
@@ -351,6 +386,7 @@
                 foodSelect.value = '';
                 persistSelection();
                 renderSelectedFoods();
+                showUnknownKeys([]);
                 status.textContent = `Added ${foodData[key].name}. Quantity ${selectedFoods[key]}.`;
             });
 
@@ -388,6 +424,7 @@
                 if (selectedFoods[key] <= 0) delete selectedFoods[key];
                 persistSelection();
                 renderSelectedFoods();
+                showUnknownKeys([]);
                 const left = selectedFoods[key] || 0;
                 status.textContent = left
                     ? `${foodData[key].name} quantity is ${left}.`
@@ -423,12 +460,34 @@
                 Object.keys(selectedFoods).forEach((key) => delete selectedFoods[key]);
                 persistSelection();
                 renderSelectedFoods();
+                showUnknownKeys([]);
                 document.getElementById('nutrition-table').hidden = true;
                 document.getElementById('nutrition-body').replaceChildren();
                 status.textContent = 'Cleared the tracker.';
             });
 
+            const copyLinkStatus = document.getElementById('copy-link-status');
+            let copyLinkTimer = 0;
+            document.getElementById('copy-tracker-link').addEventListener('click', async () => {
+                clearTimeout(copyLinkTimer);
+                try {
+                    await navigator.clipboard.writeText(trackerShareUrl(location.href, selectedFoods));
+                    copyLinkStatus.textContent = 'Copied';
+                } catch {
+                    copyLinkStatus.textContent = 'Copy failed';
+                }
+                copyLinkTimer = setTimeout(() => {
+                    copyLinkStatus.textContent = '';
+                }, 2000);
+            });
+
             renderSelectedFoods();
+            if (loaded.fromUrl) {
+                renderNutritionTable();
+                status.textContent = loaded.unknown.length
+                    ? trackerUnknownNotice(loaded.unknown)
+                    : 'Loaded foods from the link.';
+            }
 
             const nutrientFields = document.getElementById('nutrient-fields');
             TRACKER_NUTRIENTS.forEach(([key, label]) => {
@@ -548,6 +607,7 @@
                         else selectedFoods[input.key] = input.quantity;
                         persistSelection();
                         renderSelectedFoods();
+                        showUnknownKeys([]);
                         document.getElementById('update-nutrition').click();
                         return { key: input.key, quantity: selectedFoods[input.key] ?? 0 };
                     },

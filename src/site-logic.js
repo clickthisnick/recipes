@@ -85,6 +85,91 @@ export function writeTrackerSelection(storage, selected) {
     }
 }
 
+const TRACKER_QTY = /^(?:\d+|\d*\.\d+)$/;
+
+/** @param {unknown} raw */
+export function parseTrackerItemsParam(raw) {
+    const selected = {};
+    const unknown = [];
+    for (const part of String(raw ?? '').split(',')) {
+        const token = part.trim();
+        if (!token) continue;
+        const star = token.lastIndexOf('*');
+        const key = (star === -1 ? token : token.slice(0, star)).trim();
+        const qtyText = star === -1 ? '1' : token.slice(star + 1).trim();
+        const quantity = Number(qtyText);
+        if (!key || !TRACKER_QTY.test(qtyText) || !(quantity > 0)) unknown.push(token);
+        else selected[key] = (selected[key] || 0) + quantity;
+    }
+    return { selected, unknown };
+}
+
+/** @param {Record<string, number> | null | undefined} selected */
+export function serializeTrackerItems(selected) {
+    return Object.keys(selected ?? {})
+        .filter((key) => Number.isFinite(selected?.[key]) && selected[key] > 0)
+        .sort()
+        .map((key) => (selected[key] === 1 ? key : `${key}*${selected[key]}`))
+        .join(',');
+}
+
+function trackerSearchParams(search) {
+    const raw = String(search ?? '');
+    return new URLSearchParams(raw.startsWith('?') ? raw.slice(1) : raw);
+}
+
+/** @param {string} search */
+export function parseTrackerItemsSearch(search) {
+    const params = trackerSearchParams(search);
+    if (!params.has('items')) return { selected: {}, unknown: [] };
+    return parseTrackerItemsParam(params.getAll('items').join(','));
+}
+
+/** @param {string} search @param {Record<string, number> | null | undefined} selected */
+export function writeTrackerItemsSearch(search, selected) {
+    const params = trackerSearchParams(search);
+    params.delete('items');
+    const rest = params.toString();
+    const value = serializeTrackerItems(selected);
+    const items = value
+        ? `items=${encodeURIComponent(value).replaceAll('%3A', ':').replaceAll('%2C', ',').replaceAll('%2A', '*')}`
+        : '';
+    const joined = [rest, items].filter(Boolean).join('&');
+    return joined ? `?${joined}` : '';
+}
+
+/** @param {string} href @param {Record<string, number> | null | undefined} selected */
+export function trackerShareUrl(href, selected) {
+    const url = new URL(href, 'http://localhost');
+    return `${url.origin}${url.pathname}${writeTrackerItemsSearch(url.search, selected)}${url.hash}`;
+}
+
+/** @param {{ search?: string, storage?: { getItem?: (key: string) => string | null }, foods: Record<string, unknown> }} input */
+export function resolveTrackerLoad({ search = '', storage, foods }) {
+    const params = trackerSearchParams(search);
+    if (params.has('items')) {
+        const parsed = parseTrackerItemsParam(params.getAll('items').join(','));
+        const selected = {};
+        const unknown = [...parsed.unknown];
+        for (const [key, quantity] of Object.entries(parsed.selected)) {
+            if (foods?.[key]) selected[key] = quantity;
+            else unknown.push(key);
+        }
+        return { selected, unknown, fromUrl: true };
+    }
+    const selected = {};
+    for (const [key, quantity] of Object.entries(readTrackerSelection(storage))) {
+        if (foods?.[key]) selected[key] = quantity;
+    }
+    return { selected, unknown: [], fromUrl: false };
+}
+
+/** @param {string[]} unknown */
+export function trackerUnknownNotice(unknown) {
+    const keys = [...new Set((unknown ?? []).map((key) => String(key).trim()).filter(Boolean))];
+    return keys.length ? `Unrecognized keys: ${keys.join(', ')}` : '';
+}
+
 export function foodMatchesQuery(name, query) {
     const needle = String(query ?? '')
         .trim()
