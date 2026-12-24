@@ -8,6 +8,7 @@ const files = [
     'dist/main.html',
     'index.html',
     'tracker.html',
+    'nutrition-catalog.json',
     'waterIntake.html',
     'groceryList.html',
     'expirationCalculator.html',

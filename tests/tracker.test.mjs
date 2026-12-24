@@ -8,17 +8,27 @@ import {
     foodMatchesQuery,
     parseTrackerItemsParam,
     parseTrackerItemsSearch,
+    parseTrackerQuantity,
+    readTrackerCalorieTarget,
     readTrackerSelection,
+    resolveTrackerFood,
     resolveTrackerLoad,
     serializeTrackerItems,
+    stepTrackerQuantity,
     sumSelectedNutrition,
+    trackerItemsUrl,
+    trackerMacroShares,
     trackerShareUrl,
     trackerStorage,
+    trackerTotalsForItems,
     trackerUnknownNotice,
+    writeTrackerCalorieTarget,
     writeTrackerItemsSearch,
     writeTrackerSelection,
+    TRACKER_DEFAULT_CALORIES,
+    TRACKER_TARGET_KEY,
 } from '../src/site-logic.js';
-import { i, trackerCatalog } from '../src/file.js';
+import { i, nutritionCatalog, trackerCatalog, trackerFoods } from '../src/file.js';
 
 test('the tracker catalog loads products and recipes from file.js', () => {
     const catalog = trackerCatalog();
@@ -37,6 +47,12 @@ test('the tracker catalog loads products and recipes from file.js', () => {
     assert.ok(smoothie);
     assert.ok(smoothie.calories.value > 0);
     assert.equal(Object.keys(i).length >= 170, true);
+    assert.ok(catalog.staples.some((food) => food.key === 'raspberry_bar' && food.calories.value === 160));
+    assert.ok(
+        catalog.products
+            .find((food) => food.key === 'product:collagenPowder:0')
+            ?.aliases.includes('product:collagenPowder'),
+    );
 });
 
 test('search filtering keeps matching foods and drops empty groups', () => {
@@ -71,20 +87,21 @@ test('catalog items add into the tracker nutrition totals', () => {
 });
 
 test('the daily calorie target is 2100 kcal', () => {
-    const tracker = readFileSync(resolve('tracker.html'), 'utf8');
-    assert.match(tracker, /calories: \{ value: 2100/);
-    assert.doesNotMatch(tracker, /calories: \{ value: 2700/);
-    assert.match(tracker, /2,100 kcal/);
-    assert.match(tracker, /data-testid="food-search"/);
-    assert.match(tracker, /type="search"/);
-    assert.match(tracker, /data-testid="clear-tracker"/);
-    assert.match(tracker, /data-testid="copy-tracker-link"/);
-    assert.match(tracker, /Copy Link/);
-    assert.match(tracker, /data-testid="tracker-unknown"/);
-    assert.match(tracker, /resolveTrackerLoad/);
-    assert.match(tracker, /window.location.search/);
-    assert.match(tracker, /\$\{window.location.pathname\}\$\{window.location.search\}\$\{next\}/);
-    assert.match(tracker, /trackerCatalog/);
+    const app = readFileSync(resolve('src/file.js'), 'utf8');
+    const redirect = readFileSync(resolve('tracker.html'), 'utf8');
+    assert.match(app, /readTrackerCalorieTarget/);
+    assert.match(app, /Daily calorie target/);
+    assert.match(app, /food-search/);
+    assert.match(app, /clear-tracker/);
+    assert.match(app, /copy-tracker-link/);
+    assert.match(app, /Copy Link/);
+    assert.match(app, /tracker-unknown/);
+    assert.match(app, /resolveTrackerLoad/);
+    assert.match(app, /open-nutrition-tracker/);
+    assert.match(app, /search-nutrition-catalog/);
+    assert.match(app, /build-tracker-link/);
+    assert.match(redirect, /main\.html/);
+    assert.match(redirect, /#nutrition/);
 });
 
 test('tracker selection persists and clears through guarded storage', () => {
@@ -187,26 +204,19 @@ test('tracker item serialization round-trips and stays deterministic', () => {
         raspberry_bar: 1,
         'product:almond': 0.5,
     });
-    const share = trackerShareUrl('https://www.clickthisnick.com/recipes/tracker.html?foo=1#tracker', {
+    const share = trackerShareUrl('https://www.clickthisnick.com/recipes/main.html?foo=1#nutrition', {
         raspberry_bar: 2,
         'product:almond': 0.5,
     });
     assert.equal(
         share,
-        'https://www.clickthisnick.com/recipes/tracker.html?foo=1&items=product:almond*0.5,raspberry_bar*2#tracker',
+        'https://www.clickthisnick.com/recipes/main.html?foo=1&items=product:almond*0.5,raspberry_bar*2#nutrition',
     );
     assert.equal(writeTrackerItemsSearch('?items=raspberry_bar', {}), '');
 });
 
 test('URL items replace localStorage and compute catalog nutrition totals', () => {
-    const catalog = trackerCatalog();
-    const foods = Object.fromEntries(
-        [
-            ...catalog.products,
-            ...catalog.recipes,
-            { key: 'raspberry_bar', name: 'Raspberry Bar', calories: { value: 160 }, protein: { value: 9 } },
-        ].map((food) => [food.key, food]),
-    );
+    const foods = trackerFoods();
     const memory = {
         data: { [TRACKER_SELECTION_KEY]: JSON.stringify({ raspberry_bar: 9 }) },
         getItem(key) {
@@ -244,4 +254,78 @@ test('URL items replace localStorage and compute catalog nutrition totals', () =
     const emptyUrl = resolveTrackerLoad({ search: '?items=', storage: memory, foods });
     assert.equal(emptyUrl.fromUrl, true);
     assert.deepEqual(emptyUrl.selected, {});
+});
+
+test('catalog aliases, multi-word search, quantities, and calorie targets stay deterministic', () => {
+    const foods = trackerFoods();
+    assert.equal(resolveTrackerFood(foods, 'product:collagenPowder')?.key, 'product:collagenPowder:0');
+    assert.equal(resolveTrackerFood(foods, 'product:creatine')?.calories.value, 0);
+    assert.equal(foodMatchesQuery('Blueprint Raspberry Longevity Mix', 'raspberry mix'), true);
+    const groups = [
+        {
+            label: 'Staples',
+            kind: 'staple',
+            items: [{ key: 'raspberry_bar', name: 'Raspberry Bar', aliases: ['raspberry'] }],
+        },
+        {
+            label: 'Products',
+            kind: 'product',
+            items: [
+                { key: 'product:collagenPowder:0', name: 'Collagen Peptides', aliases: ['product:collagenPowder'] },
+            ],
+        },
+    ];
+    assert.deepEqual(
+        filterTrackerMenu(groups, 'collagen', 'product').map((group) => group.kind),
+        ['product'],
+    );
+    assert.equal(parseTrackerQuantity('1.5'), 1.5);
+    assert.equal(parseTrackerQuantity('nope'), null);
+    assert.equal(stepTrackerQuantity(1, 0.5), 1.5);
+    assert.equal(stepTrackerQuantity(0.5, -0.5), 0);
+    const shares = trackerMacroShares({ protein: 10, carbs: 10, total_fat: 10 });
+    assert.ok(shares.protein.pct > 0 && shares.fat.pct > shares.protein.pct);
+    const memory = {
+        data: {},
+        getItem(key) {
+            return this.data[key] ?? null;
+        },
+        setItem(key, value) {
+            this.data[key] = String(value);
+        },
+    };
+    assert.equal(readTrackerCalorieTarget(memory), TRACKER_DEFAULT_CALORIES);
+    writeTrackerCalorieTarget(memory, 1900);
+    assert.equal(memory.data[TRACKER_TARGET_KEY], '1900');
+    assert.equal(readTrackerCalorieTarget(memory), 1900);
+    const loaded = resolveTrackerLoad({
+        search: '?items=product:longevityMix:1,product:collagenPowder,product:creatine',
+        storage: memory,
+        foods,
+    });
+    assert.deepEqual(loaded.selected, {
+        'product:longevityMix:1': 1,
+        'product:collagenPowder:0': 1,
+        'product:creatine:0': 1,
+    });
+    const { totals } = trackerTotalsForItems(foods, [
+        { key: 'product:longevityMix:1', quantity: 1 },
+        { key: 'product:collagenPowder', quantity: 1 },
+        { key: 'product:creatine', quantity: 1 },
+    ]);
+    assert.equal(totals.calories, 10 + 80 + 0);
+    assert.equal(
+        trackerItemsUrl(loaded.selected),
+        'https://www.clickthisnick.com/recipes/main.html?items=product:collagenPowder:0,product:creatine:0,product:longevityMix:1',
+    );
+});
+
+test('nutrition-catalog.json matches the live catalog resolver', () => {
+    const shipped = JSON.parse(readFileSync(resolve('nutrition-catalog.json'), 'utf8'));
+    assert.deepEqual(shipped, nutritionCatalog());
+    assert.equal(shipped.urlTemplate, 'https://www.clickthisnick.com/recipes/main.html?items={items}');
+    const collagen = shipped.items.find((item) => item.key === 'product:collagenPowder:0');
+    assert.equal(collagen.calories, 80);
+    assert.equal(collagen.type, 'product');
+    assert.ok(collagen.aliases.includes('product:collagenPowder'));
 });

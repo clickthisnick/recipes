@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node scripts/serve.js",
     "typecheck": "tsc --noEmit",
-    "validate": "node scripts/validate-recipes.js",
+    "validate": "node scripts/validate-recipes.js && node scripts/generate-nutrition-catalog.mjs --check",
+    "catalog": "node scripts/generate-nutrition-catalog.mjs",
     "pretest": "npm run typecheck && npm run validate",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-test-isolation=process --test tests/*.test.mjs",
     "test:coverage": "node scripts/coverage.mjs",
