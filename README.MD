@@ -11,7 +11,7 @@ npm test         # typecheck src/file.js, validate recipes, run the tests
 npm run lint
 ```
 
-The recipe app is [main.html](http://localhost:3000/main.html). Open a single recipe with `?recipe=`, for example `main.html?recipe=blueprint-smoothie`. Old `dist/main.html` links redirect there and keep the query string.
+The recipe app is [main.html](http://localhost:3000/main.html). Open a single recipe with `?recipe=`, for example `main.html?recipe=blueprint-smoothie`. Open the nutrition tracker with `main.html#nutrition` or a Food Log link such as `main.html?items=product:longevityMix:1,product:collagenPowder,product:creatine`. Old `dist/main.html` links redirect there and keep the query string. `tracker.html` redirects to the same tracker. Machine-readable keys live in `nutrition-catalog.json`.
 
 There is no build step. Browsers run `src/file.js` as written; its types live in JSDoc comments and `npm run typecheck` checks them with `tsc --noEmit`.
 
@@ -20,7 +20,7 @@ There is no build step. Browsers run `src/file.js` as written; its types live in
 ## Tools
 
 - [Recipes](https://www.clickthisnick.com/recipes/main.html)
-- [Nutrition tracker](https://www.clickthisnick.com/recipes/tracker.html)
+- [Nutrition tracker](https://www.clickthisnick.com/recipes/main.html#nutrition)
 - [Meat temperature](https://www.clickthisnick.com/recipes/meatTemp.html)
 - [Water intake](https://www.clickthisnick.com/recipes/waterIntake.html)
 - [Grocery list](https://www.clickthisnick.com/recipes/groceryList.html)

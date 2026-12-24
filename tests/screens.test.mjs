@@ -59,6 +59,10 @@ test('the recipe screens render from the select list through cooking', async () 
     open('open-nutrition');
     assert.match(heading(), /Nutrition/);
     startOver();
+    document.querySelector('[data-testid="open-nutrition-tracker"]').click();
+    assert.match(heading(), /Nutrition/);
+    assert.ok(document.querySelector('[data-testid="food-search"]'));
+    startOver();
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
 
     open('open-plan');

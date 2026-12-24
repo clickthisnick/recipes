@@ -177,13 +177,14 @@ test('the static server rejects paths that leave the site root', () => {
 
 test('static pages keep the fixes agents and the calculators rely on', () => {
     const tracker = readFileSync(resolve('tracker.html'), 'utf8');
-    assert.match(tracker, /key: '4_Kalamata_Olives'/);
-    assert.doesNotMatch(tracker, /kalamata_olives_4/);
-    assert.match(tracker, /id="custom"/);
-    assert.match(tracker, /id="food-select"/);
-    assert.match(tracker, /id="food-search"/);
-    assert.match(tracker, /calories: \{ value: 2100/);
-    assert.doesNotMatch(tracker, /category:hover/);
+    const app = readFileSync(resolve('src/file.js'), 'utf8');
+    assert.match(tracker, /main\.html/);
+    assert.match(app, /key: '4_Kalamata_Olives'/);
+    assert.doesNotMatch(app, /kalamata_olives_4/);
+    assert.match(app, /id: 'custom'/);
+    assert.match(app, /food-search/);
+    assert.match(readFileSync(resolve('src/site-logic.js'), 'utf8'), /TRACKER_DEFAULT_CALORIES = 2100/);
+    assert.doesNotMatch(app, /category:hover/);
 
     const water = readFileSync(resolve('waterIntake.html'), 'utf8');
     assert.match(water, /id="liters-per-gallon"/);
@@ -202,11 +203,11 @@ test('static pages keep the fixes agents and the calculators rely on', () => {
     const index = readFileSync(resolve('index.html'), 'utf8');
     assert.match(index, /<title>Kitchen tools \| Recipes<\/title>/);
     assert.equal(index.match(/<h1>/g).length, 1);
-    assert.match(index, /tracker\.html/);
+    assert.match(index, /main\.html#nutrition/);
     assert.match(water, /name: 'calculate-gallons'/);
     assert.doesNotMatch(water, /toolname=/);
-    assert.match(tracker, /name: 'build-custom-food'/);
-    assert.doesNotMatch(tracker, /toolname=/);
+    assert.match(app, /name: 'build-custom-food'/);
+    assert.doesNotMatch(app, /toolname=/);
     assert.match(readFileSync(resolve('src/file.js'), 'utf8'), /name: 'search-recipes'/);
 });
 

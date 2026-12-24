@@ -217,7 +217,6 @@ for (const page of [
     'groceryList',
     'expirationCalculator',
     'waterIntake',
-    'tracker',
 ]) {
     p = await open(`/${page}.html`);
     await snap(p, `30-${page}`);
@@ -230,18 +229,14 @@ for (const page of [
         await tid(p, 'calculate-gallons').click();
         await snap(p, '31-waterIntake-result');
     }
-    if (page === 'tracker') {
-        await tid(p, 'food-select').selectOption({ index: 2 });
-        await tid(p, 'update-nutrition').click();
-        await snap(p, '31-tracker-table');
-        await tid(p, 'tab-custom').click();
-        await tid(p, 'custom-name').fill('Test food');
-        for (const input of await p.locator('#nutrient-fields input').all()) await input.fill('1');
-        await tid(p, 'build-custom-food').click();
-        await snap(p, '32-tracker-custom');
-    }
     await p.close();
 }
+
+p = await open('/main.html#nutrition');
+await snap(p, '30-tracker');
+await tid(p, 'food-search').fill('collagen');
+await snap(p, '31-tracker-table');
+await p.close();
 
 await browser.close();
 server.kill();

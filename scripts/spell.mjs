@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 // codespell has no maintained npm package. Install the same pin CI can run
 // without a separate workflow step, then spell-check the repo.
 const skip = './package-lock.json,./node_modules/*,./.agents/*,./archived/*';
-const args = ['-L', 'bu,steams,parm,believin', '--skip', skip];
+const args = ['-L', 'bu,steams,parm,believin,hass', '--skip', skip];
 const env = { ...process.env, PATH: `${homedir()}/.local/bin${delimiter}${process.env.PATH}` };
 
 if (spawnSync('codespell', ['--version'], { env, stdio: 'ignore' }).status !== 0) {
