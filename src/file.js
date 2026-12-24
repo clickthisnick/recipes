@@ -4,6 +4,8 @@ import {
     TRACKER_URL_TEMPLATE,
     customFoodRecord,
     filterTrackerMenu,
+    localIsoDate,
+    mergeTrackerSelections,
     parseTrackerQuantity,
     readTrackerCalorieTarget,
     resolveTrackerFood,
@@ -18,7 +20,6 @@ import {
     trackerTotalsForItems,
     trackerUnknownNotice,
     writeTrackerCalorieTarget,
-    writeTrackerItemsSearch,
     writeTrackerSelection,
 } from './site-logic.js';
 
@@ -328,8 +329,7 @@ function setShowHidden(value) {
     storageSet(SHOW_HIDDEN_RECIPES_KEY, String(value));
 }
 
-const macroTargets = { calories: 2550, protein: 147, fat: 114, saturatedFat: 20, transFat: 0, carbs: 234, sodium: 2300, fiber: 38 };
-
+const APP_STATE_KEY = 'recipe-app-state';
 const nutritionExclusions = /** @type {Map<string, Set<Ingredient>>} */ (new Map());
 // Recipes explicitly deselected from nutrition totals. Absence = counted (selected by default).
 const nutritionRecipeExclusions = /** @type {Set<string>} */ (new Set());
@@ -343,8 +343,16 @@ let trackerFromUrl = false;
 let trackerQuery = '';
 let trackerCategory = 'all';
 let trackerLoaded = false;
+let trackerDay = localIsoDate();
+/** @type {Record<string, number> | null} */
+let trackerPendingUrl = null;
 /** @type {Record<string, number> | null} */
 let trackerCleared = null;
+/** @type {Set<number>} */
+const cookingDone = new Set();
+/** @type {Set<number>} */
+const cookingSkipped = new Set();
+let historyReady = false;
 /**
  * @param {string} recipeId
  * @returns {Set<Ingredient>}
@@ -1332,7 +1340,10 @@ export function createRecipe(
     group,
     estimatedMinutes
 ) {
-    steps.forEach(s => { s.recipeId = id; });
+    steps.forEach(s => {
+        s.recipeId = id;
+        if (s.children?.length) s.children.forEach((child) => { child.recipeId = id; });
+    });
     const ingredientsToLabel = collectIngredientsWithLabel(steps);
     /** @type {{ index: number; step: Step }[]} */
     const stepsToInsert = [];
@@ -2000,12 +2011,14 @@ function backButton(label, onClick) {
 /** @param {string} recipeId */
 function addServing(recipeId) {
     state.selectedRecipeIds.push(recipeId);
+    saveAppState();
 }
 
 /** @param {string} recipeId */
 function removeServing(recipeId) {
     const idx = state.selectedRecipeIds.lastIndexOf(recipeId);
     if (idx !== -1) state.selectedRecipeIds.splice(idx, 1);
+    saveAppState();
 }
 
 // COPY TO CLIPBOARD
@@ -2078,10 +2091,6 @@ function unlockAudioContext() {
 // SCREEN: SELECT
 function renderSelectScreen() {
     const root = screen('Recipes');
-    root.appendChild(h('button', {
-        class: 'nutrition-open-btn', testid: 'open-nutrition-tracker', text: 'Nutrition Tracker',
-        on: { click: () => navigateTo('nutrition') },
-    }));
     root.appendChild(h('search', {}, ...searchField('recipe-search', 'Search recipes', 'Recipe name', state.searchQuery, (value) => {
         state.searchQuery = value;
         renderRecipeList();
@@ -2247,14 +2256,27 @@ function updateActionButtons() {
     const buttons = [
         ['🛒 Go Shopping',   'shopping',  'action-btn',                      'go-shopping',   true],
         ['📊 Nutrition',     'nutrition', 'action-btn action-btn-nutrition', 'open-nutrition', true],
+        ['Log recipes',      'nutrition', 'action-btn',                      'log-selected-recipes', true],
         ['📅 Plan',          'plan',      'action-btn action-btn-plan',      'open-plan',      true],
         ['🔪 Prep',          'prep',      'action-btn action-btn-prep',      'open-prep',      hasPrep],
         ['🍳 Start Cooking', 'cooking',   'action-btn',                      'start-cooking',  hasCookable],
     ];
     for (const [label, screen, className, testid, show] of buttons) {
         if (!show) continue;
-        actions.appendChild(h('button', { class: className, testid, text: label, on: { click: () => navigateTo(screen) } }));
+        actions.appendChild(h('button', {
+            class: className, testid, text: label,
+            on: { click: () => testid === 'log-selected-recipes' ? logSelectedRecipes() : navigateTo(screen) },
+        }));
     }
+    actions.appendChild(h('button', {
+        class: 'action-btn', testid: 'clear-selection', text: 'Clear selection',
+        on: { click: () => clearRecipeSelection() },
+    }));
+}
+
+function logSelectedRecipes() {
+    for (const recipe of getSelectedRecipes()) logRecipeToTracker(recipe.id);
+    navigateTo('nutrition');
 }
 
 // SCREEN: SHOPPING
@@ -2381,163 +2403,7 @@ function renderShoppingScreen() {
         root.appendChild(panel);
     });
 
-    root.appendChild(createStartOverButton());
-}
-
-// MACRO TARGETS PANEL
-/**
- * @param {NutritionTotals} grand
- * @returns {HTMLElement}
- */
-function renderMacroTargetsPanel(grand) {
-    const panel = h('div', { class: 'panel macro-targets' },
-        h('div', { class: 'macro-targets-title', text: 'Daily Targets' }),
-        h('div', { class: 'macro-row macro-header' }, ...['', 'Target', 'Eaten', 'Remaining'].map(text => h('span', { text }))),
-    );
-
-    const totalCals = grand.calories > 0 ? grand.calories : null;
-    /**
-     * @param {number | null} grams
-     * @param {number} calsPerGram
-     * @returns {string}
-     */
-    const pct = (grams, calsPerGram) =>
-        grams !== null && totalCals ? ` (${Math.round((grams * calsPerGram / totalCals) * 100)}%)` : '';
-
-    const totalMacroG = grand.protein + grand.fat + grand.carbs;
-    /**
-     * @param {number | null} grams
-     * @returns {string}
-     */
-    const macroPct = (grams) =>
-        grams !== null && totalMacroG > 0 ? ` / ${Math.round((grams / totalMacroG) * 100)}%` : '';
-
-    /**
-     * @param {number} v
-     * @returns {number}
-     */
-    const round1 = (v) => Math.round(v * 10) / 10;
-    /** @type {{ label: string; key: keyof typeof macroTargets; unit: string; round?: (v: number) => number; calsPerGram?: number; macro?: boolean; indent?: boolean; cap?: boolean }[]} */
-    const rowDefs = [
-        { label: 'Calories',    key: 'calories',     unit: 'kcal' },
-        { label: 'Protein',     key: 'protein',      unit: 'g',  calsPerGram: 4, macro: true },
-        { label: 'Fat',         key: 'fat',          unit: 'g',  calsPerGram: 9, macro: true },
-        { label: '↳ Sat Fat',   key: 'saturatedFat', unit: 'g',  calsPerGram: 9, round: round1, indent: true, cap: true },
-        { label: '↳ Trans Fat', key: 'transFat',     unit: 'g',  calsPerGram: 9, round: round1, indent: true, cap: true },
-        { label: 'Carbs',       key: 'carbs',        unit: 'g',  calsPerGram: 4, macro: true },
-        { label: 'Fiber',       key: 'fiber',        unit: 'g' },
-        { label: 'Sodium',      key: 'sodium',       unit: 'mg', cap: true },
-    ];
-    const rows = rowDefs.map((def) => {
-        const grams = grand[def.key] > 0 ? grand[def.key] : null;
-        return {
-            ...def,
-            actual:   grams === null ? null : (def.round ?? Math.round)(grams),
-            calPct:   def.calsPerGram ? pct(grams, def.calsPerGram) : undefined,
-            macroPct: def.macro ? macroPct(grams) : undefined,
-        };
-    });
-
-    rows.forEach(({ label, key, actual, unit, indent, cap, calPct, macroPct }) => {
-        const initRemaining = actual !== null ? macroTargets[key] - actual : null;
-        /** @param {number | null} rem */
-        const remainClass = (rem) => {
-            if (rem === null) return 'macro-remaining';
-            if (cap) return rem < 0 ? 'macro-remaining over' : rem === 0 ? 'macro-remaining met' : 'macro-remaining';
-            return rem <= 0 ? 'macro-remaining met' : 'macro-remaining';
-        };
-        /** @param {number | null} rem */
-        const remainText = (rem) => {
-            if (rem === null) return '-';
-            if (cap) return rem < 0 ? `${Math.round(-rem)} ${unit} over` : rem === 0 ? '✓ at limit' : `${Math.round(rem)} ${unit} left`;
-            return rem > 0 ? `${Math.round(rem)} ${unit}` : '✓ met';
-        };
-        const remainEl = h('span', { class: remainClass(initRemaining), text: remainText(initRemaining) });
-        const input = h('input', {
-            type: 'number', min: '0', class: 'macro-target-input', value: String(macroTargets[key]),
-            on: {
-                change: () => {
-                    const v = parseFloat(input.value);
-                    if (!isNaN(v) && v > 0) {
-                        macroTargets[key] = v;
-                        const newRemaining = actual !== null ? v - actual : null;
-                        remainEl.textContent = remainText(newRemaining);
-                        remainEl.className   = remainClass(newRemaining);
-                    }
-                },
-            },
-        });
-
-        panel.appendChild(h('div', { class: 'macro-row' + (indent ? ' macro-row-indent' : '') },
-            h('span', { class: 'macro-label' + (indent ? ' macro-label-sub' : ''), text: label }),
-            h('span', { class: 'macro-target-wrap' }, input, h('span', { class: 'macro-unit-label', text: unit })),
-            h('span', { class: 'macro-actual', text: actual !== null ? `${actual} ${unit}${calPct ?? ''}${macroPct ?? ''}` : '-' }),
-            remainEl,
-        ));
-    });
-
-    return panel;
-}
-
-// RECIPE SUGGESTIONS
-/**
- * @typedef {Object} SuggestedRecipe
- * @property {Recipe} recipe
- * @property {number} score
- * @property {NutritionTotals} totals
- */
-
-/**
- * @param {NutritionTotals} grand
- * @returns {SuggestedRecipe[]}
- */
-function buildRecipeSuggestions(grand) {
-    const remCals = macroTargets.calories - grand.calories;
-    if (remCals < 50) return [];  // nearly full - no suggestions needed
-
-    const remaining = {
-        calories: Math.max(0, remCals),
-        protein:  Math.max(0, macroTargets.protein - grand.protein),
-        fat:      Math.max(0, macroTargets.fat     - grand.fat),
-        carbs:    Math.max(0, macroTargets.carbs   - grand.carbs),
-    };
-
-    /** @type {SuggestedRecipe[]} */
-    const results = [];
-
-    for (const recipe of state.recipes.values()) {
-        if (recipe.adhoc) continue;
-        const nutr = recipeNutrition(recipe);
-        if (nutr.covered === 0) continue;
-
-        const t = nutr.totals;
-        const macros = [
-            { val: t.calories, rem: remaining.calories, w: 0.4 },
-            { val: t.protein,  rem: remaining.protein,  w: 0.3 },
-            { val: t.fat,      rem: remaining.fat,      w: 0.15 },
-            { val: t.carbs,    rem: remaining.carbs,    w: 0.15 },
-        ];
-
-        let score = 0;
-        let totalWeight = 0;
-        for (const { val, rem, w } of macros) {
-            if (rem <= 0) continue;
-            score += Math.min(val / rem, 1) * w;
-            totalWeight += w;
-        }
-        if (totalWeight === 0) continue;
-        score /= totalWeight;
-
-        // Penalise recipes that would meaningfully bust cap nutrients
-        const sodiumRemaining = macroTargets.sodium - grand.sodium;
-        if (sodiumRemaining > 0 && t.sodium > sodiumRemaining * 1.5) score *= 0.7;
-        const satFatRemaining = macroTargets.saturatedFat - grand.saturatedFat;
-        if (satFatRemaining > 0 && t.saturatedFat > satFatRemaining * 1.5) score *= 0.8;
-
-        results.push({ recipe, score, totals: t });
-    }
-
-    return results.sort((a, b) => b.score - a.score).slice(0, 3);
+    root.appendChild(createBackButton());
 }
 
 /** @param {any} food @param {string} key */
@@ -2552,6 +2418,30 @@ function formatTrackerQty(quantity) {
     return String(Math.round(quantity * 1000) / 1000);
 }
 
+/** @param {number} value */
+function formatTrackerKcal(value) {
+    return String(Math.round(value));
+}
+
+/** @param {number} value */
+function formatTrackerMacro(value) {
+    return String(Math.round(value * 10) / 10);
+}
+
+/** @type {{ id: string, label: string, items: Record<string, number> }[]} */
+const TRACKER_PRESETS = [
+    { id: 'morning-longevity', label: 'Morning Longevity Mix', items: { 'product:longevityMix:0': 1, 'product:collagenPowder:0': 1, 'product:creatine:0': 1 } },
+    { id: 'daily-blueprint', label: 'Daily Blueprint', items: {
+        'recipe:blueprint-smoothie': 1,
+        'recipe:blueprint-longevity-drink': 1,
+        'recipe:ing-black-lentils-induction': 1,
+        'recipe:ing-macadamia-bar': 2,
+        'recipe:ing-psyllium-husk': 1,
+        'recipe:protein-nutmix-oliveoil': 1,
+        'recipe:asian-dense-bean-salad': 1,
+    } },
+];
+
 function trackerMenuGroups() {
     const catalog = trackerCatalog();
     return [
@@ -2561,6 +2451,57 @@ function trackerMenuGroups() {
     ];
 }
 
+/** @param {string} iso @param {number} days */
+function shiftIsoDate(iso, days) {
+    const [year, month, day] = iso.split('-').map(Number);
+    return localIsoDate(new Date(year, month - 1, day + days));
+}
+
+/** @param {string} day */
+function switchTrackerDay(day) {
+    const today = localIsoDate();
+    trackerDay = day && day <= today ? day : today;
+    trackerPendingUrl = null;
+    trackerFromUrl = false;
+    trackerUnknown = [];
+    const loaded = resolveTrackerLoad({
+        search: '',
+        storage: trackerStorage(),
+        foods: trackerFoods(),
+        day: trackerDay,
+    });
+    trackerSelected = loaded.selected;
+    trackerLoaded = true;
+    renderNutritionScreen();
+}
+
+/** @param {'merge' | 'replace'} mode */
+function applyPendingTrackerUrl(mode) {
+    if (!trackerPendingUrl) return;
+    trackerSelected = mode === 'merge' ? mergeTrackerSelections(trackerSelected, trackerPendingUrl) : { ...trackerPendingUrl };
+    trackerPendingUrl = null;
+    trackerFromUrl = true;
+    persistTrackerSelection();
+    announce(mode === 'merge' ? 'Merged link foods into the log.' : 'Replaced the log with link foods.');
+    renderNutritionScreen();
+}
+
+/** @param {Record<string, number>} items */
+function applyTrackerPreset(items) {
+    trackerSelected = mergeTrackerSelections(trackerSelected, items);
+    persistTrackerSelection();
+    announce('Added preset foods to the log.');
+    if (state.screen === 'nutrition') renderNutritionScreen();
+}
+
+/** @param {string} recipeId */
+function logRecipeToTracker(recipeId) {
+    const recipe = state.recipes.get(recipeId);
+    const quantity = Math.max(1, getServings(recipeId) || 1);
+    addTrackerFood(`recipe:${recipeId}`, quantity);
+    announce(`Logged ${recipe?.name ?? recipeId} to today's food log.`);
+}
+
 /** @param {string} key @param {number} [quantity] */
 function addTrackerFood(key, quantity = 1) {
     const food = resolveTrackerFood(trackerFoods(), key);
@@ -2568,7 +2509,7 @@ function addTrackerFood(key, quantity = 1) {
     trackerSelected[food.key] = (trackerSelected[food.key] || 0) + quantity;
     persistTrackerSelection();
     announce(`Added ${/** @type {any} */ (food).name ?? food.key}. Quantity ${formatTrackerQty(trackerSelected[food.key])}.`);
-    renderNutritionScreen();
+    if (state.screen === 'nutrition') renderNutritionScreen();
 }
 
 /** @param {string} key @param {number} quantity */
@@ -2578,7 +2519,7 @@ function setTrackerFoodQuantity(key, quantity) {
     if (!(quantity > 0)) delete trackerSelected[food.key];
     else trackerSelected[food.key] = quantity;
     persistTrackerSelection();
-    renderNutritionScreen();
+    if (state.screen === 'nutrition') renderNutritionScreen();
 }
 
 /** @param {HTMLElement} root */
@@ -2591,8 +2532,35 @@ function renderTrackerPanel(root) {
     const totals = /** @type {Record<string, number>} */ (sumSelectedNutrition(foods, trackerSelected, nutrients));
     const remaining = target - totals.calories;
     const shares = trackerMacroShares(totals);
+    const today = localIsoDate();
+    const dayBar = h('div', { class: 'tracker-days', attrs: { role: 'group', 'aria-label': 'Food log day' } },
+        h('button', {
+            class: trackerDay === today ? 'tracker-filter selected' : 'tracker-filter',
+            text: 'Today', testid: 'tracker-day-today',
+            on: { click: () => switchTrackerDay(today) },
+        }),
+        h('button', {
+            class: trackerDay !== today ? 'tracker-filter selected' : 'tracker-filter',
+            text: 'Previous day', testid: 'tracker-day-prev',
+            on: { click: () => switchTrackerDay(shiftIsoDate(trackerDay, -1)) },
+        }),
+        h('input', {
+            type: 'date', class: 'search-input tracker-day-input', testid: 'tracker-day-input',
+            value: trackerDay, max: today,
+            attrs: { 'aria-label': 'Food log date' },
+            on: { change: (ev) => switchTrackerDay((/** @type {HTMLInputElement} */ (ev.target)).value || today) },
+        }),
+    );
+    root.appendChild(dayBar);
+    if (trackerPendingUrl) {
+        root.appendChild(h('div', { class: 'tracker-pending', testid: 'tracker-url-choice' },
+            h('p', { text: 'This link has foods that differ from the current log.' }),
+            h('button', { testid: 'tracker-url-merge', text: 'Merge', on: { click: () => applyPendingTrackerUrl('merge') } }),
+            h('button', { testid: 'tracker-url-replace', text: 'Replace', on: { click: () => applyPendingTrackerUrl('replace') } }),
+        ));
+    }
     const summary = h('section', { class: 'tracker-summary', attrs: { 'aria-labelledby': 'tracker-summary-title' } },
-        h('h2', { id: 'tracker-summary-title', text: 'Daily nutrition' }),
+        h('h2', { id: 'tracker-summary-title', text: trackerDay === today ? 'Daily nutrition' : `Nutrition for ${trackerDay}` }),
         h('p', { class: 'tracker-kcal', testid: 'tracker-calories', text: `${Math.round(totals.calories)} kcal eaten` }),
         h('p', { class: remaining < 0 ? 'tracker-remaining over' : 'tracker-remaining', text: remaining < 0 ? `${Math.round(-remaining)} kcal over` : `${Math.round(remaining)} kcal left` }),
         h('label', { class: 'search-label', htmlFor: 'tracker-calorie-target', text: 'Daily calorie target' }),
@@ -2627,13 +2595,21 @@ function renderTrackerPanel(root) {
     summary.append(h('p', { class: 'tracker-secondary', text: `Fiber ${Math.round(totals.fiber * 10) / 10} g · Sugar ${Math.round(totals.sugar * 10) / 10} g · Sodium ${Math.round(totals.sodium)} mg · Sat fat ${Math.round(totals.saturated_fat * 10) / 10} g` }));
     if (trackerFromUrl) summary.append(h('p', { class: 'tracker-url-note', testid: 'tracker-from-url', text: 'Loaded from a shared link.' }));
     if (trackerUnknown.length) summary.append(h('p', { class: 'tracker-notice', testid: 'tracker-unknown', text: trackerUnknownNotice(trackerUnknown) }));
+    const presets = h('div', { class: 'tracker-presets', attrs: { role: 'group', 'aria-label': 'Quick presets' } });
+    for (const preset of TRACKER_PRESETS) {
+        presets.append(h('button', {
+            class: 'tracker-filter', text: preset.label, testid: `tracker-preset-${preset.id}`,
+            on: { click: () => applyTrackerPreset(preset.items) },
+        }));
+    }
+    summary.append(presets);
     root.appendChild(summary);
 
     const log = h('section', { class: 'tracker-log', attrs: { 'aria-labelledby': 'tracker-log-title' } },
         h('h2', { id: 'tracker-log-title', text: 'Food log' }),
     );
     const keys = Object.keys(trackerSelected);
-    if (!keys.length) log.append(h('p', { class: 'empty', text: 'No foods logged yet. Search above to add one.' }));
+    if (!keys.length) log.append(h('p', { class: 'empty', text: 'No foods logged yet. Search to add one.' }));
     keys.forEach((key) => {
         const food = foods[key];
         if (!food) return;
@@ -2667,7 +2643,7 @@ function renderTrackerPanel(root) {
     });
     const clearDialog = h('dialog', { id: 'tracker-clear-dialog', class: 'tracker-dialog', attrs: { 'aria-labelledby': 'tracker-clear-title', closedby: 'any' } },
         h('h2', { id: 'tracker-clear-title', text: 'Clear the food log?' }),
-        h('p', { text: 'This removes every logged food from today.' }),
+        h('p', { text: `This removes every logged food from ${trackerDay === localIsoDate() ? 'today' : trackerDay}.` }),
         h('form', { attrs: { method: 'dialog' } },
             h('button', { text: 'Keep log', attrs: { value: 'cancel', autofocus: '' } }),
             h('button', { class: 'tracker-clear-confirm', text: 'Clear log', attrs: { value: 'clear' } }),
@@ -2746,45 +2722,8 @@ function renderTrackerPanel(root) {
         }));
     }
     search.append(filters, h('div', { id: 'tracker-results' }));
-    if (!keys.length) root.append(search, log);
-    else root.append(log, search);
+    root.append(search, log);
     renderTrackerResults();
-
-    const custom = h('details', { class: 'tracker-custom', id: 'custom' },
-        h('summary', { text: 'Add custom food JSON' }),
-        h('p', { text: 'Copy this JSON and manually add it to your foods list in your app repo.' }),
-    );
-    const form = h('form', { id: 'custom-form' });
-    form.append(
-        h('label', { htmlFor: 'custom-name', text: 'Food name' }),
-        h('input', { id: 'custom-name', name: 'name', type: 'text', required: true, maxlength: 80, testid: 'custom-name' }),
-    );
-    TRACKER_NUTRIENTS.forEach(([key, label]) => {
-        form.append(
-            h('label', { htmlFor: `nutrient-${key}`, text: label }),
-            h('input', { id: `nutrient-${key}`, name: key, type: 'number', min: '0', step: 'any', required: true, testid: `nutrient-${key}` }),
-        );
-    });
-    const jsonBox = h('textarea', { id: 'custom-food-json', readonly: true, testid: 'custom-food-json' });
-    form.append(h('button', { type: 'submit', testid: 'build-custom-food', text: 'Build JSON' }));
-    form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        /** @type {Record<string, number>} */
-        const values = {};
-        TRACKER_NUTRIENTS.forEach(([key]) => { values[key] = Number(/** @type {HTMLInputElement} */ (form.elements.namedItem(key))?.value); });
-        const built = customFoodRecord(/** @type {HTMLInputElement} */ (form.elements.namedItem('name'))?.value, values);
-        jsonBox.value = built.ok && built.record ? JSON.stringify({ [built.record.key]: built.record.entry }, null, 2) : built.errors[0];
-    });
-    custom.append(form, jsonBox, h('button', {
-        testid: 'copy-custom-food', text: 'Copy JSON',
-        on: {
-            click: async () => {
-                try { await navigator.clipboard.writeText(jsonBox.value); announce('Copied'); }
-                catch { announce('Copy failed'); }
-            },
-        },
-    }));
-    root.appendChild(custom);
 }
 
 function renderTrackerResults() {
@@ -2804,7 +2743,7 @@ function renderTrackerResults() {
         root.append(h('div', { class: 'tracker-result' },
             h('div', { class: 'tracker-item-info' },
                 h('span', { class: 'tracker-item-name', text: food.name }),
-                h('span', { class: 'tracker-item-sub', text: `${food.serving} · ${food.calories.value} kcal · P ${food.protein.value} · C ${food.carbs.value} · F ${food.total_fat.value}${logged ? ` · logged ×${formatTrackerQty(logged)}` : ''}` }),
+                h('span', { class: 'tracker-item-sub', text: `${food.serving} · ${formatTrackerKcal(food.calories.value)} kcal · P ${formatTrackerMacro(food.protein.value)} · C ${formatTrackerMacro(food.carbs.value)} · F ${formatTrackerMacro(food.total_fat.value)}${logged ? ` · logged ×${formatTrackerQty(logged)}` : ''}` }),
             ),
             h('button', {
                 class: 'suggestion-add-btn', text: logged ? '+1' : '+ Add', testid: `tracker-add-${food.key}`,
@@ -2824,7 +2763,7 @@ function renderNutritionScreen() {
 
     if (recipes.length === 0) {
         appendAddIngredientButton(root);
-        root.append(createStartOverButton());
+        root.append(createBackButton());
         return;
     }
 
@@ -2876,7 +2815,14 @@ function renderNutritionScreen() {
             text: (gFlagged > 0 ? '⚠ ' : '') + coverageLabel(gCovered, gTotal, gFlagged),
         }),
     ));
-    root.appendChild(renderMacroTargetsPanel(grand));
+    root.appendChild(h('div', { class: 'panel' },
+        h('div', { class: 'nutrition-total-title', text: 'Log selected recipes' }),
+        ...recipes.map((recipe) => h('button', {
+            class: 'suggestion-add-btn', testid: `log-recipe-${recipe.id}`,
+            text: 'Log recipe',
+            on: { click: () => logRecipeToTracker(recipe.id) },
+        }, srOnly(recipe.name))),
+    ));
 
     /**
      * ── Bulk select/unselect ─────────────────────────────────
@@ -2997,20 +2943,6 @@ function renderNutritionScreen() {
         ));
     });
 
-    // ── Recipe suggestions ────────────────────────────────────
-    const suggestions = buildRecipeSuggestions(grand);
-    if (suggestions.length > 0) {
-        root.appendChild(h('div', { class: 'panel nutrition-suggestions' },
-            h('div', { class: 'nutrition-suggestions-title', text: 'Suggested to fill your gap' }),
-            ...suggestions.map(({ recipe, score, totals }) => suggestionRow(recipe,
-                h('span', {
-                    class: 'suggestion-stats',
-                    text: `${Math.round(totals.calories)} cal · ${Math.round(totals.protein)}g protein · ${Math.round(score * 100)}% match`,
-                }),
-                `suggest-${recipe.id}`)),
-        ));
-    }
-
     // ── Add more, without leaving this screen ──────────────────
     root.append(
         h('h2', { text: 'Add more', class: 'group-heading' }),
@@ -3023,7 +2955,7 @@ function renderNutritionScreen() {
     renderNutritionAddRecipeList();
 
     appendAddIngredientButton(root);
-    root.appendChild(createStartOverButton());
+    root.appendChild(createBackButton());
 }
 
 /**
@@ -3241,6 +3173,7 @@ function renderCookingScreen() {
             lastRecipeId = step.recipeId;
             const recipe = state.recipes.get(step.recipeId);
             if (recipe) {
+                const servings = getServings(recipe.id);
                 const badge = h('span', { class: 'cook-time-badge' });
 
                 const calculatedSecs = recipeCookSeconds(recipe);
@@ -3258,7 +3191,12 @@ function renderCookingScreen() {
                 badgeUpdaters.push(updateBadge);
 
                 root.appendChild(h('div', { class: 'recipe-title-row' },
-                    h('h2', { text: recipe.name }), badge, createSoundTestPanel(), createCopyButton(recipe.id)));
+                    h('h2', { text: servings > 1 ? `${recipe.name} ×${servings}` : recipe.name }),
+                    badge, createSoundTestPanel(), createCopyButton(recipe.id),
+                    h('button', {
+                        class: 'suggestion-add-btn', testid: `log-recipe-${recipe.id}`, text: 'Log this recipe',
+                        on: { click: (ev) => { ev.stopPropagation(); logRecipeToTracker(recipe.id); } },
+                    })));
             }
         }
 
@@ -3291,7 +3229,8 @@ function renderCookingScreen() {
         badgeUpdaters.forEach(update => update());
     }, 1000);
 
-    root.appendChild(createStartOverButton());
+    restoreCookingProgress();
+    root.appendChild(createBackButton());
 }
 
 /**
@@ -3307,7 +3246,7 @@ function notesBox(kind, steps, inline = false) {
     const body = h('div', { class: `${prefix}-body` });
     steps.forEach(step => {
         const line = inline ? body : body.appendChild(h('div', { class: kind === 'info' ? 'info-step-note' : 'prep-info-line' }));
-        line.append(step.text);
+        line.append(scaledStepText(step));
         if (kind === 'info' && step.linkRecipeId) {
             line.appendChild(h('a', {
                 class: 'info-step-link', href: getRecipeURL(step.linkRecipeId),
@@ -3373,18 +3312,58 @@ function applyLock(panel, step) {
 }
 
 // STEP RENDERING
+/** @param {Step} step */
+function scaledStepText(step) {
+    const servings = step.recipeId ? getServings(step.recipeId) : 1;
+    if (!(servings > 1) || !step.ingredients?.length) return step.text;
+    let text = step.text;
+    for (const ing of step.ingredients) {
+        const from = formatIngredient(ing);
+        const to = formatIngredient(/** @type {Ingredient} */ ({ ...ing, quantity: (ing.quantity ?? 0) * servings }));
+        if (from && from !== to) text = text.split(from).join(to);
+    }
+    return text;
+}
+
+function restoreCookingProgress() {
+    /** @type {Map<number, Step>} */
+    const steps = new Map();
+    /** @param {Step[]} list */
+    const walk = (list) => {
+        for (const step of list) {
+            steps.set(step.id, step);
+            if (step.children?.length) walk(step.children);
+        }
+    };
+    walk(state.cookingPlanSteps);
+    for (const id of cookingDone) {
+        const panel = document.getElementById(`step-${id}`);
+        const step = steps.get(id);
+        if (!panel || !step) continue;
+        if (step.type === 'timer' || step.type === 'gate') {
+            panel.classList.add(cookingSkipped.has(id) ? 'skipped' : 'completed');
+            panel.textContent = cookingSkipped.has(id)
+                ? `⏭ ${scaledStepText(step)} - skipped`
+                : `✓ ${scaledStepText(step)} - completed`;
+        } else if (!step.children?.length) {
+            panel.remove();
+        }
+    }
+}
+
 /**
  * @param {Step} step
  * @param {() => void} [onDone]
  * @returns {HTMLElement}
  */
+
 function renderStep(step, onDone) {
     const panel = h('div', { class: 'panel', id: `step-${step.id}` });
 
     if (step.children && step.children.length > 0) {
         panel.classList.add('container-step');
         const childWrap = h('div', { class: 'container-children' });
-        panel.append(h('div', { class: 'container-header', text: step.text }), childWrap);
+        panel.append(h('div', { class: 'container-header', text: scaledStepText(step) }), childWrap);
 
         const checkDone = () => {
             // A child is "done" when it's been tapped (done-child) or, for a timer/gate
@@ -3406,7 +3385,7 @@ function renderStep(step, onDone) {
         return panel;
     }
 
-    panel.textContent = step.text;
+    panel.textContent = scaledStepText(step);
 
     if (step.type === 'timer' && step.durationSeconds) {
         const secs = step.durationSeconds;
@@ -3443,6 +3422,8 @@ function renderStep(step, onDone) {
     panel.addEventListener('click', () => {
         if (panel.classList.contains('step-locked')) return;
         panel.classList.add('done-child');
+        cookingDone.add(step.id);
+        saveAppState();
         panel.remove();
         onDone?.();
     });
@@ -3470,7 +3451,9 @@ function completeTimer(step, panel, onDone, dueAt) {
     const overdueSuffix = dueAt !== undefined
         ? ` (up at ${formatClockTime(dueAt)} - overdue by ${formatOverdueDuration(Math.max(0, Math.round((completedAtMs - dueAt) / 1000)))})`
         : '';
-    panel.textContent = `✓ ${step.text} - completed at ${completedAt}${overdueSuffix}${checkedSuffix}`;
+    panel.textContent = `✓ ${scaledStepText(step)} - completed at ${completedAt}${overdueSuffix}${checkedSuffix}`;
+    cookingDone.add(step.id);
+    saveAppState();
     onDone?.();
 }
 
@@ -3515,42 +3498,58 @@ function stopCountdown(step, panel) {
 function skipTimer(step, panel, onDone) {
     stopCountdown(step, panel);
     panel.classList.add('skipped');
-    panel.textContent = `⏭ ${step.text} - skipped at ${formatClockTime(Date.now())}`;
+    panel.textContent = `⏭ ${scaledStepText(step)} - skipped at ${formatClockTime(Date.now())}`;
+    cookingDone.add(step.id);
+    cookingSkipped.add(step.id);
+    saveAppState();
     onDone?.();
 }
 
-// START OVER
+function saveAppState() {
+    storageSet(APP_STATE_KEY, JSON.stringify({
+        selectedRecipeIds: state.selectedRecipeIds,
+        screen: state.screen,
+        cookingDone: [...cookingDone],
+        cookingSkipped: [...cookingSkipped],
+        cookingStartedAt: state.cookingStartedAt,
+    }));
+}
+
+function loadAppState() {
+    const raw = storageGet(APP_STATE_KEY);
+    if (!raw) return;
+    try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.selectedRecipeIds)) {
+            state.selectedRecipeIds = parsed.selectedRecipeIds.filter(/** @param {unknown} id */ (id) => typeof id === 'string' && state.recipes.has(id));
+        }
+        if (Array.isArray(parsed.cookingDone)) parsed.cookingDone.forEach(/** @param {number} id */ (id) => cookingDone.add(id));
+        if (Array.isArray(parsed.cookingSkipped)) parsed.cookingSkipped.forEach(/** @param {number} id */ (id) => cookingSkipped.add(id));
+        if (Number.isFinite(parsed.cookingStartedAt)) state.cookingStartedAt = parsed.cookingStartedAt;
+        if (['select', 'shopping', 'cooking', 'nutrition', 'add-ingredient', 'prep', 'plan'].includes(parsed.screen)) {
+            state.screen = parsed.screen;
+        }
+    } catch {
+        // Ignore a corrupt saved session.
+    }
+}
+
 /** @returns {HTMLButtonElement} */
-function createStartOverButton() {
-    return backButton('↩ Start Over', () => {
-        state.timers.forEach((id) => window.clearInterval(id));
-        state.timers.clear();
-        releaseWakeLockIfIdle();
-        state.ringingAlarms.forEach((id) => window.clearInterval(id));
-        state.ringingAlarms.clear();
-        activeAlarms.clear();
-        continuousRingSteps.clear();
-        audio.loop = false;
-        audio.pause();
-        audio.currentTime = 0;
-        state.gateRunCounts.clear();
-        state.selectedRecipeIds = [];
-        state.cookingPlanSteps  = [];
-        state.searchQuery       = '';
-        state.cookingStartedAt  = null;
-        state.audioUnlocked     = false;
-        nutritionExclusions.clear();
-        nutritionRecipeExclusions.clear();
-        nutritionExpanded.clear();
-        for (const [id, recipe] of state.recipes) {
-            if (recipe.adhoc) state.recipes.delete(id);
-        }
-        if (state.cookingElapsedInterval !== null) {
-            window.clearInterval(state.cookingElapsedInterval);
-            state.cookingElapsedInterval = null;
-        }
-        navigateTo('select');
-    });
+function createBackButton() {
+    return backButton('← Back', () => goBack());
+}
+
+function goBack() {
+    navigateTo('select', { push: false });
+}
+
+function clearRecipeSelection() {
+    state.selectedRecipeIds = [];
+    cookingDone.clear();
+    cookingSkipped.clear();
+    state.cookingStartedAt = null;
+    saveAppState();
+    render();
 }
 
 // NAVIGATION
@@ -3565,11 +3564,12 @@ const SCREEN_TITLES = {
     plan: 'Day planner | Recipes',
 };
 
-/** @param {Screen} screen */
-function navigateTo(screen) {
+/** @param {Screen} screen @param {{ push?: boolean }} [opts] */
+function navigateTo(screen, opts = {}) {
     state.screen = screen;
     if (typeof document !== 'undefined') document.title = SCREEN_TITLES[screen];
-    syncTrackerLocation();
+    saveAppState();
+    syncTrackerLocation(opts.push !== false);
     render();
 }
 
@@ -3578,12 +3578,20 @@ function trackerHashWantsOpen() {
     return hash === '#nutrition' || hash === '#tracker' || hash === '#custom';
 }
 
-function syncTrackerLocation() {
+/** @param {boolean} [push] */
+function syncTrackerLocation(push = false) {
     if (typeof history === 'undefined' || typeof history.replaceState !== 'function' || typeof location === 'undefined') return;
-    const hash = state.screen === 'nutrition' ? (location.hash === '#custom' ? '#custom' : '#nutrition') : trackerHashWantsOpen() ? '' : location.hash;
-    const next = `${location.pathname}${writeTrackerItemsSearch(location.search, trackerSelected)}${hash || ''}`;
+    const hash = state.screen === 'nutrition' ? '#nutrition' : trackerHashWantsOpen() ? '' : location.hash;
+    const next = `${location.pathname}${location.search}${hash || ''}`;
     const current = `${location.pathname}${location.search}${location.hash}`;
-    if (next !== current) history.replaceState(null, '', next);
+    const payload = { screen: state.screen };
+    if (!historyReady) {
+        history.replaceState(payload, '', next);
+        historyReady = true;
+        return;
+    }
+    if (push && (history.state?.screen !== state.screen || next !== current)) history.pushState(payload, '', next);
+    else if (next !== current) history.replaceState(payload, '', next);
 }
 
 function loadTrackerSelection() {
@@ -3593,16 +3601,18 @@ function loadTrackerSelection() {
         search: typeof location === 'undefined' ? '' : location.search,
         storage: trackerStorage(),
         foods: trackerFoods(),
+        day: trackerDay,
     });
     trackerSelected = loaded.selected;
     trackerUnknown = loaded.unknown;
     trackerFromUrl = loaded.fromUrl;
-    if (loaded.fromUrl) writeTrackerSelection(trackerStorage(), trackerSelected);
+    trackerPendingUrl = loaded.pendingUrl;
+    if (loaded.fromUrl) writeTrackerSelection(trackerStorage(), trackerSelected, trackerDay);
 }
 
 function persistTrackerSelection() {
-    writeTrackerSelection(trackerStorage(), trackerSelected);
-    syncTrackerLocation();
+    writeTrackerSelection(trackerStorage(), trackerSelected, trackerDay);
+    syncTrackerLocation(false);
 }
 
 // WAKE LOCK
@@ -3693,7 +3703,7 @@ function startTimer(step, panel, onDone) {
     if (!step.durationSeconds || state.timers.has(step.id)) return;
     runCountdown(
         step, panel, step.durationSeconds,
-        (mm, ss, dueAtLabel) => `${mm}:${ss} ${step.text} - up at ${dueAtLabel} - tap 3× to skip`,
+        (mm, ss, dueAtLabel) => `${mm}:${ss} ${scaledStepText(step)} - up at ${dueAtLabel} - tap 3× to skip`,
         (dueAt) => {
             if (panel.classList.contains('sound-check-btn')) {
                 // Quick sound test button - beep once and reset immediately, no alarm loop.
@@ -3732,7 +3742,7 @@ function renderGateQuestion(step, panel, onDone) {
         },
     });
     const question = h('div', { class: 'gate-question' });
-    question.append(step.text);
+    question.append(scaledStepText(step));
     if (step.href) {
         question.appendChild(h('a', {
             class: 'info-step-link',
@@ -3881,7 +3891,7 @@ function startAlarm(step, panel, dueAt, onAcknowledge) {
 
     const countdown = h('div', { class: 'ringing-countdown' });
     panel.append(
-        h('div', { class: 'ringing-label', text: `⏰ ${step.text} - time's up!` }),
+        h('div', { class: 'ringing-label', text: `⏰ ${scaledStepText(step)} - time's up!` }),
         countdown,
         h('button', {
             class: 'stop-alarm-btn', text: 'Stop Alarm',
@@ -4007,9 +4017,12 @@ function renderPrepScreen() {
 
         prepSteps.forEach(step => {
             const card = h('div', { class: 'panel prep-step', on: { click: () => card.classList.toggle('prep-done') } },
-                h('span', { text: step.text }),
+                h('span', { text: scaledStepText(step) }),
                 step.ingredients && step.ingredients.length > 0 && h('div', {
-                    class: 'prep-step-ingredients', text: step.ingredients.map(i => formatIngredient(i)).join(', '),
+                    class: 'prep-step-ingredients',
+                    text: step.ingredients.map((ing) => formatIngredient(/** @type {Ingredient} */ ({
+                        ...ing, quantity: (ing.quantity ?? 0) * getServings(step.recipeId ?? ''),
+                    }))).join(', '),
                 }),
             );
             root.appendChild(card);
@@ -4281,17 +4294,20 @@ function bootstrap() {
     document.body.innerHTML = `<div id="app"></div><div id="status-live" class="visually-hidden" role="status" aria-live="polite"></div>`;
     document.title = SCREEN_TITLES[state.screen];
     document.addEventListener('click', () => unlockAudioContext(), { once: true });
+    window.addEventListener('popstate', (ev) => {
+        const screen = /** @type {Screen | undefined} */ (ev.state?.screen);
+        if (!screen) return;
+        state.screen = screen;
+        document.title = SCREEN_TITLES[screen];
+        saveAppState();
+        render();
+    });
 
-    // iOS Safari fires its own non-standard gesture events for pinch-zoom that aren't
-    // fully covered by touch-action - block those directly. Feature-detected since only
-    // WebKit dispatches them.
-    if ('ongesturestart' in document) {
-        document.addEventListener('gesturestart', (e) => e.preventDefault());
-    }
-
+    loadAppState();
     loadTrackerSelection();
     const recipeIdFromURL = getRecipeIdFromURL();
-    const openTracker = (typeof location !== 'undefined' && new URLSearchParams(location.search).has('items')) || trackerHashWantsOpen();
+    const itemsInUrl = typeof location !== 'undefined' && new URLSearchParams(location.search).has('items');
+    const openTracker = trackerHashWantsOpen() || (itemsInUrl && (trackerFromUrl || trackerPendingUrl));
     if (openTracker) {
         navigateTo('nutrition');
     } else if (recipeIdFromURL && state.recipes.has(recipeIdFromURL)) {
@@ -4299,7 +4315,7 @@ function bootstrap() {
         unlockAudioContext();
         navigateTo('cooking');
     } else {
-        render();
+        navigateTo(state.screen, { push: false });
     }
     registerRecipeAgentTools();
 }
@@ -5511,6 +5527,9 @@ export const i = {
     // Typical nutrition.
     chickenThigh: ingredientFactory('Chicken Thighs (Boneless Skinless)', {
         isMeatProduct: true,
+        conversions: {
+            [u.unit.name]: { to: u.pound, factor: 0.25 }, // 4 oz typical boneless skinless thigh; label is per pound
+        },
         products: [{
             brand: '365', variant: 'Organic Boneless Skinless (1.5 lb)', listings: [{ store: stores.wholeFoods, price: 9.99, link: 'https://www.amazon.com/dp/B07813VZHR' }], size: 1.5, sizeUnit: u.pound,
             nutrition: {
@@ -8393,15 +8412,54 @@ function stapleFromParts(parts) {
 }
 const TRACKER_STAPLES = [
     { key: 'bp_longevity_vitamin_mix', name: 'Blueprint Longevity Vitamin Mix', serving: '1 serving', aliases: ['vitamin mix', 'longevity vitamin', 'Blueprint_Longevity_Vitamin_Mix'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Vitamin_Mix', quantity: 1 }]) },
-    { key: 'bp_longevity_protein', name: 'Blueprint Longevity Protein', serving: '1 serving', aliases: ['blueprint protein'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }, { key: 'Blueprint_Macadamia_Puree', quantity: 1 }]) },
-    { key: 'bp_longevity_protein_without_macadamia', name: 'Blueprint Longevity Protein (No Macadamia)', serving: '1 serving', aliases: ['protein no macadamia'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }]) },
-    { key: 'avocado_with_olives', name: 'Medium Avocado + 4 Kalamata Olives', serving: '1 serving', aliases: ['avocado olives', 'kalamata'], nutrition: stapleFromParts([{ key: 'medium_avocado', quantity: 1 }, { key: '4_Kalamata_Olives', quantity: 1 }]) },
-    { key: 'blueprint_bananna_protein', name: 'Blueprint Bananna Protein (With Water)', serving: '1 serving', aliases: ['banana protein', 'bananna'], nutrition: stapleFromParts([{ key: 'Blueprint_Bananna_Protein', quantity: 1 }]) },
-    { key: 'grams_65_black_lentils_dry', name: '365 Organic Black Lentils (65g dry)', serving: '65 g dry', aliases: ['black lentils', '365 lentils'], nutrition: nStaple(260, 20, 45, 2, 0, 14, 0, 0) },
-    { key: 'psyillium_husks', name: 'Tablespoon Whole Foods Organic Psyllium Husks', serving: '1 tbsp', aliases: ['psyllium', 'psyillium'], nutrition: nStaple(20, 0, 8, 0, 0, 7, 0, 0) },
-    { key: 'custom_sweet_grens_super_green_goddess', name: 'Sweet Greens: Super Green Goddess w/Extra Virgin Olive Oil', serving: '1 salad', aliases: ['sweetgreen', 'green goddess'], nutrition: nStaple(415, 11, 35, 26, 0, 0, 0, 0) },
-    { key: 'raspberry_bar', name: 'Raspberry Bar', serving: '1 bar', aliases: ['raspberry'], nutrition: nStaple(160, 9, 4, 12, 0, 1, 1, 190) },
+    { key: 'bp_longevity_protein', name: 'Blueprint Longevity Protein (legacy mix)', serving: '1 bowl', aliases: ['blueprint protein'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }, { key: 'Blueprint_Macadamia_Puree', quantity: 1 }]) },
+    { key: 'bp_longevity_protein_without_macadamia', name: 'Blueprint Longevity Protein (No Macadamia)', serving: '1 bowl', aliases: ['protein no macadamia'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }]) },
+    { key: 'avocado_with_olives', name: 'Medium Avocado + 4 Kalamata Olives', serving: '1 plate', aliases: ['avocado olives', 'kalamata'], nutrition: stapleFromParts([{ key: 'medium_avocado', quantity: 1 }, { key: '4_Kalamata_Olives', quantity: 1 }]) },
+    { key: 'blueprint_bananna_protein', name: 'Blueprint Banana Protein (With Water)', serving: '1 shake', aliases: ['banana protein', 'bananna', 'blueprint banana protein'], nutrition: stapleFromParts([{ key: 'Blueprint_Bananna_Protein', quantity: 1 }]) },
+    { key: 'grams_65_black_lentils_dry', name: '365 Organic Black Lentils (65g dry)', serving: '65 g dry', aliases: ['black lentils dry', '365 lentils'], nutrition: nStaple(260, 20, 45, 2, 0, 14, 0, 0) },
+    { key: 'psyillium_husks', name: 'Whole Foods Organic Psyllium Husks', serving: '1 tbsp', aliases: ['psyllium husks', 'psyillium'], nutrition: nStaple(20, 0, 8, 0, 0, 7, 0, 0) },
+    { key: 'custom_sweet_grens_super_green_goddess', name: 'Sweetgreen Super Green Goddess with Olive Oil', serving: '1 salad', aliases: ['sweetgreen', 'green goddess', 'sweet_grens'], nutrition: nStaple(415, 11, 35, 26, 0, 0, 0, 0) },
 ];
+
+/** @param {(string | undefined)[]} parts */
+function uniqueFoodName(parts) {
+    const seen = new Set();
+    const out = [];
+    for (const part of parts.filter(/** @returns {part is string} */ (part) => Boolean(part))) {
+        const words = String(part).split(/\s+/);
+        const kept = [];
+        for (const word of words) {
+            const key = word.toLowerCase().replace(/[^a-z0-9]+/g, '');
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            kept.push(word);
+        }
+        if (kept.length) out.push(kept.join(' '));
+    }
+    return out.join(' ');
+}
+
+/** @param {Recipe} recipe */
+function recipeYield(recipe) {
+    const hay = `${recipe.name} ${[...walkSteps(recipe.steps)].map((step) => step.text).join(' ')}`;
+    const makesBars = hay.match(/Makes (\d+)/i);
+    if (makesBars) {
+        const count = Number(makesBars[1]);
+        return { count, serving: /bar/i.test(recipe.name) ? '1 bar' : /patt/i.test(hay) ? '1 patty' : `1 of ${count}` };
+    }
+    const serves = hay.match(/Serves (\d+)/i);
+    if (serves) return { count: Number(serves[1]), serving: '1 serving' };
+    const batch = recipe.name.match(/\((\d+)\s*[x×]\)/i) || recipe.name.match(/×(\d+)/) || recipe.name.match(/\(x(\d+)\)/i);
+    if (batch) return { count: Number(batch[1]), serving: '1 serving' };
+    if (recipe.id === 'dill-dip') return { count: 1, serving: '1 batch' };
+    return { count: 1, serving: '1 serving' };
+}
+
+/** @param {NutritionTotals} totals @param {number} count */
+function scaleNutritionTotals(totals, count) {
+    if (!(count > 1)) return totals;
+    return mapTotals((key) => (totals[key] ?? 0) / count);
+}
 
 /** @returns {{ products: object[], recipes: object[], staples: object[] }} */
 export function trackerCatalog() {
@@ -8418,7 +8476,7 @@ export function trackerCatalog() {
         if (list.length) {
             list.forEach((product, index) => add(
                 `product:${ingKey}:${index}`,
-                [product.brand, product.variant, ing.name].filter(Boolean).join(' '),
+                uniqueFoodName([product.brand, product.variant, ing.name]),
                 product.nutrition || ing.nutrition,
                 [ingKey, ing.name, product.brand, product.variant].filter(/** @returns {alias is string} */ (alias) => Boolean(alias)),
                 product.brand || '',
@@ -8429,13 +8487,19 @@ export function trackerCatalog() {
             }
         } else add(`product:${ingKey}`, ing.name, ing.nutrition, [ingKey, ing.name], '');
     }
+    const macadamia = products.find((food) => food.key === 'product:macadamiaBar:0');
+    if (macadamia) macadamia.aliases = [...new Set([...(macadamia.aliases ?? []), 'raspberry_bar', 'raspberry'])];
+    const psyllium = products.find((food) => food.key === 'product:psyllium:0');
+    if (psyllium) psyllium.aliases = [...new Set([...(psyllium.aliases ?? []), 'psyllium'])];
     /** @type {object[]} */
     const recipes = [];
     for (const recipe of state.recipes.values()) {
+        if (recipe.hidden) continue;
         try {
             const computed = recipeNutrition(recipe);
-            const nutrition = computed.covered ? trackerNutrients(computed.totals) : null;
-            if (nutrition) recipes.push({ key: `recipe:${recipe.id}`, name: recipe.name, serving: '1 serving', kind: 'recipe', aliases: [recipe.id, recipe.name], ...nutrition });
+            const yielded = recipeYield(recipe);
+            const nutrition = computed.covered ? trackerNutrients(scaleNutritionTotals(computed.totals, yielded.count)) : null;
+            if (nutrition) recipes.push({ key: `recipe:${recipe.id}`, name: recipe.name, serving: yielded.serving, kind: 'recipe', aliases: [recipe.id, recipe.name], ...nutrition });
         } catch { /* skip incomplete recipes */ }
     }
     const staples = TRACKER_STAPLES.map((food) => ({
@@ -8461,10 +8525,10 @@ export function nutritionCatalog() {
             serving: food.serving,
             ...(food.brand && !food.name.includes(food.brand) ? { brand: food.brand } : {}),
             ...((aliases) => (aliases.length ? { aliases } : {}))(/** @type {string[]} */ ([...new Set((food.aliases ?? []).filter((/** @type {string} */ alias) => alias && alias !== food.key && alias !== food.name && !food.name.toLowerCase().includes(String(alias).toLowerCase())))].slice(0, 4))),
-            calories: food.calories.value,
-            protein: food.protein.value,
-            carbs: food.carbs.value,
-            fat: food.total_fat.value,
+            calories: Math.round(food.calories.value),
+            protein: Math.round(food.protein.value * 10) / 10,
+            carbs: Math.round(food.carbs.value * 10) / 10,
+            fat: Math.round(food.total_fat.value * 10) / 10,
         })),
     };
 }

@@ -47,8 +47,16 @@ test('the recipe screens render from the select list through cooking', async () 
     const open = (id) => document.querySelector(`[data-testid="${id}"]`).click();
     const back = () =>
         [...document.querySelectorAll('button')].find((button) => /Back/.test(button.textContent)).click();
-    const startOver = () =>
-        [...document.querySelectorAll('button')].find((button) => /Start Over/.test(button.textContent)).click();
+    const startOver = () => {
+        const backBtn = [...document.querySelectorAll('button')].find((button) => /Back/.test(button.textContent));
+        if (backBtn) backBtn.click();
+        document.querySelector('[data-testid="clear-selection"]')?.click();
+        const search = document.querySelector('#recipe-search');
+        if (search) {
+            search.value = '';
+            search.dispatchEvent(new window.Event('input', { bubbles: true }));
+        }
+    };
     const heading = () => document.querySelector('h1, h2').textContent;
 
     open('go-shopping');
@@ -59,7 +67,7 @@ test('the recipe screens render from the select list through cooking', async () 
     open('open-nutrition');
     assert.match(heading(), /Nutrition/);
     startOver();
-    document.querySelector('[data-testid="open-nutrition-tracker"]').click();
+    document.querySelector('[data-testid="open-nutrition"]').click();
     assert.match(heading(), /Nutrition/);
     assert.ok(document.querySelector('[data-testid="food-search"]'));
     startOver();
@@ -203,4 +211,14 @@ test('the recipe screens render from the select list through cooking', async () 
         panel.textContent.includes('Simmer sauce with sausage'),
     );
     assert.equal(simmer.querySelector('.timer-duration-badge').textContent, '5m');
+
+    startOver();
+    document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
+    document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
+    open('start-cooking');
+    assert.match(document.body.textContent, /6 Eggs/);
+    assert.match(document.body.textContent, /3 tsp Extra Virgin Olive Oil/);
+    back();
+    assert.match(heading(), /Recipes/);
+    assert.equal(document.querySelectorAll('.recipe-btn.selected').length, 1);
 });

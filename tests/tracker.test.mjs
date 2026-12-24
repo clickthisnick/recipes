@@ -3,9 +3,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import {
+    TRACKER_LOGS_KEY,
     TRACKER_SELECTION_KEY,
     filterTrackerMenu,
     foodMatchesQuery,
+    localIsoDate,
+    mergeTrackerSelections,
     parseTrackerItemsParam,
     parseTrackerItemsSearch,
     parseTrackerQuantity,
@@ -47,7 +50,11 @@ test('the tracker catalog loads products and recipes from file.js', () => {
     assert.ok(smoothie);
     assert.ok(smoothie.calories.value > 0);
     assert.equal(Object.keys(i).length >= 170, true);
-    assert.ok(catalog.staples.some((food) => food.key === 'raspberry_bar' && food.calories.value === 160));
+    assert.equal(
+        catalog.staples.some((food) => food.key === 'raspberry_bar'),
+        false,
+    );
+    assert.equal(resolveTrackerFood(trackerFoods(), 'raspberry_bar')?.key, 'product:macadamiaBar:0');
     assert.ok(
         catalog.products
             .find((food) => food.key === 'product:collagenPowder:0')
@@ -97,7 +104,9 @@ test('the daily calorie target is 2100 kcal', () => {
     assert.match(app, /Copy Link/);
     assert.match(app, /tracker-unknown/);
     assert.match(app, /resolveTrackerLoad/);
-    assert.match(app, /open-nutrition-tracker/);
+    assert.match(app, /open-nutrition/);
+    assert.match(app, /Log this recipe/);
+    assert.match(app, /tracker-url-merge/);
     assert.match(app, /search-nutrition-catalog/);
     assert.match(app, /build-tracker-link/);
     assert.match(redirect, /main\.html/);
@@ -118,6 +127,7 @@ test('tracker selection persists and clears through guarded storage', () => {
     assert.deepEqual(readTrackerSelection(memory), { raspberry_bar: 2, 'product:grapefruit:0': 1 });
     writeTrackerSelection(memory, {});
     assert.deepEqual(readTrackerSelection(memory), {});
+    memory.data[TRACKER_LOGS_KEY] = '{not json';
     memory.data[TRACKER_SELECTION_KEY] = '{not json';
     assert.deepEqual(readTrackerSelection(memory), {});
     memory.data[TRACKER_SELECTION_KEY] = '["nope"]';
@@ -231,29 +241,48 @@ test('URL items replace localStorage and compute catalog nutrition totals', () =
         storage: memory,
         foods,
     });
-    assert.equal(loaded.fromUrl, true);
-    assert.deepEqual(loaded.selected, {
-        raspberry_bar: 2,
+    assert.equal(loaded.fromUrl, false);
+    assert.deepEqual(loaded.selected, { 'product:macadamiaBar:0': 9 });
+    assert.deepEqual(loaded.pendingUrl, {
+        'product:macadamiaBar:0': 2,
         'product:almond': 0.5,
         'recipe:blueprint-smoothie': 1,
     });
     assert.deepEqual(loaded.unknown, ['product:almond*nope', 'missing_food']);
-    const totals = sumSelectedNutrition(foods, loaded.selected, ['calories', 'protein']);
+    const merged = mergeTrackerSelections(loaded.selected, loaded.pendingUrl);
+    const totals = sumSelectedNutrition(foods, loaded.pendingUrl, ['calories', 'protein']);
     const smoothie = foods['recipe:blueprint-smoothie'];
     const almonds = foods['product:almond'];
     assert.equal(totals.calories, 160 * 2 + almonds.calories.value * 0.5 + smoothie.calories.value);
     assert.equal(totals.protein, 9 * 2 + almonds.protein.value * 0.5 + smoothie.protein.value);
+    assert.equal(merged['product:macadamiaBar:0'], 11);
     const remaining = 2100 - totals.calories;
     assert.equal(Number(remaining.toFixed(1)), Number((2100 - totals.calories).toFixed(1)));
     assert.ok(remaining < 2100);
 
     const stored = resolveTrackerLoad({ search: '', storage: memory, foods });
     assert.equal(stored.fromUrl, false);
-    assert.deepEqual(stored.selected, { raspberry_bar: 9 });
+    assert.deepEqual(stored.selected, { 'product:macadamiaBar:0': 9 });
 
+    const emptyMemory = {
+        data: {},
+        getItem(key) {
+            return this.data[key] ?? null;
+        },
+        setItem(key, value) {
+            this.data[key] = String(value);
+        },
+    };
+    const direct = resolveTrackerLoad({
+        search: '?items=raspberry_bar*2,product:almond*0.5,recipe:blueprint-smoothie',
+        storage: emptyMemory,
+        foods,
+    });
+    assert.equal(direct.fromUrl, true);
+    assert.equal(direct.pendingUrl, null);
     const emptyUrl = resolveTrackerLoad({ search: '?items=', storage: memory, foods });
-    assert.equal(emptyUrl.fromUrl, true);
-    assert.deepEqual(emptyUrl.selected, {});
+    assert.equal(emptyUrl.fromUrl, false);
+    assert.deepEqual(emptyUrl.pendingUrl, {});
 });
 
 test('catalog aliases, multi-word search, quantities, and calorie targets stay deterministic', () => {
@@ -318,6 +347,45 @@ test('catalog aliases, multi-word search, quantities, and calorie targets stay d
         trackerItemsUrl(loaded.selected),
         'https://www.clickthisnick.com/recipes/main.html?items=product:collagenPowder:0,product:creatine:0,product:longevityMix:1',
     );
+});
+
+test('catalog servings, hidden recipes, and unit conversions stay accurate', () => {
+    const foods = trackerFoods();
+    const chicken = foods['recipe:nuwave-chicken-thighs'];
+    assert.ok(chicken.calories.value > 300);
+    const granola = foods['recipe:shelf-stable-vanilla-chip-chewy-granola-bars'];
+    assert.equal(granola.serving, '1 bar');
+    assert.ok(granola.calories.value < 100);
+    const cranberry = foods['recipe:cranberry-sauce-serves-24'];
+    assert.equal(cranberry.serving, '1 serving');
+    assert.ok(cranberry.calories.value < 200);
+    const salad = foods['recipe:asian-dense-bean-salad-4x'];
+    assert.ok(salad.calories.value < 900);
+    assert.equal(foods['recipe:test-recipe-all-features'], undefined);
+    assert.equal(foods['recipe:dill-dip'].serving, '1 batch');
+    assert.match(foods['product:banana:0'].name, /Banana/);
+    assert.equal(/Organic Organic/.test(foods['product:banana:0'].name), false);
+    assert.equal(/Abbot's Abbot's/.test(foods['product:abbotPeaItalianSausage:0'].name), false);
+    assert.equal(Math.round(foods['recipe:blueprint-smoothie'].calories.value), 548);
+});
+
+test('food logs are keyed by local date and keep yesterday separate', () => {
+    const memory = {
+        data: {},
+        getItem(key) {
+            return this.data[key] ?? null;
+        },
+        setItem(key, value) {
+            this.data[key] = String(value);
+        },
+    };
+    const today = localIsoDate();
+    writeTrackerSelection(memory, { 'product:almond': 1 }, today);
+    writeTrackerSelection(memory, { 'product:grapefruit:0': 2 }, '2026-12-23');
+    assert.deepEqual(readTrackerSelection(memory, today), { 'product:almond': 1 });
+    assert.deepEqual(readTrackerSelection(memory, '2026-12-23'), { 'product:grapefruit:0': 2 });
+    const loaded = resolveTrackerLoad({ search: '', storage: memory, foods: trackerFoods(), day: '2026-12-23' });
+    assert.deepEqual(loaded.selected, { 'product:grapefruit:0': 2 });
 });
 
 test('nutrition-catalog.json matches the live catalog resolver', () => {

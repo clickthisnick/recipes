@@ -57,9 +57,41 @@ export function isoDate(date) {
 }
 
 export const TRACKER_SELECTION_KEY = 'nutrition-tracker-selected';
+export const TRACKER_LOGS_KEY = 'nutrition-tracker-logs';
 export const TRACKER_TARGET_KEY = 'nutrition-tracker-calorie-target';
 export const TRACKER_DEFAULT_CALORIES = 2100;
 export const TRACKER_URL_TEMPLATE = 'https://www.clickthisnick.com/recipes/main.html?items={items}';
+
+/** Local calendar date as YYYY-MM-DD, using local Date getters rather than UTC ISO strings. */
+export function localIsoDate(date) {
+    return isoDate(date instanceof Date ? date : new Date());
+}
+
+/** @param {Record<string, number> | null | undefined} selected */
+export function normalizeTrackerSelection(selected) {
+    if (!selected || typeof selected !== 'object' || Array.isArray(selected)) return {};
+    return Object.fromEntries(
+        Object.entries(selected).filter(([, quantity]) => Number.isFinite(quantity) && quantity > 0),
+    );
+}
+
+/** @param {Record<string, number>} a @param {Record<string, number>} b */
+export function trackerSelectionsEqual(a, b) {
+    const left = normalizeTrackerSelection(a);
+    const right = normalizeTrackerSelection(b);
+    const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+    for (const key of keys) if ((left[key] || 0) !== (right[key] || 0)) return false;
+    return true;
+}
+
+/** @param {Record<string, number>} base @param {Record<string, number>} extra */
+export function mergeTrackerSelections(base, extra) {
+    const out = { ...normalizeTrackerSelection(base) };
+    for (const [key, quantity] of Object.entries(normalizeTrackerSelection(extra))) {
+        out[key] = (out[key] || 0) + quantity;
+    }
+    return out;
+}
 
 export function trackerStorage() {
     try {
@@ -69,24 +101,50 @@ export function trackerStorage() {
     }
 }
 
-export function readTrackerSelection(storage) {
+export function readTrackerLogs(storage) {
     try {
-        const parsed = JSON.parse(storage?.getItem?.(TRACKER_SELECTION_KEY) || '{}');
+        const parsed = JSON.parse(storage?.getItem?.(TRACKER_LOGS_KEY) || '{}');
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-        return Object.fromEntries(
-            Object.entries(parsed).filter(([, quantity]) => Number.isFinite(quantity) && quantity > 0),
-        );
+        /** @type {Record<string, Record<string, number>>} */
+        const logs = {};
+        for (const [day, selected] of Object.entries(parsed)) {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(day))
+                logs[day] = normalizeTrackerSelection(/** @type {Record<string, number>} */ (selected));
+        }
+        return logs;
     } catch {
         return {};
     }
 }
 
-export function writeTrackerSelection(storage, selected) {
+export function readTrackerSelection(storage, day = localIsoDate()) {
+    const logs = readTrackerLogs(storage);
+    if (logs[day]) return logs[day];
+    if (day !== localIsoDate()) return {};
     try {
-        storage?.setItem?.(TRACKER_SELECTION_KEY, JSON.stringify(selected ?? {}));
+        const parsed = JSON.parse(storage?.getItem?.(TRACKER_SELECTION_KEY) || '{}');
+        return normalizeTrackerSelection(parsed);
+    } catch {
+        return {};
+    }
+}
+
+export function writeTrackerSelection(storage, selected, day = localIsoDate()) {
+    try {
+        const logs = readTrackerLogs(storage);
+        logs[day] = normalizeTrackerSelection(selected);
+        storage?.setItem?.(TRACKER_LOGS_KEY, JSON.stringify(logs));
+        if (day === localIsoDate()) storage?.setItem?.(TRACKER_SELECTION_KEY, JSON.stringify(logs[day]));
     } catch {
         // Ignore.
     }
+}
+
+/** @param {{ getItem?: (key: string) => string | null } | undefined} storage */
+export function trackerLoggedDays(storage) {
+    return Object.keys(readTrackerLogs(storage))
+        .filter((day) => Object.keys(readTrackerLogs(storage)[day] || {}).length)
+        .sort();
 }
 
 const TRACKER_QTY = /^(?:\d+|\d*\.\d+)$/;
@@ -148,26 +206,32 @@ export function trackerShareUrl(href, selected) {
     return `${url.origin}${url.pathname}${writeTrackerItemsSearch(url.search, selected)}${url.hash}`;
 }
 
-/** @param {{ search?: string, storage?: { getItem?: (key: string) => string | null }, foods: Record<string, unknown> }} input */
-export function resolveTrackerLoad({ search = '', storage, foods }) {
+/** @param {Record<string, unknown>} foods @param {Record<string, number>} raw */
+function resolveTrackerSelection(foods, raw) {
+    const selected = {};
+    const unknown = [];
+    for (const [key, quantity] of Object.entries(raw ?? {})) {
+        const food = resolveTrackerFood(foods, key);
+        if (food) selected[food.key ?? key] = (selected[food.key ?? key] || 0) + quantity;
+        else unknown.push(key);
+    }
+    return { selected, unknown };
+}
+
+/** @param {{ search?: string, storage?: { getItem?: (key: string) => string | null }, foods: Record<string, unknown>, day?: string }} input */
+export function resolveTrackerLoad({ search = '', storage, foods, day = localIsoDate() }) {
+    const stored = resolveTrackerSelection(foods, readTrackerSelection(storage, day)).selected;
     const params = trackerSearchParams(search);
     if (params.has('items')) {
         const parsed = parseTrackerItemsParam(params.getAll('items').join(','));
-        const selected = {};
-        const unknown = [...parsed.unknown];
-        for (const [key, quantity] of Object.entries(parsed.selected)) {
-            const food = resolveTrackerFood(foods, key);
-            if (food) selected[food.key ?? key] = (selected[food.key ?? key] || 0) + quantity;
-            else unknown.push(key);
+        const url = resolveTrackerSelection(foods, parsed.selected);
+        const unknown = [...parsed.unknown, ...url.unknown];
+        if (!Object.keys(stored).length || trackerSelectionsEqual(stored, url.selected)) {
+            return { selected: url.selected, unknown, fromUrl: true, pendingUrl: null };
         }
-        return { selected, unknown, fromUrl: true };
+        return { selected: stored, unknown, fromUrl: false, pendingUrl: url.selected };
     }
-    const selected = {};
-    for (const [key, quantity] of Object.entries(readTrackerSelection(storage))) {
-        const food = resolveTrackerFood(foods, key);
-        if (food) selected[food.key ?? key] = quantity;
-    }
-    return { selected, unknown: [], fromUrl: false };
+    return { selected: stored, unknown: [], fromUrl: false, pendingUrl: null };
 }
 
 /** @param {string[]} unknown */
