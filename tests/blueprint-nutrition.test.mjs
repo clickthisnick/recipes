@@ -44,8 +44,15 @@ test('blueprint flavor recipes keep separate nutrition totals', async () => {
     assert.equal(bundle.includes('Raspberry'), false);
     assert.equal(bundle.includes('Super Shrooms'), false);
 
-    const startOver = () =>
-        [...document.querySelectorAll('button')].find((button) => /Start Over/.test(button.textContent)).click();
+    const startOver = () => {
+        [...document.querySelectorAll('button')].find((button) => /Back/.test(button.textContent))?.click();
+        document.querySelector('[data-testid="clear-selection"]')?.click();
+        const search = document.querySelector('#recipe-search');
+        if (search) {
+            search.value = '';
+            search.dispatchEvent(new window.Event('input', { bubbles: true }));
+        }
+    };
 
     /**
      * @param {string} id

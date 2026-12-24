@@ -181,7 +181,7 @@ test('static pages keep the fixes agents and the calculators rely on', () => {
     assert.match(tracker, /main\.html/);
     assert.match(app, /key: '4_Kalamata_Olives'/);
     assert.doesNotMatch(app, /kalamata_olives_4/);
-    assert.match(app, /id: 'custom'/);
+    assert.match(app, /tracker-day-today/);
     assert.match(app, /food-search/);
     assert.match(readFileSync(resolve('src/site-logic.js'), 'utf8'), /TRACKER_DEFAULT_CALORIES = 2100/);
     assert.doesNotMatch(app, /category:hover/);

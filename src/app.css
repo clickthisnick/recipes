@@ -22,15 +22,8 @@ select {
     touch-action: manipulation;
 }
 
-/* Block pinch-zoom gestures page-wide (belt-and-suspenders alongside the viewport meta
-   tag's maximum-scale/user-scalable, which some iOS versions/accessibility settings can
-   partially override) - still allow normal scrolling in both directions. */
 html {
     color-scheme: dark;
-}
-html,
-body {
-    touch-action: pan-x pan-y;
 }
 
 body {
@@ -881,6 +874,7 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
 
 .recipe-title-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     margin-bottom: 4px;
@@ -914,22 +908,27 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     margin-inline: auto;
 }
 
-.nutrition-open-btn {
-    width: 100%;
-    margin: 0 0 16px;
-    padding: 16px 20px;
-    border: 0;
+.tracker-days,
+.tracker-pending,
+.tracker-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.tracker-pending {
+    background: #1a1a1a;
+    border: 1px solid #7c3aed;
     border-radius: 12px;
-    background: #7c3aed;
-    color: #fff;
-    font-size: 20px;
-    font-weight: bold;
+    padding: 12px;
+}
+.tracker-day-input {
+    min-inline-size: 10rem;
 }
 
 .tracker-summary,
 .tracker-log,
-.tracker-search,
-.tracker-custom {
+.tracker-search {
     background: #1a1a1a;
     border: 1px solid #333;
     border-radius: 12px;
@@ -1070,7 +1069,6 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
 .tracker-remove,
 .tracker-filter,
 .tracker-actions button,
-.tracker-custom button,
 .tracker-dialog button {
     min-block-size: 44px;
     min-inline-size: 44px;
@@ -1108,24 +1106,6 @@ dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
     background: rgb(0 0 0 / 0.55);
-}
-
-.tracker-custom label,
-.tracker-custom input,
-.tracker-custom textarea {
-    display: block;
-    width: 100%;
-    margin: 6px 0;
-}
-
-.tracker-custom input,
-.tracker-custom textarea {
-    min-block-size: 44px;
-    background: #252525;
-    color: var(--fg);
-    border: 1px solid #555;
-    border-radius: 8px;
-    padding: 8px;
 }
 
 /* ── Nutrition screen ── */
@@ -1196,7 +1176,8 @@ dialog::backdrop {
     font-size: 14px;
     color: var(--muted);
     text-align: right;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 .panel.nutrition-recipe .nutrition-coverage {
     padding: 0 20px 14px;
@@ -1393,113 +1374,6 @@ dialog::backdrop {
     opacity: 0.4;
 }
 
-/* ── Macro targets panel ── */
-
-.panel.macro-targets {
-    cursor: default;
-    border-color: #3b3b3b;
-    background: #161616;
-}
-
-.macro-targets-title {
-    font-size: 14px;
-    color: #666;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    margin-bottom: 10px;
-}
-
-.macro-row {
-    display: grid;
-    grid-template-columns: 80px 1fr 1fr 1fr;
-    gap: 8px;
-    align-items: center;
-    padding: 7px 0;
-    border-bottom: 1px solid #222;
-}
-.macro-row:last-child {
-    border-bottom: none;
-}
-
-.macro-header span {
-    font-size: 12px;
-    color: #555;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-
-.macro-label {
-    font-size: 17px;
-    color: var(--fg);
-}
-
-.macro-target-wrap {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.macro-target-input {
-    width: 72px;
-    background: #252525;
-    border: 1px solid #555;
-    border-radius: 8px;
-    color: var(--fg);
-    font-size: 15px;
-    padding: 4px 8px;
-}
-.macro-target-input:focus {
-    outline: none;
-    border-color: #60a5fa;
-    background: #1e2a3a;
-}
-
-.macro-unit-label {
-    font-size: 13px;
-    color: #666;
-}
-
-.macro-actual {
-    font-size: 16px;
-    color: #aaa;
-}
-
-.macro-remaining {
-    font-size: 16px;
-    color: #aaa;
-}
-.macro-remaining.met {
-    color: var(--ok);
-    font-weight: bold;
-}
-.macro-remaining.over {
-    color: #ef4444;
-    font-weight: bold;
-}
-
-.macro-row-indent {
-    border-bottom: none;
-    padding: 3px 0;
-}
-.macro-label-sub {
-    font-size: 14px;
-    color: var(--muted);
-    padding-left: 12px;
-}
-
-/* ── Recipe suggestions ── */
-.panel.nutrition-suggestions {
-    cursor: default;
-    border-color: #2d4a2d;
-    background: #0f1f0f;
-}
-.nutrition-suggestions-title {
-    font-size: 14px;
-    color: #4a8c4a;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    margin-bottom: 12px;
-}
 .suggestion-row {
     display: flex;
     align-items: center;
@@ -1531,7 +1405,7 @@ dialog::backdrop {
     border: 1px solid var(--ok);
     background: transparent;
     color: var(--ok);
-    white-space: nowrap;
+    white-space: normal;
 }
 .suggestion-add-btn:hover {
     background: #1a5c2a;
@@ -1575,23 +1449,6 @@ dialog::backdrop {
     }
     #recipe-list {
         padding-bottom: 180px;
-    }
-
-    /* Macro targets: tighter grid */
-    .macro-row {
-        grid-template-columns: 65px 70px 1fr 1fr;
-        gap: 4px;
-    }
-    .macro-label {
-        font-size: 14px;
-    }
-    .macro-target-input {
-        width: 58px;
-        font-size: 13px;
-    }
-    .macro-actual,
-    .macro-remaining {
-        font-size: 13px;
     }
 
     .inventory-have-input {
