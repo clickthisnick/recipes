@@ -8360,8 +8360,8 @@ registerGroup('Lentils', [
         s(instruction('Set induction stovetop to 215°', { equipment: [pot.name] }));
         s(Timer.set(24, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
         s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
-        s(Timer.set(10, 'm', 'Let lentils cool', { ingredients: [LENTILS] }));
-        s(Timer.set(10, 'm', 'Portion cooked lentils into thirds (~139g each) into three stainless steel containers', { equipment: [pot.name], ingredients: [LENTILS] }));
+        s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
+        s(instruction('Portion cooked lentils into thirds (~139g each) into three stainless steel containers', { ingredients: [LENTILS] }));
         s(useByLabel(3));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
         return steps;
@@ -8382,7 +8382,7 @@ registerGroup('Lentils', [
         s(instruction('Set induction stovetop to 215°', { equipment: [pot.name] }));
         s(Timer.set(24, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
         s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
-        s(Timer.set(10, 'm', 'Let lentils cool', { ingredients: [LENTILS] }));
+        s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
         s(instruction('Portion cooked lentils in half (~165g each) into two stainless steel containers', { ingredients: [LENTILS] }));
         s(useByLabel(3));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
@@ -8404,6 +8404,7 @@ registerGroup('Lentils', [
         s(instruction('Set induction stovetop to 215°', { equipment: [pot.name] }));
         s(Timer.set(21, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
         s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
+        s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
         s(instruction('Portion 65g cooked lentils into stainless steel container', { ingredients: [LENTILS] }));
         s(useByLabel(3));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
@@ -8424,6 +8425,7 @@ registerGroup('Lentils', [
         s(instruction(`Add ${formatIngredient(WATER)} to pot`, { equipment: [pot.name], ingredients: [WATER] }));
         s(Timer.set(21, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
         s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
+        s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
         s(instruction('Portion 65g cooked lentils into stainless steel container', { ingredients: [LENTILS] }));
         s(useByLabel(3));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
