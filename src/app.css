@@ -24,6 +24,7 @@ select {
 
 html {
     color-scheme: dark;
+    scroll-padding-top: 72px;
 }
 
 body {
@@ -1478,4 +1479,131 @@ dialog::backdrop {
         font-size: 18px;
         padding: 14px;
     }
+}
+
+/* ── Cooking-mode aids ── */
+.cook-chrome {
+    overflow-anchor: none;
+}
+.cook-timer-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 0 10px;
+    padding: 8px;
+    background: #1a1a0a;
+    border: 1px solid #ca8a04;
+    border-radius: 10px;
+}
+.cook-timer-bar[hidden],
+.cook-strip[hidden] {
+    display: none;
+}
+.cook-timer-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+}
+.cook-timer-jump {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    text-align: left;
+    background: #ca8a04;
+    color: #111;
+    border: 0;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.cook-timer-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cook-timer-clock {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+.cook-timer-pause,
+.cook-timer-reset {
+    flex: none;
+}
+.cook-timer-row.done .cook-timer-jump {
+    background: #7f1d1d;
+    color: #fff;
+}
+.cook-timer-pause,
+.cook-timer-reset,
+.cook-toggle,
+.cook-pill,
+.step-ing-more {
+    background: #222;
+    color: var(--fg);
+    border: 1px solid #555;
+    border-radius: 999px;
+    padding: 6px 10px;
+    font-size: 13px;
+}
+.cook-toggle[aria-pressed='true'] {
+    background: #1a5c2a;
+    border-color: var(--ok);
+}
+.cook-toggle,
+.cook-pill,
+.cook-timer-jump,
+.cook-timer-pause,
+.cook-timer-reset,
+.step-ing-more {
+    min-block-size: 24px;
+    min-inline-size: 24px;
+}
+@media (pointer: coarse) {
+    .cook-toggle,
+    .cook-pill,
+    .cook-timer-jump,
+    .cook-timer-pause,
+    .cook-timer-reset,
+    .step-ing-more {
+        min-block-size: 44px;
+        min-inline-size: 44px;
+    }
+}
+.cook-controls,
+.cook-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: 0 0 10px;
+}
+.cook-strip-label {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+}
+.step-ings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.step-ing-pill {
+    font-size: 13px;
+    background: #1a1a1a;
+    border: 1px solid #444;
+    border-radius: 999px;
+    padding: 2px 8px;
+    color: var(--fg);
+}
+.panel.cook-jump-highlight {
+    outline: 3px solid #ca8a04;
 }

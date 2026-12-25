@@ -169,6 +169,7 @@ export function cheapestListing(product) {
  * @property {number[]} [startWhenIds]
  * @property {boolean} [prep]
  * @property {boolean} [prepOnly]
+ * @property {string[]} [tools] optional washable tools; otherwise inferred from text and equipment
  * @property {string} [linkRecipeId] info steps only: renders a clickable link to another recipe
  * @property {string} [doneness] gate only: a key of donenessTemps. The question marks where the target goes.
  * @property {string} [href] page linked from the step. Doneness gates point at meatTemp.html.
@@ -325,6 +326,8 @@ const state = {
     cookingElapsedInterval: /** @type {number | null} */ (null),
     audioUnlocked:     false,
     showHidden:        storageGet(SHOW_HIDDEN_RECIPES_KEY) === 'true',
+    keepAwake:         storageGet('recipe-keep-awake') === 'true',
+    voiceAlerts:       storageGet('recipe-voice-alerts') === 'true',
 };
 
 /** @param {boolean} value */
@@ -358,6 +361,8 @@ const cookingDone = new Set();
 const cookingSkipped = new Set();
 /** @type {Map<number, { status: 'running', endAt: number, gateRetry?: boolean } | { status: 'paused', remainingMs: number, gateRetry?: boolean } | { status: 'completed' }>} */
 const cookingTimers = new Map();
+/** @type {Set<string>} */
+const washedTools = new Set();
 let historyReady = false;
 /**
  * @param {string} recipeId
@@ -3257,6 +3262,421 @@ function formatElapsed(seconds) {
     return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
 }
 
+const COOK_AWAKE_KEY = 'recipe-keep-awake';
+const COOK_VOICE_KEY = 'recipe-voice-alerts';
+const IDLE_WAIT_SECONDS = 300;
+
+/** @type {[string, RegExp][]} */
+const TOOL_MATCHERS = [
+    ['measuring spoon', /\bmeasuring spoons?\b/i],
+    ['measuring cup', /\bmeasuring cups?\b/i],
+    ['cutting board', /\bcutting boards?\b/i],
+    ['baking sheet', /\b(?:baking sheets?|sheet pans?)\b/i],
+    ['mixing bowl', /\b(?:mixing bowls?|bowls?)\b/i],
+    ['strainer', /\b(?:strainers?|colanders?|fine-mesh strainer)\b/i],
+    ['blender', /\b(?:blenders?|bullet mixers?|nutribullet)\b/i],
+    ['skillet', /\b(?:skillets?|frying pans?|nuwave pans?|pans?)\b/i],
+    ['pot', /\b(?:saucepans?|pots?)\b/i],
+    ['thermometer', /\bthermometers?\b/i],
+    ['spatula', /\bspatulas?\b/i],
+    ['grater', /\bgraters?\b/i],
+    ['peeler', /\bpeelers?\b/i],
+    ['ladle', /\bladles?\b/i],
+    ['whisk', /\bwhisks?\b/i],
+    ['tongs', /\btongs\b/i],
+    ['knife', /\b(?:knives|knife)\b/i],
+];
+
+/**
+ * @param {string} name
+ * @returns {string}
+ */
+export function canonicalTool(name) {
+    const raw = String(name || '').trim().toLowerCase();
+    for (const [tool, pattern] of TOOL_MATCHERS) {
+        if (pattern.test(raw) || raw === tool) return tool;
+    }
+    return raw;
+}
+
+/**
+ * @param {Step} step
+ * @returns {string[]}
+ */
+export function matchStepTools(step) {
+    const found = new Set();
+    for (const tool of step.tools ?? []) found.add(canonicalTool(tool));
+    for (const eq of step.equipment ?? []) {
+        const tool = canonicalTool(eq);
+        if (TOOL_MATCHERS.some(([name]) => name === tool)) found.add(tool);
+    }
+    const text = step.text || '';
+    for (const [tool, pattern] of TOOL_MATCHERS) {
+        if (pattern.test(text)) found.add(tool);
+    }
+    return [...found];
+}
+
+/**
+ * @param {Step} step
+ * @returns {boolean}
+ */
+function isCookStepDone(step) {
+    if (cookingDone.has(step.id)) return true;
+    if (typeof document === 'undefined') return false;
+    const el = document.getElementById(`step-${step.id}`);
+    if (!el) return true;
+    return el.matches('.completed, .skipped, .ringing, .done-child');
+}
+
+/**
+ * @param {Step[]} steps
+ * @param {(step: Step) => boolean} [isDone]
+ * @param {Iterable<string>} [washed]
+ * @returns {string[]}
+ */
+export function safeToWashTools(steps, isDone = isCookStepDone, washed = washedTools) {
+    const washedSet = washed instanceof Set ? washed : new Set(washed);
+    /** @type {Map<string, boolean>} */
+    const pending = new Map();
+    for (const step of steps) {
+        if (step.type === 'info') continue;
+        for (const tool of matchStepTools(step)) {
+            pending.set(tool, (pending.get(tool) ?? false) || !isDone(step));
+        }
+    }
+    return [...pending.entries()].filter(([tool, stillUsed]) => !stillUsed && !washedSet.has(tool)).map(([tool]) => tool);
+}
+
+/**
+ * @param {Step} step
+ * @returns {string[]}
+ */
+export function scaledStepIngredientLabels(step) {
+    const recipe = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
+    const servings = step.recipeId ? getServings(step.recipeId) || 1 : 1;
+    /** @type {Ingredient[]} */
+    const matched = [...(step.ingredients ?? [])];
+    if (recipe) {
+        const text = (step.text || '').toLowerCase();
+        for (const ing of stepIngredients(recipe.steps)) {
+            if (matched.includes(ing)) continue;
+            if (ing.name && text.includes(ing.name.toLowerCase())) matched.push(ing);
+        }
+    }
+    return matched
+        .filter((ing) => ing.quantity != null)
+        .map((ing) => formatIngredient(/** @type {Ingredient} */ ({ ...ing, quantity: (ing.quantity ?? 0) * servings })));
+}
+
+/**
+ * @param {number} totalSeconds
+ * @returns {string}
+ */
+export function formatMmSs(totalSeconds) {
+    const s = Math.max(0, Math.round(totalSeconds));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/**
+ * @param {Step} step
+ * @returns {boolean}
+ */
+function isCookStepBlocked(step) {
+    if (typeof document === 'undefined') return false;
+    return !!document.getElementById(`step-${step.id}`)?.classList.contains('step-locked');
+}
+
+/**
+ * @param {Step[]} steps
+ * @param {(step: Step) => boolean} [isDone]
+ * @param {(step: Step) => boolean} [isBlocked]
+ * @returns {{ kind: 'wash' | 'step', label: string, stepId?: number, tool?: string }[]}
+ */
+export function idleWaitActions(steps, isDone = isCookStepDone, isBlocked = isCookStepBlocked) {
+    /** @type {{ kind: 'wash' | 'step', label: string, stepId?: number, tool?: string }[]} */
+    const actions = [];
+    for (const tool of safeToWashTools(steps, isDone)) {
+        actions.push({ kind: 'wash', label: `Wash ${tool}`, tool });
+        if (actions.length >= 3) return actions;
+    }
+    for (const step of steps) {
+        if (step.type === 'info' || isDone(step) || isBlocked(step)) continue;
+        if (!(step.prep || step.type === 'instruction' || step.type === 'cleanup')) continue;
+        actions.push({ kind: 'step', label: scaledStepText(step), stepId: step.id });
+        if (actions.length >= 3) break;
+    }
+    return actions;
+}
+
+/**
+ * @param {string} text
+ */
+export function speakTimerDone(text) {
+    if (!state.voiceAlerts) return;
+    const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+    if (!synth || typeof synth.speak !== 'function') return;
+    try {
+        synth.cancel();
+        synth.speak(new SpeechSynthesisUtterance(text));
+    } catch {
+        // Speech is optional; the beep still plays.
+    }
+}
+
+function wakeLockSupported() {
+    return typeof navigator !== 'undefined' && 'wakeLock' in navigator;
+}
+
+function shouldHoldWakeLock() {
+    if (state.timers.size > 0) return true;
+    return state.screen === 'cooking' && state.keepAwake;
+}
+
+/** @type {Map<number, Step>} */
+const cookTimerSteps = new Map();
+
+function cookingPlanStepsFlat() {
+    return [...walkSteps(state.cookingPlanSteps)];
+}
+
+/** @param {number} stepId */
+function cookStepById(stepId) {
+    return cookTimerSteps.get(stepId) ?? cookingPlanStepsFlat().find((s) => s.id === stepId);
+}
+
+function refreshCookChrome() {
+    if (typeof document === 'undefined' || state.screen !== 'cooking') return;
+    renderStickyTimerBar();
+    renderSafeToWash();
+    renderWhileYouWait();
+}
+
+/**
+ * @param {number} stepId
+ * @returns {{ remaining: number, paused: boolean, done: boolean, step: Step } | null}
+ */
+function stickyTimerRow(stepId) {
+    const step = cookStepById(stepId);
+    if (!step) return null;
+    if (state.ringingAlarms.has(stepId)) return { remaining: 0, paused: false, done: true, step };
+    const saved = cookingTimers.get(stepId);
+    if (saved?.status === 'paused') return { remaining: saved.remainingMs / 1000, paused: true, done: false, step };
+    if (saved?.status === 'running') {
+        return { remaining: Math.max(0, (saved.endAt - Date.now()) / 1000), paused: false, done: false, step };
+    }
+    return null;
+}
+
+function renderStickyTimerBar() {
+    const bar = document.getElementById('cook-timer-bar');
+    if (!bar) return;
+    const ids = new Set([...cookingTimers.keys(), ...state.ringingAlarms.keys(), ...state.timers.keys()]);
+    const rows = [...ids].map(stickyTimerRow).filter(/** @returns {row is NonNullable<ReturnType<typeof stickyTimerRow>>} */ (row) => row !== null);
+    bar.replaceChildren();
+    bar.hidden = rows.length === 0;
+    for (const row of rows) {
+        const jump = h('button', {
+            class: 'cook-timer-jump',
+            on: { click: () => jumpToStep(row.step.id) },
+        }, h('span', { class: 'cook-timer-label', text: scaledStepText(row.step) }),
+           h('span', { class: 'cook-timer-clock', text: row.done ? 'done' : formatMmSs(row.remaining) }));
+        const pause = h('button', {
+            class: 'cook-timer-pause',
+            text: row.paused ? 'Resume' : 'Pause',
+            attrs: { 'aria-label': row.paused ? 'Resume timer' : 'Pause timer' },
+            on: { click: (e) => { e.stopPropagation(); row.paused ? resumeCookTimer(row.step.id) : pauseCookTimer(row.step.id); } },
+        });
+        const reset = h('button', {
+            class: 'cook-timer-reset',
+            text: 'Reset',
+            on: { click: (e) => { e.stopPropagation(); resetCookTimer(row.step.id); } },
+        });
+        bar.appendChild(h('div', { class: `cook-timer-row${row.done ? ' done' : ''}` }, jump, ...(row.done ? [reset] : [pause, reset])));
+    }
+}
+
+function renderSafeToWash() {
+    const box = document.getElementById('cook-wash');
+    if (!box) return;
+    const tools = safeToWashTools(cookingPlanStepsFlat());
+    box.replaceChildren();
+    box.hidden = tools.length === 0;
+    if (tools.length === 0) return;
+    box.append(
+        h('span', { class: 'cook-strip-label', text: 'Safe to wash' }),
+        ...tools.map((tool) => h('button', {
+            class: 'cook-pill',
+            text: tool,
+            attrs: { 'aria-label': `Mark ${tool} washed` },
+            on: { click: () => { washedTools.add(tool); saveAppState(); refreshCookChrome(); } },
+        })),
+    );
+}
+
+function longTimerRunning() {
+    for (const [id] of cookingTimers) {
+        const row = stickyTimerRow(id);
+        if (row && !row.done && row.remaining >= IDLE_WAIT_SECONDS) return true;
+    }
+    return false;
+}
+
+function renderWhileYouWait() {
+    const box = document.getElementById('cook-wait');
+    if (!box) return;
+    const actions = longTimerRunning() ? idleWaitActions(cookingPlanStepsFlat()) : [];
+    box.replaceChildren();
+    box.hidden = actions.length === 0;
+    if (actions.length === 0) return;
+    box.append(
+        h('div', { class: 'cook-strip-label', text: 'While you wait' }),
+        ...actions.map((action) => h('button', {
+            class: 'cook-pill',
+            text: action.label,
+            on: {
+                click: () => {
+                    if (action.kind === 'wash' && action.tool) {
+                        washedTools.add(action.tool);
+                        saveAppState();
+                        refreshCookChrome();
+                    } else if (action.stepId) jumpToStep(action.stepId);
+                },
+            },
+        })),
+    );
+}
+
+let cookScrollId = 0;
+/** @param {number} stepId */
+async function jumpToStep(stepId) {
+    const el = document.getElementById(`step-${stepId}`);
+    if (!el) return;
+    const scrollId = ++cookScrollId;
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    await el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    if (scrollId !== cookScrollId) return;
+    el.classList.add('cook-jump-highlight');
+    window.setTimeout(() => el.classList.remove('cook-jump-highlight'), 1200);
+}
+
+/**
+ * @param {HTMLElement} panel
+ * @param {Step} step
+ */
+function fillStepBody(panel, step) {
+    panel.textContent = scaledStepText(step);
+    if (step.type === 'timer' && step.durationSeconds) {
+        const secs = step.durationSeconds;
+        const hrs  = Math.floor(secs / 3600);
+        const mins = Math.floor((secs % 3600) / 60);
+        const rest = secs % 60;
+        const parts = [];
+        if (hrs) parts.push(`${hrs}h`);
+        if (mins) parts.push(`${mins}m`);
+        if (rest || parts.length === 0) parts.push(`${rest}s`);
+        panel.appendChild(h('span', { class: 'timer-duration-badge', text: parts.join(' ') }));
+    }
+    const shownText = scaledStepText(step).toLowerCase();
+    const labels = scaledStepIngredientLabels(step).filter((label) => !shownText.includes(label.toLowerCase()));
+    if (labels.length === 0) return;
+    const wrap = h('div', { class: 'step-ings' });
+    const shown = labels.length > 3 ? labels.slice(0, 3) : labels;
+    shown.forEach((label) => wrap.appendChild(h('span', { class: 'step-ing-pill', text: label })));
+    if (labels.length > 3) {
+        wrap.appendChild(h('button', {
+            class: 'step-ing-more',
+            text: `+${labels.length - 3}`,
+            on: {
+                click: (e) => {
+                    e.stopPropagation();
+                    wrap.replaceChildren(...labels.map((label) => h('span', { class: 'step-ing-pill', text: label })));
+                },
+            },
+        }));
+    }
+    panel.appendChild(wrap);
+}
+
+/**
+ * @param {boolean} pressed
+ * @param {string} label
+ * @param {() => void} onClick
+ * @returns {HTMLButtonElement}
+ */
+function cookToggle(pressed, label, onClick) {
+    return h('button', {
+        class: 'cook-toggle',
+        text: label,
+        attrs: { 'aria-pressed': String(pressed) },
+        on: { click: onClick },
+    });
+}
+
+/** @param {HTMLElement} root */
+function renderCookControls(root) {
+    root.appendChild(h('div', { class: 'cook-chrome', id: 'cook-chrome' },
+        h('div', { class: 'cook-timer-bar', id: 'cook-timer-bar', attrs: { hidden: '' } }),
+        h('div', { class: 'cook-controls' },
+            ...(wakeLockSupported() ? [cookToggle(state.keepAwake, 'Keep awake', () => {
+                state.keepAwake = !state.keepAwake;
+                storageSet(COOK_AWAKE_KEY, String(state.keepAwake));
+                if (state.keepAwake) acquireWakeLock();
+                else releaseWakeLockIfIdle();
+                const btn = document.querySelector('.cook-toggle');
+                if (btn) btn.setAttribute('aria-pressed', String(state.keepAwake));
+            })] : []),
+            cookToggle(state.voiceAlerts, 'Voice alerts', () => {
+                state.voiceAlerts = !state.voiceAlerts;
+                storageSet(COOK_VOICE_KEY, String(state.voiceAlerts));
+                const buttons = document.querySelectorAll('.cook-toggle');
+                const btn = buttons[buttons.length - 1];
+                if (btn) btn.setAttribute('aria-pressed', String(state.voiceAlerts));
+            }),
+        ),
+        h('div', { class: 'cook-strip', id: 'cook-wash', attrs: { hidden: '' } }),
+        h('div', { class: 'cook-strip cook-wait', id: 'cook-wait', attrs: { hidden: '' } }),
+    ));
+}
+
+/** @param {number} stepId */
+function pauseCookTimer(stepId) {
+    const saved = cookingTimers.get(stepId);
+    const panel = document.getElementById(`step-${stepId}`);
+    const step = cookStepById(stepId);
+    if (!saved || saved.status !== 'running' || !panel || !step || !state.timers.has(stepId)) return;
+    const remainingMs = Math.max(0, saved.endAt - Date.now());
+    stopCountdown(step, panel);
+    cookingTimers.set(stepId, { status: 'paused', remainingMs, gateRetry: saved.gateRetry === true });
+    saveAppState();
+    showPausedTimer(step, panel, remainingMs);
+    refreshCookChrome();
+}
+
+/** @param {number} stepId */
+function resumeCookTimer(stepId) {
+    const panel = document.getElementById(`step-${stepId}`);
+    const step = cookStepById(stepId);
+    if (!panel || !step) return;
+    startTimer(step, panel);
+    refreshCookChrome();
+}
+
+/** @param {number} stepId */
+function resetCookTimer(stepId) {
+    const panel = document.getElementById(`step-${stepId}`);
+    const step = cookStepById(stepId);
+    if (!panel || !step) return;
+    if (state.ringingAlarms.has(stepId)) stopAlarm(stepId);
+    stopCountdown(step, panel);
+    cookingTimers.delete(stepId);
+    cookingDone.delete(stepId);
+    cookingSkipped.delete(stepId);
+    panel.classList.remove('completed', 'skipped', 'ringing', 'timer');
+    fillStepBody(panel, step);
+    saveAppState();
+    refreshCookChrome();
+}
 
 function renderCookingScreen() {
     const root = screen('Cooking');
@@ -3265,6 +3685,8 @@ function renderCookingScreen() {
 
     const selected = getSelectedRecipes().filter(r => !r.adhoc);
     state.cookingPlanSteps = buildCookingPlan(selected);
+    renderCookControls(root);
+    if (state.keepAwake) acquireWakeLock();
 
     if (selected.length > 1) {
         const totalSecs      = selected.reduce((s, r) => s + recipeCookSeconds(r), 0);
@@ -3339,7 +3761,8 @@ function renderCookingScreen() {
     // One ticker keeps every recipe's "actual" elapsed time current until no step is left.
     if (state.cookingElapsedInterval !== null) window.clearInterval(state.cookingElapsedInterval);
     state.cookingElapsedInterval = window.setInterval(() => {
-        if (!document.querySelector('#app .panel:not(.completed):not(.skipped)')) {
+        refreshCookChrome();
+        if (!document.querySelector('#app .panel:not(.completed):not(.skipped):not(.done-child)')) {
             window.clearInterval(state.cookingElapsedInterval ?? undefined);
             state.cookingElapsedInterval = null;
             return;
@@ -3349,6 +3772,7 @@ function renderCookingScreen() {
 
     restoreCookingProgress();
     restoreCookingTimers();
+    refreshCookChrome();
     root.appendChild(createBackButton());
 }
 
@@ -3465,7 +3889,7 @@ function restoreCookingProgress() {
                 ? `⏭ ${scaledStepText(step)} - skipped`
                 : `✓ ${scaledStepText(step)} - completed`;
         } else if (!step.children?.length) {
-            panel.remove();
+            panel.classList.add('completed', 'done-child');
         }
     }
 }
@@ -3508,11 +3932,13 @@ function restoreCookingTimers() {
  * @param {number} remainingMs
  */
 function showPausedTimer(step, panel, remainingMs) {
+    cookTimerSteps.set(step.id, step);
     const remaining = Math.max(0, Math.round(remainingMs / 1000));
     const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
     const ss = String(remaining % 60).padStart(2, '0');
     panel.classList.add('timer');
     panel.textContent = `${mm}:${ss} ${scaledStepText(step)} - paused - tap to resume`;
+    refreshCookChrome();
 }
 
 /**
@@ -3536,7 +3962,13 @@ function renderStep(step, onDone) {
             const remaining = childWrap.querySelectorAll(
                 '.panel:not(.done-child):not(.completed):not(.skipped):not(.ringing)'
             ).length;
-            if (remaining === 0) { panel.remove(); onDone?.(); }
+            if (remaining === 0) {
+                panel.classList.add('completed');
+                cookingDone.add(step.id);
+                saveAppState();
+                refreshCookChrome();
+                onDone?.();
+            }
         };
 
         step.children.forEach((child) => {
@@ -3549,19 +3981,7 @@ function renderStep(step, onDone) {
         return panel;
     }
 
-    panel.textContent = scaledStepText(step);
-
-    if (step.type === 'timer' && step.durationSeconds) {
-        const secs = step.durationSeconds;
-        const hrs  = Math.floor(secs / 3600);
-        const mins = Math.floor((secs % 3600) / 60);
-        const rest = secs % 60;
-        const parts = [];
-        if (hrs) parts.push(`${hrs}h`);
-        if (mins) parts.push(`${mins}m`);
-        if (rest || parts.length === 0) parts.push(`${rest}s`);
-        panel.appendChild(h('span', { class: 'timer-duration-badge', text: parts.join(' ') }));
-    }
+    fillStepBody(panel, step);
 
     if (step.type === 'timer') {
         onTimerTaps(panel, step, () => startTimer(step, panel, onDone), () => skipTimer(step, panel, onDone));
@@ -3590,10 +4010,25 @@ function renderStep(step, onDone) {
 
     panel.addEventListener('click', () => {
         if (panel.classList.contains('step-locked')) return;
-        panel.classList.add('done-child');
+        if (panel.classList.contains('completed')) {
+            panel.classList.remove('completed', 'done-child');
+            cookingDone.delete(step.id);
+            const parent = panel.closest('.container-step');
+            if (parent) {
+                parent.classList.remove('completed');
+                const parentId = Number(parent.id.replace('step-', ''));
+                if (parentId) cookingDone.delete(parentId);
+            }
+            for (const tool of matchStepTools(step)) washedTools.delete(tool);
+            fillStepBody(panel, step);
+            saveAppState();
+            refreshCookChrome();
+            return;
+        }
+        panel.classList.add('completed', 'done-child');
         cookingDone.add(step.id);
         saveAppState();
-        panel.remove();
+        refreshCookChrome();
         onDone?.();
     });
 
@@ -3624,6 +4059,7 @@ function completeTimer(step, panel, onDone, dueAt) {
     cookingDone.add(step.id);
     cookingTimers.set(step.id, { status: 'completed' });
     saveAppState();
+    refreshCookChrome();
     onDone?.();
 }
 
@@ -3673,6 +4109,7 @@ function skipTimer(step, panel, onDone) {
     cookingSkipped.add(step.id);
     cookingTimers.set(step.id, { status: 'completed' });
     saveAppState();
+    refreshCookChrome();
     onDone?.();
 }
 
@@ -3684,6 +4121,7 @@ function saveAppState() {
         cookingSkipped: [...cookingSkipped],
         cookingStartedAt: state.cookingStartedAt,
         cookingTimers: Object.fromEntries(cookingTimers),
+        washedTools: [...washedTools],
     }));
 }
 
@@ -3701,6 +4139,10 @@ function loadAppState() {
         for (const [id, record] of Object.entries(normalizeCookingTimers(parsed.cookingTimers))) {
             cookingTimers.set(Number(id), record);
         }
+        washedTools.clear();
+        if (Array.isArray(parsed.washedTools)) parsed.washedTools.forEach(/** @param {unknown} tool */ (tool) => {
+            if (typeof tool === 'string') washedTools.add(tool);
+        });
         if (Number.isFinite(parsed.cookingStartedAt)) state.cookingStartedAt = parsed.cookingStartedAt;
         if (['select', 'shopping', 'cooking', 'nutrition', 'add-ingredient', 'prep', 'plan'].includes(parsed.screen)) {
             state.screen = parsed.screen;
@@ -3724,6 +4166,7 @@ function clearRecipeSelection() {
     cookingDone.clear();
     cookingSkipped.clear();
     cookingTimers.clear();
+    washedTools.clear();
     state.cookingStartedAt = null;
     saveAppState();
     render();
@@ -3743,10 +4186,12 @@ const SCREEN_TITLES = {
 
 /** @param {Screen} screen @param {{ push?: boolean }} [opts] */
 function navigateTo(screen, opts = {}) {
+    const leavingCook = state.screen === 'cooking' && screen !== 'cooking';
     state.screen = screen;
     if (typeof document !== 'undefined') document.title = SCREEN_TITLES[screen];
     saveAppState();
     syncTrackerLocation(opts.push !== false);
+    if (leavingCook) releaseWakeLockIfIdle();
     render();
 }
 
@@ -3804,7 +4249,7 @@ let wakeLockSentinel = null;
 
 /** @returns {Promise<void>} */
 async function acquireWakeLock() {
-    if (wakeLockSentinel || !('wakeLock' in navigator)) return;
+    if (wakeLockSentinel || !wakeLockSupported()) return;
     try {
         wakeLockSentinel = await navigator.wakeLock.request('screen');
         wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
@@ -3814,17 +4259,17 @@ async function acquireWakeLock() {
 }
 
 function releaseWakeLockIfIdle() {
-    if (state.timers.size > 0) return;
+    if (shouldHoldWakeLock()) return;
     wakeLockSentinel?.release();
     wakeLockSentinel = null;
 }
 
 // The wake lock is auto-released by the browser whenever the document is hidden (e.g. the
-// user switches apps) - if a timer is still running when the page becomes visible again,
-// re-acquire it rather than leaving the screen free to sleep for the rest of the cook.
+// user switches apps) - if a timer is still running, or Keep awake is on, re-acquire it
+// when the page becomes visible again.
 if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && state.timers.size > 0) acquireWakeLock();
+        if (document.visibilityState === 'visible' && shouldHoldWakeLock()) acquireWakeLock();
     });
 }
 
@@ -3861,6 +4306,7 @@ function runCountdown(
     const dueAtLabel = formatClockTime(endAt);
     panel.classList.add('timer');
     acquireWakeLock();
+    cookTimerSteps.set(step.id, step);
     cookingTimers.set(step.id, { status: 'running', endAt, gateRetry: opts.gateRetry === true });
     saveAppState();
     const tick = () => {
@@ -3868,6 +4314,7 @@ function runCountdown(
         const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
         const ss = String(remaining % 60).padStart(2, '0');
         panel.textContent = formatLabel(mm, ss, dueAtLabel);
+        refreshCookChrome();
         if (Date.now() >= endAt) {
             stopCountdown(step, panel);
             cookingTimers.set(step.id, { status: 'completed' });
@@ -3875,10 +4322,12 @@ function runCountdown(
             onComplete(endAt);
         }
     };
+    if (Date.now() < endAt) {
+        const intervalId = window.setInterval(tick, 1000);
+        state.timers.set(step.id, intervalId);
+    }
     tick();
-    if (Date.now() >= endAt) return;
-    const intervalId = window.setInterval(tick, 1000);
-    state.timers.set(step.id, intervalId);
+    refreshCookChrome();
 }
 
 /**
@@ -4152,6 +4601,8 @@ function startAlarm(step, panel, dueAt, onAcknowledge) {
 
     updateDisplay();
     playSound(panel);
+    speakTimerDone(`${scaledStepText(step)} timer done`);
+    refreshCookChrome();
 
     const intervalId = window.setInterval(() => {
         if (!ringingContinuously) {
