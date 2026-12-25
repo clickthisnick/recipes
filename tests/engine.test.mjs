@@ -61,6 +61,13 @@ test('ingredient text covers unnamed units and counted items', () => {
     assert.equal(formatIngredient({ name: 'Pinch' }), 'Pinch');
     assert.equal(formatIngredient({ name: 'Egg', quantity: 2, unit: u.unit }), '2 Eggs');
     assert.equal(formatIngredient({ name: 'Egg', quantity: 1, unit: u.unit }), '1 Egg');
+    assert.equal(formatIngredient({ name: 'Cherry', quantity: 3, unit: u.unit }), '3 Cherries');
+    assert.equal(
+        formatIngredient({ name: 'Chicken Thighs (Boneless Skinless)', quantity: 2, unit: u.unit }),
+        '2 Chicken Thighs (Boneless Skinless)',
+    );
+    assert.equal(formatIngredient({ name: 'Water', quantity: 7.111111111111111, unit: u.cup }), '7.11 cups Water');
+    assert.equal(formatIngredient({ name: 'Water', quantity: 3, unit: u.cup }), '3 cups Water');
 });
 
 test('step builders chain dependencies and date labels land after the last use', () => {
