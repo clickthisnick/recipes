@@ -145,20 +145,35 @@ test('the recipe screens render from the select list through cooking', async () 
         return label;
     };
 
+    const coolsBeforePortion = (portionText) => {
+        const cooking = document.body.textContent;
+        const coolAt = cooking.indexOf('Let lentils cool before portioning');
+        const portionAt = cooking.indexOf(portionText);
+        assert.ok(coolAt !== -1 && portionAt !== -1 && coolAt < portionAt, portionText);
+        const coolTimer = [...document.querySelectorAll('.panel')].find((panel) =>
+            panel.textContent.includes('Let lentils cool before portioning'),
+        );
+        assert.equal(coolTimer.querySelector('.timer-duration-badge').textContent, '15m');
+    };
+
     cookRecipe('ing-black-lentils-induction-195g');
     const lentilBatch = document.body.textContent;
     const lentilLabel = showsLabel(3);
+    coolsBeforePortion('Portion cooked lentils into thirds');
     assert.ok(lentilBatch.indexOf('Portion cooked lentils into thirds') < lentilBatch.indexOf(lentilLabel));
     assert.ok(lentilBatch.indexOf(lentilLabel) < lentilBatch.indexOf('Rinse pot'));
 
     cookRecipe('ing-black-lentils-induction-130g', '130g');
     const half = document.body.textContent;
     const halfLabel = showsLabel(3);
+    coolsBeforePortion('Portion cooked lentils in half');
     assert.ok(half.indexOf('Portion cooked lentils in half') < half.indexOf(halfLabel));
 
     cookRecipe('ing-black-lentils-induction');
+    coolsBeforePortion('Portion 65g cooked lentils');
     showsLabel(3);
     cookRecipe('ing-black-lentils-gas', 'Gas Stovetop');
+    coolsBeforePortion('Portion 65g cooked lentils');
     showsLabel(3);
 
     cookRecipe('cranberry-sauce-serves-24');
