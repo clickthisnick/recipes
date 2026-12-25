@@ -4,10 +4,13 @@ import {
     TRACKER_URL_TEMPLATE,
     customFoodRecord,
     filterTrackerMenu,
+    cookingTimerRestore,
     localIsoDate,
     mergeTrackerSelections,
+    normalizeCookingTimers,
     parseTrackerQuantity,
     readTrackerCalorieTarget,
+    readTrackerDay,
     resolveTrackerFood,
     resolveTrackerLoad,
     serializeTrackerItems,
@@ -20,6 +23,7 @@ import {
     trackerTotalsForItems,
     trackerUnknownNotice,
     writeTrackerCalorieTarget,
+    writeTrackerDay,
     writeTrackerSelection,
 } from './site-logic.js';
 
@@ -343,7 +347,7 @@ let trackerFromUrl = false;
 let trackerQuery = '';
 let trackerCategory = 'all';
 let trackerLoaded = false;
-let trackerDay = localIsoDate();
+let trackerDay = readTrackerDay(trackerStorage());
 /** @type {Record<string, number> | null} */
 let trackerPendingUrl = null;
 /** @type {Record<string, number> | null} */
@@ -352,6 +356,8 @@ let trackerCleared = null;
 const cookingDone = new Set();
 /** @type {Set<number>} */
 const cookingSkipped = new Set();
+/** @type {Map<number, { status: 'running', endAt: number, gateRetry?: boolean } | { status: 'paused', remainingMs: number, gateRetry?: boolean } | { status: 'completed' }>} */
+const cookingTimers = new Map();
 let historyReady = false;
 /**
  * @param {string} recipeId
@@ -387,12 +393,12 @@ export const u = {
     ounce:      { name: 'ounce', plural: 'ounces' },
     pound:      { name: 'pound', plural: 'pounds' },
     fluidOunce: { name: 'fl oz', plural: 'fl oz' },
-    unit:       { name: 'unit' },
-    handful:    { name: 'handful' },
-    spray:      { name: 'spray' },
-    bag:        { name: 'bag' },
+    unit:       { name: 'unit', plural: 'units' },
+    handful:    { name: 'handful', plural: 'handfuls' },
+    spray:      { name: 'spray', plural: 'sprays' },
+    bag:        { name: 'bag', plural: 'bags' },
     bunch:      { name: 'bunch', plural: 'bunches' },
-    can:        { name: 'can' },
+    can:        { name: 'can', plural: 'cans' },
     package:    { name: 'package', plural: 'packages' },
     gram:       { name: 'g', plural: 'g' },
     milliliter: { name: 'ml', plural: 'ml' },
@@ -463,7 +469,25 @@ export function convertWithDensity(
  * @returns {string}
  */
 function pluralize(word, count) {
-    return Math.abs(count) <= 1 ? word : `${word}s`;
+    if (Math.abs(count) <= 1 || !word) return word;
+    // Parenthetical modifiers stay after an already-counted noun:
+    // "Chicken Thighs (Boneless Skinless)" must not become "...Skinless)s".
+    if (/[)\]]$/.test(word.trim())) return word;
+    const parts = word.split(/(\s+)/);
+    for (let i = parts.length - 1; i >= 0; i--) {
+        if (!/[A-Za-z]/.test(parts[i])) continue;
+        parts[i] = pluralizeWord(parts[i]);
+        break;
+    }
+    return parts.join('');
+}
+
+/** @param {string} word @returns {string} */
+function pluralizeWord(word) {
+    if (/s$/i.test(word) && !/ss$/i.test(word)) return word;
+    if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}${word.endsWith('Y') ? 'IES' : 'ies'}`;
+    if (/(?:s|x|z|ch|sh)$/i.test(word) || /[^aeiou]o$/i.test(word)) return `${word}es`;
+    return `${word}s`;
 }
 
 /**
@@ -480,7 +504,10 @@ function formatQuantity(quantity) {
     const fraction = Object.entries(fractions).find(
         ([v]) => Math.abs(decimal - Number(v)) < 0.01
     )?.[1];
-    if (!fraction) return String(quantity);
+    if (!fraction) {
+        const rounded = Math.round((quantity + Number.EPSILON) * 100) / 100;
+        return String(rounded);
+    }
     return `${whole || ''}${fraction}`;
 }
 
@@ -2462,7 +2489,7 @@ function renderShoppingScreen() {
             panel.appendChild(h('div', { class: 'purchase-links' }, ...sorted.map(({ product, listing }) => {
                 const isChosen = product === chosenProduct && listing === chosenListing;
                 const unitName = product.sizeUnit?.name ?? 'unit';
-                const variant = product.variant ? ` ${product.variant}` : '';
+                const brandVariant = uniqueFoodName([product.brand, product.variant]);
                 const where   = listing.store ? ` · ${listing.store}` : '';
                 const pkg     = listing.price !== undefined && product.size !== undefined
                     ? ` - $${listing.price} / ${product.size} ${product.sizeUnit?.name ?? ''}`.trimEnd()
@@ -2480,7 +2507,7 @@ function renderShoppingScreen() {
                 const pick    = isChosen ? ' ✓' : '';
                 return h('a', {
                     href: listing.link ?? '#', target: '_blank', class: isChosen ? 'purchase-link default-product' : 'purchase-link',
-                    text: `${product.brand}${variant}${where}${pkg}${ppu}${sas}${pick}`,
+                    text: `${brandVariant}${where}${pkg}${ppu}${sas}${pick}`,
                 });
             })));
         }
@@ -2551,6 +2578,7 @@ function shiftIsoDate(iso, days) {
 function switchTrackerDay(day) {
     const today = localIsoDate();
     trackerDay = day && day <= today ? day : today;
+    writeTrackerDay(trackerStorage(), trackerDay, today);
     trackerPendingUrl = null;
     trackerFromUrl = false;
     trackerUnknown = [];
@@ -3320,6 +3348,7 @@ function renderCookingScreen() {
     }, 1000);
 
     restoreCookingProgress();
+    restoreCookingTimers();
     root.appendChild(createBackButton());
 }
 
@@ -3441,6 +3470,51 @@ function restoreCookingProgress() {
     }
 }
 
+function restoreCookingTimers() {
+    /** @type {Map<number, Step>} */
+    const steps = new Map();
+    /** @param {Step[]} list */
+    const walk = (list) => {
+        for (const step of list) {
+            steps.set(step.id, step);
+            if (step.children?.length) walk(step.children);
+        }
+    };
+    walk(state.cookingPlanSteps);
+    const now = Date.now();
+    for (const [id, record] of cookingTimers) {
+        if (cookingDone.has(id) || state.timers.has(id)) continue;
+        const panel = document.getElementById(`step-${id}`);
+        const step = steps.get(id);
+        if (!panel || !step) continue;
+        const restored = cookingTimerRestore(record, now);
+        if (restored.action === 'complete') {
+            completeTimer(step, panel, undefined, restored.dueAt);
+            continue;
+        }
+        if (restored.action === 'paused') {
+            showPausedTimer(step, panel, restored.remainingMs);
+            continue;
+        }
+        if (restored.action === 'resume') {
+            resumeCountdown(step, panel, restored.endAt, restored.gateRetry);
+        }
+    }
+}
+
+/**
+ * @param {Step} step
+ * @param {HTMLElement} panel
+ * @param {number} remainingMs
+ */
+function showPausedTimer(step, panel, remainingMs) {
+    const remaining = Math.max(0, Math.round(remainingMs / 1000));
+    const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
+    const ss = String(remaining % 60).padStart(2, '0');
+    panel.classList.add('timer');
+    panel.textContent = `${mm}:${ss} ${scaledStepText(step)} - paused - tap to resume`;
+}
+
 /**
  * @param {Step} step
  * @param {() => void} [onDone]
@@ -3497,7 +3571,12 @@ function renderStep(step, onDone) {
 
     if (step.type === 'gate') {
         // No countdown yet means it is waiting for a Yes/No answer, so a plain tap does nothing.
-        onTimerTaps(panel, step, () => {}, () => skipGateRetryTimer(step, panel, onDone));
+        onTimerTaps(panel, step, () => {
+            const saved = cookingTimers.get(step.id);
+            if (saved?.status === 'paused' && saved.remainingMs > 0) {
+                resumeCountdown(step, panel, Date.now() + saved.remainingMs, true, onDone);
+            }
+        }, () => skipGateRetryTimer(step, panel, onDone));
         applyLock(panel, step);
         renderGateQuestion(step, panel, onDone);
         return panel;
@@ -3543,6 +3622,7 @@ function completeTimer(step, panel, onDone, dueAt) {
         : '';
     panel.textContent = `✓ ${scaledStepText(step)} - completed at ${completedAt}${overdueSuffix}${checkedSuffix}`;
     cookingDone.add(step.id);
+    cookingTimers.set(step.id, { status: 'completed' });
     saveAppState();
     onDone?.();
 }
@@ -3591,6 +3671,7 @@ function skipTimer(step, panel, onDone) {
     panel.textContent = `⏭ ${scaledStepText(step)} - skipped at ${formatClockTime(Date.now())}`;
     cookingDone.add(step.id);
     cookingSkipped.add(step.id);
+    cookingTimers.set(step.id, { status: 'completed' });
     saveAppState();
     onDone?.();
 }
@@ -3602,6 +3683,7 @@ function saveAppState() {
         cookingDone: [...cookingDone],
         cookingSkipped: [...cookingSkipped],
         cookingStartedAt: state.cookingStartedAt,
+        cookingTimers: Object.fromEntries(cookingTimers),
     }));
 }
 
@@ -3615,6 +3697,10 @@ function loadAppState() {
         }
         if (Array.isArray(parsed.cookingDone)) parsed.cookingDone.forEach(/** @param {number} id */ (id) => cookingDone.add(id));
         if (Array.isArray(parsed.cookingSkipped)) parsed.cookingSkipped.forEach(/** @param {number} id */ (id) => cookingSkipped.add(id));
+        cookingTimers.clear();
+        for (const [id, record] of Object.entries(normalizeCookingTimers(parsed.cookingTimers))) {
+            cookingTimers.set(Number(id), record);
+        }
         if (Number.isFinite(parsed.cookingStartedAt)) state.cookingStartedAt = parsed.cookingStartedAt;
         if (['select', 'shopping', 'cooking', 'nutrition', 'add-ingredient', 'prep', 'plan'].includes(parsed.screen)) {
             state.screen = parsed.screen;
@@ -3637,6 +3723,7 @@ function clearRecipeSelection() {
     state.selectedRecipeIds = [];
     cookingDone.clear();
     cookingSkipped.clear();
+    cookingTimers.clear();
     state.cookingStartedAt = null;
     saveAppState();
     render();
@@ -3701,6 +3788,7 @@ function loadTrackerSelection() {
 }
 
 function persistTrackerSelection() {
+    writeTrackerDay(trackerStorage(), trackerDay);
     writeTrackerSelection(trackerStorage(), trackerSelected, trackerDay);
     syncTrackerLocation(false);
 }
@@ -3759,29 +3847,72 @@ function formatClockTime(ms) {
  * @param {number} durationSeconds
  * @param {(mm: string, ss: string, dueAtLabel: string) => string} formatLabel
  * @param {(dueAt: number) => void} onComplete
+ * @param {{ endAt?: number, gateRetry?: boolean }} [opts]
  */
 function runCountdown(
     step,
     panel,
     durationSeconds,
     formatLabel,
-    onComplete
+    onComplete,
+    opts = {}
 ) {
-    const endAt = Date.now() + durationSeconds * 1000;
+    const endAt = Number.isFinite(opts.endAt) ? /** @type {number} */ (opts.endAt) : Date.now() + durationSeconds * 1000;
     const dueAtLabel = formatClockTime(endAt);
     panel.classList.add('timer');
     acquireWakeLock();
-    const intervalId = window.setInterval(() => {
+    cookingTimers.set(step.id, { status: 'running', endAt, gateRetry: opts.gateRetry === true });
+    saveAppState();
+    const tick = () => {
         const remaining = Math.max(0, Math.round((endAt - Date.now()) / 1000));
         const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
         const ss = String(remaining % 60).padStart(2, '0');
         panel.textContent = formatLabel(mm, ss, dueAtLabel);
         if (Date.now() >= endAt) {
             stopCountdown(step, panel);
+            cookingTimers.set(step.id, { status: 'completed' });
+            saveAppState();
             onComplete(endAt);
         }
-    }, 1000);
+    };
+    tick();
+    if (Date.now() >= endAt) return;
+    const intervalId = window.setInterval(tick, 1000);
     state.timers.set(step.id, intervalId);
+}
+
+/**
+ * @param {Step} step
+ * @param {HTMLElement} panel
+ * @param {number} endAt
+ * @param {boolean} gateRetry
+ * @param {() => void} [onDone]
+ */
+function resumeCountdown(step, panel, endAt, gateRetry, onDone) {
+    if (gateRetry) {
+        runCountdown(
+            step, panel, step.durationSeconds ?? 0,
+            (mm, ss, dueAtLabel) => `${mm}:${ss} cooking more - up at ${dueAtLabel} - tap 3× to skip`,
+            (dueAt) => {
+                startAlarm(step, panel, dueAt, () => renderGateQuestion(step, panel, onDone));
+            },
+            { endAt, gateRetry: true },
+        );
+        return;
+    }
+    runCountdown(
+        step, panel, step.durationSeconds ?? 0,
+        (mm, ss, dueAtLabel) => `${mm}:${ss} ${scaledStepText(step)} - up at ${dueAtLabel} - tap 3× to skip`,
+        (dueAt) => {
+            if (panel.classList.contains('sound-check-btn')) {
+                playSound(panel);
+                completeTimer(step, panel, onDone, dueAt);
+            } else {
+                startAlarm(step, panel, dueAt, () => completeTimer(step, panel, onDone, dueAt));
+            }
+        },
+        { endAt },
+    );
 }
 
 /**
@@ -3791,6 +3922,15 @@ function runCountdown(
  */
 function startTimer(step, panel, onDone) {
     if (!step.durationSeconds || state.timers.has(step.id)) return;
+    const saved = cookingTimers.get(step.id);
+    if (saved?.status === 'paused') {
+        if (!(saved.remainingMs > 0)) {
+            completeTimer(step, panel, onDone);
+            return;
+        }
+        resumeCountdown(step, panel, Date.now() + saved.remainingMs, saved.gateRetry === true, onDone);
+        return;
+    }
     runCountdown(
         step, panel, step.durationSeconds,
         (mm, ss, dueAtLabel) => `${mm}:${ss} ${scaledStepText(step)} - up at ${dueAtLabel} - tap 3× to skip`,
@@ -3867,7 +4007,8 @@ function startGateRetryTimer(step, panel, onDone) {
         (mm, ss, dueAtLabel) => `${mm}:${ss} cooking more - up at ${dueAtLabel} - tap 3× to skip`,
         (dueAt) => {
             startAlarm(step, panel, dueAt, () => renderGateQuestion(step, panel, onDone));
-        }
+        },
+        { gateRetry: true },
     );
 }
 
@@ -3878,6 +4019,8 @@ function startGateRetryTimer(step, panel, onDone) {
  */
 function skipGateRetryTimer(step, panel, onDone) {
     stopCountdown(step, panel);
+    cookingTimers.delete(step.id);
+    saveAppState();
     renderGateQuestion(step, panel, onDone);
 }
 
@@ -4394,6 +4537,7 @@ function bootstrap() {
     });
 
     loadAppState();
+    trackerDay = readTrackerDay(trackerStorage());
     loadTrackerSelection();
     const recipeIdFromURL = getRecipeIdFromURL();
     const itemsInUrl = typeof location !== 'undefined' && new URLSearchParams(location.search).has('items');
@@ -4819,6 +4963,8 @@ export const i = {
             listings: [{ price: 14.99, link: 'https://www.amazon.com/CHOSEN-FOODS-Organic-100-Avocado/dp/B0CTCXXG2J' }],
             nutrition: {
                 [u.spray.name]: { servings: 1, servingSize: 1, calories: 0, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
+                // USDA FoodData Central: oil, avocado. 1 tbsp (14 g) = 124 kcal, 14 g fat.
+                [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 124, fat: 14, saturatedFat: 1.6, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
             },
         }],
     }),
@@ -7058,6 +7204,13 @@ export const i = {
         }],
     }),
 
+    // USDA SR Legacy 173430, Butter, unsalted, scaled from per 100 g to 1 tbsp (14.2 g).
+    unsaltedButter: ingredientFactory('Unsalted Butter', {
+        nutrition: {
+            [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 102, fat: 11.52, saturatedFat: 7.29, transFat: 0.47, cholesterol: 30.53, carbs: 0.01, sodium: 2, sugar: 0.01, protein: 0.12, fiber: 0 },
+        },
+    }),
+
 };
 
 // RECIPES
@@ -7450,8 +7603,8 @@ registerGroup('Dinner', [
         return steps;
     })()), { planMinutes: 10, portable: false }),
     // Cheddy Mac box: 6 cups water, cook 8–9 minutes, 1/4 cup low-fat milk,
-    // optional 2 Tbsp butter, then the cheese packet. Water here is 20 ounces at 575°F.
-    withPlan(createRecipe('goodles-noodles', 'Goodles Noodles (Cheddy Mac)', (() => {
+    // optional 2 Tbsp butter, then the cheese packet. Water here is 32 ounces (4 cups).
+    withPlan(createRecipe('goodles-noodles', 'Goodles Cheddy Mac', (() => {
         const pot = e.pot();
         const colander = e.colander();
         /** @type {Step[]} */
@@ -7459,16 +7612,16 @@ registerGroup('Dinner', [
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
 
-        const WATER = i.water(20, u.ounce);
+        const WATER = i.water(32, u.ounce);
         const GOODLES = i.goodlesCheddyMac(1, u.unit);
         const MILK = i.lowFatMilk(0.25, u.cup);
-        const BUTTER = i.saltedButter(2, u.tbsp);
+        const BUTTER = i.unsaltedButter(2, u.tbsp);
 
-        s(info('Cheddy Mac box directions boil the macaroni in 6 cups of water for 8–9 minutes, then stir in 1/4 cup low-fat milk and the cheese packet. This recipe uses 20 ounces of water. The box lists 2 Tbsp butter as optional for richer flavor, and this recipe includes it. The box does not season the boiling water.', {
+        s(info('Cheddy Mac box directions boil the macaroni in 6 cups of water for 8–9 minutes, then stir in 1/4 cup low-fat milk and the cheese packet. This recipe uses 32 ounces (4 cups) of water. The box lists 2 Tbsp butter as optional for richer flavor, and this recipe includes it. The box does not season the boiling water.', {
             ingredients: [WATER, MILK, BUTTER],
         }));
         s(pot.add([WATER]));
-        s(pot.boilWater(575, 20));
+        s(pot.boilWater(575, 32));
         s(pot.add([[GOODLES, 'macaroni only; set the cheese packet aside']]));
         s(pot.cook('Cook the macaroni, stirring occasionally', time.minutes(9)));
         s(Timer.gate('Has the macaroni cooked 8–9 minutes?', 1, 'm', { equipment: [pot.name], ingredients: [GOODLES] }));
@@ -7488,6 +7641,53 @@ registerGroup('Dinner', [
 
         return steps;
     })()), { planMinutes: 15, portable: false }),
+    withPlan(createRecipe('nuwave-ribeye-steak', 'NuWave Ribeye Steak', (() => {
+        const pan = e.pan();
+        const board = e.cuttingBoard();
+        /** @type {Step[]} */
+        const steps = [];
+        /** @param {...Step} newSteps */
+        const s = (...newSteps) => steps.push(...newSteps);
+
+        const STEAK = i.beefSteak(18, u.ounce);
+        STEAK.defaultVariant = 'Boneless Ribeye Steak (fresh, sold by lb)';
+        const OIL = i.avocadoOil(1, u.tbsp);
+        const BUTTER = i.unsaltedButter(2, u.tbsp);
+        const SALT = i.seaSalt(1, u.tsp);
+        const PEPPER = i.blackPepper(0.5, u.tsp);
+        const GARLIC = i.garlicClove(2, u.unit);
+        const ROSEMARY = i.rosemary(1, u.tsp);
+        const THYME = i.thyme(1, u.tsp);
+
+        s(info('One 18 oz boneless ribeye, 1 serving. Sear on the NuWave at 1500W, then baste at 700W. Optional garlic, rosemary, and thyme go in with the butter.', {
+            ingredients: [STEAK, OIL, BUTTER, SALT, PEPPER],
+        }));
+        s(instruction(`Pat ${formatIngredient(STEAK)} completely dry and season generously on all sides with ${formatIngredient(SALT)} and ${formatIngredient(PEPPER)}`, {
+            ingredients: [STEAK, SALT, PEPPER], equipment: [board.name],
+        }));
+        s(pan.preheat(450, 1500));
+        s(pan.addOil(OIL));
+        s(pan.add([[STEAK, 'lay away from you']]));
+        s(pan.cook('Sear side 1, untouched', time.minutes(3), 450, 1500));
+        s(pan.flip());
+        s(pan.cook('Sear side 2', time.minutes(3), 450, 1500));
+        s(instruction(`Hold the thick fat edge of ${formatIngredient(STEAK)} against ${pan.name} for about 30 seconds with tongs to render`, {
+            ingredients: [STEAK], equipment: [pan.name],
+        }));
+        s(pan.setTemp(325, 700));
+        s(pan.add([
+            BUTTER,
+            [GARLIC, 'optional'],
+            [ROSEMARY, 'optional'],
+            [THYME, 'optional'],
+        ]));
+        s(pan.cook('Baste with the foaming butter', time.minutes(2), 325, 700));
+        s(Timer.gate('Is the steak at 125–128°F for medium-rare, or 135–138°F for medium?', 30, 's', { ingredients: [STEAK], equipment: [pan.name] }));
+        s(Timer.set(10, 'm', `Rest ${STEAK.name} on a cutting board before slicing against the grain`, { ingredients: [STEAK], equipment: [board.name] }));
+        s(instruction(`Slice ${formatIngredient(STEAK)} against the grain`, { ingredients: [STEAK], equipment: [board.name] }));
+
+        return steps;
+    })()), { planMinutes: 25, portable: false }),
     createRecipe('breaded-mushrooms', 'Breaded Mushrooms', (() => {
         const pankoPan     = e.pan('panko pan');
         const pankoBowl    = e.bowl('panko bowl');

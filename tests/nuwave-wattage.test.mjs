@@ -56,7 +56,7 @@ test('NuWave pan rejects wattages outside 700, 900, and 1500', () => {
     }
 });
 
-test('every NuWave pan recipe states its wattage, with 1500 W only for the spaghetti boil and pasta cook', () => {
+test('every NuWave pan recipe states its wattage, with 1500 W for the spaghetti boil and ribeye sear', () => {
     const src = readFileSync(join(root, 'src/file.js'), 'utf8');
     const calls = [...src.matchAll(/\b(?:pan|nuwave)\.(preheat|setTemp|cook)\(([^\n]*?)\);/g)];
     assert.ok(calls.length >= 29, `expected the pan heat calls, found ${calls.length}`);
@@ -71,7 +71,17 @@ test('every NuWave pan recipe states its wattage, with 1500 W only for the spagh
     assert.match(spaghetti, /pan\.cook\('Simmer the sauce', time\.minutes\(3\), 300, 700\)/);
     assert.match(src.slice(start, start + 6000), /\}\)\(\), undefined, 30\)/);
 
-    const others = calls.filter((c) => c.index < start || c.index > start + spaghetti.length);
+    const ribeyeStart = src.indexOf("createRecipe('nuwave-ribeye-steak'");
+    const ribeye = src.slice(ribeyeStart, src.indexOf('return steps;', ribeyeStart));
+    assert.match(ribeye, /pan\.preheat\(450, 1500\)/);
+    assert.match(ribeye, /time\.minutes\(3\), 450, 1500\)/);
+    assert.match(ribeye, /pan\.setTemp\(325, 700\)/);
+
+    const others = calls.filter((c) => {
+        const inSpaghetti = c.index >= start && c.index <= start + spaghetti.length;
+        const inRibeye = c.index >= ribeyeStart && c.index <= ribeyeStart + ribeye.length;
+        return !inSpaghetti && !inRibeye;
+    });
     for (const call of others) assert.match(call[2], /, 700\)?$/, call[0]);
 });
 

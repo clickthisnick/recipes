@@ -109,14 +109,14 @@ test('the recipe screens render from the select list through cooking', async () 
     open('start-cooking');
     assert.match(heading(), /Cooking/);
     const cooking = document.body.textContent;
-    assert.match(cooking, /20 ounces Water/);
-    assert.match(cooking, /Bring water to a boil in pot \(575°\) Estimated ~6 min 40 sec/);
+    assert.match(cooking, /32 ounces Water/);
+    assert.match(cooking, /Bring water to a boil in pot \(575°\) Estimated ~10 min 40 sec/);
     assert.match(cooking, /macaroni only; set the cheese packet aside/);
     assert.match(cooking, /Cook the macaroni, stirring occasionally/);
     const badges = [...document.querySelectorAll('.timer-duration-badge')].map((badge) => badge.textContent);
-    assert.ok(badges.includes('6m 40s'));
+    assert.ok(badges.includes('10m 40s'));
     assert.ok(badges.includes('9m'));
-    assert.equal(cooking.includes('32 ounces'), false);
+    assert.equal(cooking.includes('20 ounces'), false);
 
     startOver();
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();

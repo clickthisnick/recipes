@@ -59,6 +59,7 @@ export function isoDate(date) {
 export const TRACKER_SELECTION_KEY = 'nutrition-tracker-selected';
 export const TRACKER_LOGS_KEY = 'nutrition-tracker-logs';
 export const TRACKER_TARGET_KEY = 'nutrition-tracker-calorie-target';
+export const TRACKER_DAY_KEY = 'nutrition-tracker-day';
 export const TRACKER_DEFAULT_CALORIES = 2100;
 export const TRACKER_URL_TEMPLATE = 'https://www.clickthisnick.com/recipes/main.html?items={items}';
 
@@ -138,6 +139,97 @@ export function writeTrackerSelection(storage, selected, day = localIsoDate()) {
     } catch {
         // Ignore.
     }
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Selected food-log day, clamped to today so a stale or future value cannot
+ * open a day the date input would refuse.
+ * @param {{ getItem?: (key: string) => string | null } | undefined} storage
+ * @param {string} [today]
+ */
+export function readTrackerDay(storage, today = localIsoDate()) {
+    try {
+        const raw = storage?.getItem?.(TRACKER_DAY_KEY);
+        if (typeof raw === 'string' && ISO_DAY.test(raw) && raw <= today) return raw;
+    } catch {
+        // Ignore blocked storage.
+    }
+    return today;
+}
+
+/**
+ * @param {{ setItem?: (key: string, value: string) => void } | undefined} storage
+ * @param {string} day
+ * @param {string} [today]
+ */
+export function writeTrackerDay(storage, day, today = localIsoDate()) {
+    try {
+        const value = typeof day === 'string' && ISO_DAY.test(day) && day <= today ? day : today;
+        storage?.setItem?.(TRACKER_DAY_KEY, value);
+    } catch {
+        // Ignore blocked storage.
+    }
+}
+
+/**
+ * @typedef {{ status: 'running', endAt: number, gateRetry?: boolean }
+ *     | { status: 'paused', remainingMs: number, gateRetry?: boolean }
+ *     | { status: 'completed' }} CookingTimerRecord
+ */
+
+/**
+ * @param {unknown} value
+ * @returns {Record<string, CookingTimerRecord>}
+ */
+export function normalizeCookingTimers(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    /** @type {Record<string, CookingTimerRecord>} */
+    const timers = {};
+    for (const [id, raw] of Object.entries(value)) {
+        if (!/^\d+$/.test(id) || !raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+        const rec = /** @type {Record<string, unknown>} */ (raw);
+        if (rec.status === 'running' && typeof rec.endAt === 'number' && Number.isFinite(rec.endAt)) {
+            timers[id] = { status: 'running', endAt: rec.endAt, gateRetry: rec.gateRetry === true };
+        } else if (
+            rec.status === 'paused' &&
+            typeof rec.remainingMs === 'number' &&
+            Number.isFinite(rec.remainingMs) &&
+            rec.remainingMs >= 0
+        ) {
+            timers[id] = { status: 'paused', remainingMs: rec.remainingMs, gateRetry: rec.gateRetry === true };
+        } else if (rec.status === 'completed') {
+            timers[id] = { status: 'completed' };
+        }
+    }
+    return timers;
+}
+
+/**
+ * Decide how a saved timer should look after a reload.
+ * Running timers keep their original deadline so remaining time stays accurate
+ * even if the tab was frozen. Expired timers complete instead of restarting.
+ * @param {CookingTimerRecord | undefined} record
+ * @param {number} [now]
+ * @returns {{ action: 'none' }
+ *     | { action: 'complete', dueAt?: number }
+ *     | { action: 'resume', endAt: number, remainingMs: number, gateRetry: boolean }
+ *     | { action: 'paused', remainingMs: number, gateRetry: boolean }}
+ */
+export function cookingTimerRestore(record, now = Date.now()) {
+    if (!record) return { action: 'none' };
+    if (record.status === 'completed') return { action: 'complete' };
+    if (record.status === 'paused') {
+        if (!(record.remainingMs > 0)) return { action: 'complete' };
+        return { action: 'paused', remainingMs: record.remainingMs, gateRetry: record.gateRetry === true };
+    }
+    if (record.status === 'running') {
+        const remainingMs = record.endAt - now;
+        if (remainingMs <= 0) return { action: 'complete', dueAt: record.endAt };
+        return { action: 'resume', endAt: record.endAt, remainingMs, gateRetry: record.gateRetry === true };
+    }
+    return { action: 'none' };
 }
 
 /** @param {{ getItem?: (key: string) => string | null } | undefined} storage */

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import {
+    TRACKER_DAY_KEY,
     TRACKER_LOGS_KEY,
     TRACKER_SELECTION_KEY,
     filterTrackerMenu,
@@ -13,6 +14,7 @@ import {
     parseTrackerItemsSearch,
     parseTrackerQuantity,
     readTrackerCalorieTarget,
+    readTrackerDay,
     readTrackerSelection,
     resolveTrackerFood,
     resolveTrackerLoad,
@@ -26,6 +28,7 @@ import {
     trackerTotalsForItems,
     trackerUnknownNotice,
     writeTrackerCalorieTarget,
+    writeTrackerDay,
     writeTrackerItemsSearch,
     writeTrackerSelection,
     TRACKER_DEFAULT_CALORIES,
@@ -366,7 +369,9 @@ test('catalog servings, hidden recipes, and unit conversions stay accurate', () 
     assert.match(foods['product:banana:0'].name, /Banana/);
     assert.equal(/Organic Organic/.test(foods['product:banana:0'].name), false);
     assert.equal(/Abbot's Abbot's/.test(foods['product:abbotPeaItalianSausage:0'].name), false);
-    assert.equal(Math.round(foods['recipe:blueprint-smoothie'].calories.value), 548);
+    assert.equal(Math.round(foods['recipe:blueprint-smoothie'].calories.value), 560);
+    assert.equal(Math.round(foods['recipe:goodles-noodles'].calories.value), 880);
+    assert.equal(Math.round(foods['recipe:nuwave-ribeye-steak'].calories.value), 1633);
 });
 
 test('food logs are keyed by local date and keep yesterday separate', () => {
@@ -388,6 +393,28 @@ test('food logs are keyed by local date and keep yesterday separate', () => {
     assert.deepEqual(loaded.selected, { 'product:grapefruit:0': 2 });
 });
 
+test('the selected food-log day survives a reload and ignores future dates', () => {
+    const memory = {
+        data: {},
+        getItem(key) {
+            return this.data[key] ?? null;
+        },
+        setItem(key, value) {
+            this.data[key] = String(value);
+        },
+    };
+    const today = localIsoDate();
+    assert.equal(readTrackerDay(memory, today), today);
+    writeTrackerDay(memory, '2026-12-23', today);
+    assert.equal(memory.data[TRACKER_DAY_KEY], '2026-12-23');
+    assert.equal(readTrackerDay(memory, today), '2026-12-23');
+    writeTrackerDay(memory, '2099-01-01', today);
+    assert.equal(readTrackerDay(memory, today), today);
+    memory.data[TRACKER_DAY_KEY] = 'not-a-date';
+    assert.equal(readTrackerDay(memory, today), today);
+    assert.equal(readTrackerDay(undefined, today), today);
+});
+
 test('nutrition-catalog.json matches the live catalog resolver', () => {
     const shipped = JSON.parse(readFileSync(resolve('nutrition-catalog.json'), 'utf8'));
     assert.deepEqual(shipped, nutritionCatalog());
@@ -396,4 +423,15 @@ test('nutrition-catalog.json matches the live catalog resolver', () => {
     assert.equal(collagen.calories, 80);
     assert.equal(collagen.type, 'product');
     assert.ok(collagen.aliases.includes('product:collagenPowder'));
+    const goodles = shipped.items.find((item) => item.key === 'recipe:goodles-noodles');
+    const ribeye = shipped.items.find((item) => item.key === 'recipe:nuwave-ribeye-steak');
+    assert.ok(goodles);
+    assert.ok(ribeye);
+    assert.equal(goodles.name, 'Goodles Cheddy Mac');
+    assert.equal(ribeye.name, 'NuWave Ribeye Steak');
+    assert.ok(goodles.calories > 0);
+    assert.ok(ribeye.calories > 0);
+    const banana = shipped.items.find((item) => item.key === 'product:banana:0');
+    assert.ok(banana);
+    assert.equal(banana.name.includes('Organic Organic'), false);
 });
