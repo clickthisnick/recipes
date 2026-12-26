@@ -207,7 +207,8 @@ test('the app shell stays well formed and the old URL still redirects', () => {
     const main = readFileSync(resolve('main.html'), 'utf8');
     const redirect = readFileSync(resolve('dist/main.html'), 'utf8');
     assert.match(main, /<\/html>\s*$/);
-    assert.match(redirect, /location\.replace\('\.\.\/main\.html' \+ location\.search \+ location\.hash\)/);
+    assert.match(redirect, /src="\.\.\/src\/redirect-dist\.js"/);
+    assert.match(readFileSync(resolve('src/redirect-dist.js'), 'utf8'), /location\.replace\('\.\.\/main\.html' \+ location\.search \+ location\.hash\)/);
     assert.match(redirect, /http-equiv="refresh"/);
     assert.match(redirect, /href="\.\.\/main\.html"/);
 });

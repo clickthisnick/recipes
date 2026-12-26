@@ -1,3 +1,4 @@
+import { registerOffline } from './offline.js';
 import { registerAgentTools } from './webmcp.js';
 import {
     TRACKER_NUTRIENTS,
@@ -2130,6 +2131,40 @@ function backButton(label, onClick) {
     return h('button', { class: 'start-over-btn', text: label, on: { click: onClick } });
 }
 
+/**
+ * @param {() => void} onClick
+ * @param {string} testid
+ * @param {string} [extraClass]
+ * @returns {HTMLButtonElement}
+ */
+function screenBackButton(onClick, testid, extraClass) {
+    const btn = backButton('← Back', onClick);
+    if (extraClass) btn.classList.add(extraClass);
+    btn.setAttribute('data-testid', testid);
+    return btn;
+}
+
+/**
+ * Put a Back control directly under the screen heading.
+ * @param {HTMLElement} root
+ * @param {() => void} [onClick]
+ */
+function prependScreenBackButton(root, onClick = () => goBack()) {
+    const top = screenBackButton(onClick, 'back-top', 'back-top');
+    const heading = root.querySelector('h1');
+    if (heading) heading.after(top);
+    else root.prepend(top);
+}
+
+/**
+ * Put a Back control after the screen content.
+ * @param {HTMLElement} root
+ * @param {() => void} [onClick]
+ */
+function appendScreenBackButton(root, onClick = () => goBack()) {
+    root.appendChild(screenBackButton(onClick, 'back-bottom'));
+}
+
 /** @param {string} recipeId */
 function addServing(recipeId) {
     state.selectedRecipeIds.push(recipeId);
@@ -2404,6 +2439,7 @@ function logSelectedRecipes() {
 // SCREEN: SHOPPING
 function renderShoppingScreen() {
     const root = screen('Shopping List');
+    prependScreenBackButton(root);
     const inventory = loadInventory();
 
     buildShoppingList().forEach((ingredient) => {
@@ -2525,7 +2561,7 @@ function renderShoppingScreen() {
         root.appendChild(panel);
     });
 
-    root.appendChild(createBackButton());
+    appendScreenBackButton(root);
 }
 
 /** @param {any} food @param {string} key */
@@ -2881,12 +2917,13 @@ function renderTrackerResults() {
 function renderNutritionScreen() {
     const root = screen('Nutrition');
     root.classList.add('nutrition-screen');
+    prependScreenBackButton(root);
     renderTrackerPanel(root);
     const recipes = getSelectedRecipes();
 
     if (recipes.length === 0) {
         appendAddIngredientButton(root);
-        root.append(createBackButton());
+        appendScreenBackButton(root);
         return;
     }
 
@@ -3078,7 +3115,7 @@ function renderNutritionScreen() {
     renderNutritionAddRecipeList();
 
     appendAddIngredientButton(root);
-    root.appendChild(createBackButton());
+    appendScreenBackButton(root);
 }
 
 /**
@@ -3169,6 +3206,11 @@ function getAdhocCatalog() {
 
 function renderAddIngredientScreen() {
     const root = screen('Add an ingredient');
+    const leaveAddIngredient = () => {
+        resetAdhoc();
+        navigateTo(adhocReturnScreen);
+    };
+    prependScreenBackButton(root, leaveAddIngredient);
     root.append(
         h('p', { class: 'adhoc-sub', text: 'Pick an ingredient to add to your shopping list and nutrition totals.' }),
         ...searchField('ingredient-search', 'Search ingredients', 'Ingredient name', adhocSearchQuery, (value) => {
@@ -3177,13 +3219,10 @@ function renderAddIngredientScreen() {
         }),
         h('div', { id: 'adhoc-list' }),
         h('div', { id: 'adhoc-detail', class: 'adhoc-detail' }),
-        backButton('← Back', () => {
-            resetAdhoc();
-            navigateTo(adhocReturnScreen);
-        }),
     );
     renderAdhocList();
     renderAdhocDetail();
+    appendScreenBackButton(root, leaveAddIngredient);
 }
 
 function renderAdhocList() {
@@ -3680,6 +3719,7 @@ function resetCookTimer(stepId) {
 
 function renderCookingScreen() {
     const root = screen('Cooking');
+    prependScreenBackButton(root);
 
     if (state.cookingStartedAt === null) state.cookingStartedAt = Date.now();
 
@@ -3773,7 +3813,7 @@ function renderCookingScreen() {
     restoreCookingProgress();
     restoreCookingTimers();
     refreshCookChrome();
-    root.appendChild(createBackButton());
+    appendScreenBackButton(root);
 }
 
 /**
@@ -4150,11 +4190,6 @@ function loadAppState() {
     } catch {
         // Ignore a corrupt saved session.
     }
-}
-
-/** @returns {HTMLButtonElement} */
-function createBackButton() {
-    return backButton('← Back', () => goBack());
 }
 
 function goBack() {
@@ -4686,6 +4721,7 @@ function getRecipeIdFromURL() {
 // SCREEN: PREP
 function renderPrepScreen() {
     const root = screen('Prep');
+    prependScreenBackButton(root, () => navigateTo('select'));
 
     let anyFound = false;
     getSelectedRecipes().filter(r => !r.adhoc).forEach(recipe => {
@@ -4714,7 +4750,7 @@ function renderPrepScreen() {
     });
 
     if (!anyFound) root.appendChild(h('p', { text: 'No prep steps in the selected recipes.', class: 'muted-note' }));
-    root.appendChild(backButton('← Back', () => navigateTo('select')));
+    appendScreenBackButton(root, () => navigateTo('select'));
 }
 
 // RENDER
@@ -4810,6 +4846,7 @@ export function schedulePlan(cfg, recipes) {
 
 function renderPlanScreen() {
     const root = screen('Day Planner');
+    prependScreenBackButton(root, () => navigateTo('select'));
     let cfg = loadPlanConfig();
 
     // ── Config panel ──────────────────────────────────────────
@@ -4953,7 +4990,7 @@ function renderPlanScreen() {
 
     renderBlocks();
     scheduleAndRender();
-    root.appendChild(backButton('← Back', () => navigateTo('select')));
+    appendScreenBackButton(root, () => navigateTo('select'));
 }
 
 // BUILD INFO
@@ -5003,6 +5040,7 @@ function bootstrap() {
         navigateTo(state.screen, { push: false });
     }
     registerRecipeAgentTools();
+    registerOffline();
 }
 
 const RECIPE_SCREENS = ['select', 'shopping', 'cooking', 'nutrition', 'add-ingredient', 'prep', 'plan'];

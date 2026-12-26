@@ -861,6 +861,10 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     font-size: 20px;
     padding: 16px 32px;
 }
+.start-over-btn.back-top {
+    margin-top: 0;
+    margin-bottom: 16px;
+}
 
 .empty {
     color: #666;
