@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="color-scheme" content="light" />
-        <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'" />
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'" />
         <title>Pull cord slicer amount | Recipes</title>
         <link rel="stylesheet" href="./src/site.css" />
     </head>
@@ -60,15 +60,6 @@
                 </table>
             </div>
         </main>
-        <script type="module">
-            import { readTableTool, registerAgentTools } from './src/site-logic.js';
-            registerAgentTools([
-                readTableTool('read-slice-amounts', 'Read the cord slicer slice counts shown on this chart.', {
-                    row: 'tbody tr',
-                    require: 'slices',
-                    columns: { item: { selector: 'th' }, slices: { selector: 'td' } },
-                }),
-            ]);
-        </script>
+        <script type="module" src="./src/cord-slicer.js"></script>
     </body>
 </html>

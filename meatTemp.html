@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="color-scheme" content="light" />
-        <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'" />
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'" />
         <title>Meat temperature | Recipes</title>
         <link rel="stylesheet" href="./src/site.css" />
     </head>
@@ -97,15 +97,6 @@
                 </table>
             </div>
         </main>
-        <script type="module">
-            import { readTableTool, registerAgentTools } from './src/site-logic.js';
-            registerAgentTools([
-                readTableTool('read-meat-temperatures', 'Read the doneness temperatures shown on this chart.', {
-                    row: 'tbody tr',
-                    require: 'temp',
-                    columns: { meat: { selector: 'th' }, temp: { selector: 'td' } },
-                }),
-            ]);
-        </script>
+        <script type="module" src="./src/meat-temp.js"></script>
     </body>
 </html>

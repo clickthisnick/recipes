@@ -4,6 +4,21 @@
     color-scheme: light;
 }
 
+html.tools-home {
+    background: #000;
+    color-scheme: dark;
+}
+html.tools-home body {
+    background: #000;
+    color: #fff;
+}
+html.tools-home a {
+    color: #d3d3d3;
+}
+html.tools-home h1 {
+    font-size: 1.75rem;
+}
+
 body {
     margin: 0;
     padding: 1rem;
