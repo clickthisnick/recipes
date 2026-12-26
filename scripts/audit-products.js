@@ -32,6 +32,9 @@
 // what's on each page — for pulling in a brand-new ingredient's price/nutrition by hand:
 //   node scripts/audit-products.js <url> [<url> ...]
 //
+// Playwright is not a project dependency. Install it only for this manual audit:
+//   npm install --no-save playwright
+//
 // Chrome needs to already be running with its CDP debugging port open:
 //
 //   Headless (no display server, e.g. over SSH/code-server):
@@ -47,7 +50,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require('playwright');
+let chromium;
+try {
+    ({ chromium } = require('playwright'));
+} catch {
+    console.error('playwright is not installed. Run: npm install --no-save playwright');
+    process.exit(1);
+}
 
 const FILE_PATH = path.resolve(__dirname, '../src/file.js');
 const REPORT_PATH = path.resolve(__dirname, 'audit-report.md');

@@ -1,5 +1,7 @@
-// Before/after UI snapshot harness (not run in CI).
+// Before/after UI snapshot harness (not run in CI). Playwright is not a
+// project dependency; install it only when you need a snapshot run:
 //
+//   npm install --no-save playwright
 //   npx playwright install webkit
 //   SNAP_DIR=/tmp/snap-before node tests/snapshot.mjs     # on main
 //   SNAP_DIR=/tmp/snap-after  node tests/snapshot.mjs     # on your branch
@@ -34,7 +36,13 @@ if (process.argv[2] === '--compare') {
     process.exit(diffs ? 1 : 0);
 }
 
-const { webkit } = await import('playwright');
+let webkit;
+try {
+    ({ webkit } = await import('playwright'));
+} catch {
+    console.error('playwright is not installed. Run: npm install --no-save playwright && npx playwright install webkit');
+    process.exit(1);
+}
 const out = process.env.SNAP_DIR || '/tmp/snap';
 mkdirSync(out, { recursive: true });
 const port = Number(process.env.SNAP_PORT || 3917);

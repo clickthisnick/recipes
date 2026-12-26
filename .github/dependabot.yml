@@ -3,9 +3,14 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - '*'
       npm:
+        applies-to: version-updates
         patterns:
           - '*'
   - package-ecosystem: github-actions
@@ -13,6 +18,11 @@ updates:
     schedule:
       interval: weekly
     groups:
+      github-actions-security:
+        applies-to: security-updates
+        patterns:
+          - '*'
       github-actions:
+        applies-to: version-updates
         patterns:
           - '*'

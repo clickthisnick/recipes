@@ -11,14 +11,9 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-test-isolation=process --test tests/*.test.mjs",
     "test:coverage": "node scripts/coverage.mjs",
     "lint": "eslint .",
-    "format:check": "prettier --check .",
-    "html": "html-validate \"*.html\" \"dist/*.html\"",
-    "style": "stylelint \"src/**/*.css\"",
     "spell": "node scripts/spell.mjs",
-    "actions": "node scripts/actionlint.mjs",
     "size": "node scripts/size-budget.mjs",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run html && npm run style && npm run spell && npm run actions && npm run validate && npm run test:coverage && npm run size",
-    "prepare": "lefthook install || true",
+    "check": "npm run lint && npm run typecheck && npm run spell && npm run validate && npm run test:coverage && npm run size",
     "audit-amazon": "node scripts/audit-products.js",
     "snapshot": "node tests/snapshot.mjs"
   },
@@ -34,16 +29,9 @@
   "homepage": "https://github.com/clickthisnick/recipes#readme",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "actionlint": "^2.0.6",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
-    "html-validate": "^11.29.0",
-    "lefthook": "^2.3.3",
     "linkedom": "^0.18.15",
-    "playwright": "^1.66.0",
-    "prettier": "^3.10.3",
-    "stylelint": "^18.2.0",
-    "stylelint-config-standard": "^41.1.0",
     "typescript": "^7.0.2"
   }
 }

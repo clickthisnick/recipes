@@ -15,7 +15,7 @@ The recipe app is [main.html](http://localhost:3000/main.html). Open a single re
 
 There is no build step. Browsers run `src/file.js` as written; its types live in JSDoc comments and `npm run typecheck` checks them with `tsc --noEmit`.
 
-`npm run audit-amazon` checks Amazon prices. It needs Chrome already listening on the debugging port described in `scripts/audit-products.js`. It does not run in CI.
+`npm run audit-amazon` checks Amazon prices. It needs Chrome already listening on the debugging port described in `scripts/audit-products.js`, plus Playwright (`npm install --no-save playwright`). It does not run in CI. `npm run snapshot` is the same kind of manual browser harness and also needs Playwright.
 
 ## Tools
 
