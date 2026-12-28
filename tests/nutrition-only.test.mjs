@@ -15,6 +15,5 @@ test('nutrition can log a recipe without opening cooking, including a half servi
     add.click();
     document.querySelector('[data-testid="nutrition-remove-scrambled-eggs"]').click();
     assert.equal(document.querySelector('[data-testid="nutrition-servings-scrambled-eggs"]').textContent, '×0.5');
-    document.querySelector('[data-testid="log-recipe-scrambled-eggs"]').click();
-    assert.match(document.body.textContent, /Scrambled Eggs/);
+    assert.match(document.querySelector('[data-testid="nutrition-main-table"]').textContent, /Scrambled Eggs/);
 });

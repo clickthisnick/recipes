@@ -145,12 +145,7 @@ p = await open('/main.html');
 await selectRecipes(p, ['quinoa-falafel', 'blueprint-smoothie', 'blueprint-smoothie']);
 await tid(p, 'open-nutrition').click();
 await snap(p, '08-nutrition');
-await p
-    .locator('.nutrition-recipe-header')
-    .first()
-    .click({ position: { x: 5, y: 5 } });
-await p.locator('.nutrition-ingredient-toggle').first().click();
-await p.locator('.nutrition-eaten-btn').nth(1).click();
+await p.locator('[data-testid="nutrition-advanced"] summary').click();
 await snap(p, '09-nutrition-expanded');
 await tid(p, 'nutrition-recipe-search').fill('egg');
 await snap(p, '10-nutrition-search');
@@ -242,7 +237,7 @@ for (const page of [
 
 p = await open('/main.html#nutrition');
 await snap(p, '30-tracker');
-await tid(p, 'food-search').fill('collagen');
+await tid(p, 'nutrition-recipe-search').fill('collagen');
 await snap(p, '31-tracker-table');
 await p.close();
 
