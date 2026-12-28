@@ -163,7 +163,7 @@ test('cooking screen covers wash, uncheck, servings, timers, wake lock, voice, a
             return this;
         },
     });
-    assert.ok(labels.some((label) => /3 cups Macadamia Nut Milk/.test(label)));
+    assert.ok(labels.some((label) => /3½ cups Macadamia Nut Milk/.test(label)));
 
     startOver();
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();

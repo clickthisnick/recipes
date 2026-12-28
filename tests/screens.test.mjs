@@ -126,6 +126,8 @@ test('the recipe screens render from the select list through cooking', async () 
             `Write today's date: ${app.formatTodayDate()} on the Macadamia Nut Milk bottle with a Sharpie`,
         ),
     );
+    assert.match(document.body.textContent, /1¾ cups Macadamia Nut Milk/);
+    assert.match(document.body.textContent, /1 inch of headspace/);
 
     const cookRecipe = (id, query) => {
         startOver();
@@ -231,9 +233,19 @@ test('the recipe screens render from the select list through cooking', async () 
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
     open('start-cooking');
-    assert.match(document.body.textContent, /6 Eggs/);
-    assert.match(document.body.textContent, /3 tsp Extra Virgin Olive Oil/);
+    assert.match(document.body.textContent, /3 Eggs/);
+    assert.equal(document.body.textContent.includes('6 Eggs'), false);
+    assert.match(document.body.textContent, /1½ tsp Extra Virgin Olive Oil/);
     back();
     assert.match(heading(), /Recipes/);
     assert.equal(document.querySelectorAll('.recipe-btn.selected').length, 1);
+
+    startOver();
+    document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
+    document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
+    open('start-cooking');
+    assert.match(document.body.textContent, /3½ cups Macadamia Nut Milk/);
+    document.querySelector('[data-testid="cook-add-blueprint-smoothie"]').click();
+    assert.match(document.querySelector('[data-testid="cook-servings-blueprint-smoothie"]').textContent, /×3/);
+    back();
 });

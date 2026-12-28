@@ -193,6 +193,7 @@ export function cheapestListing(product) {
  * @property {number} [perishableDays] days the prepped item keeps in the fridge
  * @property {number} [sortOrder] overrides alphabetical sort among recipes that both define it
  * @property {boolean} [hidden] excluded from the default recipe list; still reachable by search or "Show hidden"
+ * @property {boolean} [scalable] cooking, shopping, and prep multiply with servings; default false
  */
 
 /**
@@ -316,6 +317,7 @@ const state = {
     recipes:           /** @type {Map<string, Recipe>} */ (new Map()),
     bundles:           /** @type {Map<string, RecipeBundle>} */ (new Map()),
     selectedRecipeIds: /** @type {string[]} */ ([]),
+    nutritionServings: /** @type {Record<string, number>} */ ({}),
     timers:            /** @type {Map<number, number>} */ (new Map()),
     ringingAlarms:     /** @type {Map<number, number>} */ (new Map()),
     gateRunCounts:     /** @type {Map<number, number>} */ (new Map()),
@@ -1483,16 +1485,50 @@ export function registerRecipe(recipe) {
 
 /** @param {string} id @returns {Recipe | undefined} */
 export function recipeById(id) {
-    return state.recipes.get(id);
+    return state.recipes.get(resolveRecipeRef(id).id);
 }
 
 /**
  * @param {Recipe} recipe
- * @param {{ planMinutes?: number; portable?: boolean; prepMinutes?: number; perishableDays?: number; sortOrder?: number; hidden?: boolean }} opts
+ * @param {{ planMinutes?: number; portable?: boolean; prepMinutes?: number; perishableDays?: number; sortOrder?: number; hidden?: boolean; scalable?: boolean }} opts
  * @returns {Recipe}
  */
 function withPlan(recipe, opts) {
     return Object.assign(recipe, opts);
+}
+
+/** Old ids that still resolve, with the serving count they used to mean. */
+const RECIPE_ID_ALIASES = /** @type {Record<string, { id: string, servings: number }>} */ ({
+    'blueprint-smoothie-nuwave': { id: 'blueprint-smoothie', servings: 2 },
+});
+
+/**
+ * @param {string} recipeId
+ * @returns {{ id: string, servings: number }}
+ */
+function resolveRecipeRef(recipeId) {
+    return RECIPE_ID_ALIASES[recipeId] ?? { id: recipeId, servings: 1 };
+}
+
+/**
+ * @param {unknown[]} ids
+ * @returns {string[]}
+ */
+function expandSelectedIds(ids) {
+    /** @type {string[]} */
+    const out = [];
+    for (const raw of ids) {
+        if (typeof raw !== 'string') continue;
+        const ref = resolveRecipeRef(raw);
+        if (!state.recipes.has(ref.id)) continue;
+        const recipe = state.recipes.get(ref.id);
+        const copies = recipe?.scalable ? ref.servings : 1;
+        for (let n = 0; n < copies; n++) {
+            if (!recipe?.scalable && out.includes(ref.id)) break;
+            out.push(ref.id);
+        }
+    }
+    return out;
 }
 
 /**
@@ -1543,7 +1579,43 @@ function countBy(ids) {
  * @returns {number}
  */
 export function getServings(recipeId) {
-    return state.selectedRecipeIds.filter(id => id === recipeId).length;
+    const id = resolveRecipeRef(recipeId).id;
+    return state.selectedRecipeIds.filter(selected => selected === id).length;
+}
+
+/**
+ * Servings used for cooking, shopping, and prep. Non-scalable recipes stay at 1×.
+ * @param {string} recipeId
+ * @returns {number}
+ */
+export function getCookServings(recipeId) {
+    const id = resolveRecipeRef(recipeId).id;
+    const count = getServings(id);
+    if (!count) return 0;
+    return state.recipes.get(id)?.scalable ? count : 1;
+}
+
+/**
+ * Servings used on the Nutrition screen. Independent of cooking, and may be fractional.
+ * @param {string} recipeId
+ * @returns {number}
+ */
+export function getNutritionServings(recipeId) {
+    const id = resolveRecipeRef(recipeId).id;
+    const stored = state.nutritionServings[id];
+    if (Number.isFinite(stored) && stored > 0) return stored;
+    return getCookServings(id);
+}
+
+/**
+ * @param {string} recipeId
+ * @param {number} value
+ */
+function setNutritionServings(recipeId, value) {
+    const id = resolveRecipeRef(recipeId).id;
+    if (!getServings(id)) return;
+    state.nutritionServings[id] = Math.max(0.5, Math.round(value * 2) / 2);
+    saveAppState();
 }
 
 
@@ -1702,7 +1774,7 @@ function buildCookingPlan(recipes) {
 function buildShoppingList() {
     const combined = /** @type {Map<string, Ingredient>} */ (new Map());
     getSelectedRecipes().forEach((recipe) => {
-        const servings = getServings(recipe.id);
+        const servings = getCookServings(recipe.id);
         for (const ingredient of stepIngredients(recipe.steps)) {
             if (isComposite(ingredient)) continue;
             const key      = `${ingredient.name}-${ingredient.unit?.name ?? ''}${ingredient.defaultVariant ?? ''}`;
@@ -2132,14 +2204,23 @@ function backButton(label, onClick) {
 
 /** @param {string} recipeId */
 function addServing(recipeId) {
-    state.selectedRecipeIds.push(recipeId);
+    const ref = resolveRecipeRef(recipeId);
+    const recipe = state.recipes.get(ref.id);
+    if (!recipe) return;
+    const copies = recipe.scalable ? ref.servings : 1;
+    for (let n = 0; n < copies; n++) {
+        if (!recipe.scalable && getServings(ref.id) >= 1) break;
+        state.selectedRecipeIds.push(ref.id);
+    }
     saveAppState();
 }
 
 /** @param {string} recipeId */
 function removeServing(recipeId) {
-    const idx = state.selectedRecipeIds.lastIndexOf(recipeId);
+    const id = resolveRecipeRef(recipeId).id;
+    const idx = state.selectedRecipeIds.lastIndexOf(id);
     if (idx !== -1) state.selectedRecipeIds.splice(idx, 1);
+    if (!getServings(id)) delete state.nutritionServings[id];
     saveAppState();
 }
 
@@ -2264,7 +2345,11 @@ function renderRecipeList() {
                     class: 'bundle-btn', testid: `bundle-${bundle.id}`, text: bundle.name,
                     on: {
                         click: () => {
-                            for (const id of bundle.recipeIds) addServing(id);
+                            for (const id of bundle.recipeIds) {
+                                const recipe = state.recipes.get(resolveRecipeRef(id).id);
+                                if (recipe && !recipe.scalable && getServings(recipe.id) >= 1) continue;
+                                addServing(id);
+                            }
                             unlockAudioContext();
                             refreshSelect();
                         },
@@ -2286,14 +2371,16 @@ function renderRecipeList() {
         if (groupName) root.appendChild(h('h2', { text: groupName, class: 'group-heading' }));
 
         groupRecipes.forEach((recipe) => {
-            const count = getServings(recipe.id);
+            const count = getCookServings(recipe.id) || getServings(recipe.id);
             const btn = h('button', {
                 class: 'recipe-btn', testid: `recipe-${recipe.id}`,
                 on: {
                     click: () => {
                         addServing(recipe.id);
                         unlockAudioContext();
-                        announce(`Added a serving of ${recipe.name}. ${getServings(recipe.id)} selected.`);
+                        announce(recipe.scalable
+                            ? `Added a serving of ${recipe.name}. ${getCookServings(recipe.id)} selected.`
+                            : `Selected ${recipe.name}.`);
                         refreshSelect();
                     },
                 },
@@ -2310,7 +2397,9 @@ function renderRecipeList() {
                     click: (ev) => {
                         ev.stopPropagation();
                         removeServing(recipe.id);
-                        announce(`Removed a serving of ${recipe.name}. ${getServings(recipe.id)} selected.`);
+                        announce(recipe.scalable
+                            ? `Removed a serving of ${recipe.name}. ${getCookServings(recipe.id)} selected.`
+                            : `Removed ${recipe.name}.`);
                         refreshSelect();
                     },
                 },
@@ -2620,7 +2709,7 @@ function applyTrackerPreset(items) {
 /** @param {string} recipeId */
 function logRecipeToTracker(recipeId) {
     const recipe = state.recipes.get(recipeId);
-    const quantity = Math.max(1, getServings(recipeId) || 1);
+    const quantity = Math.max(0.5, getNutritionServings(recipeId) || 1);
     addTrackerFood(`recipe:${recipeId}`, quantity);
     announce(`Logged ${recipe?.name ?? recipeId} to today's food log.`);
 }
@@ -2885,6 +2974,15 @@ function renderNutritionScreen() {
     const recipes = getSelectedRecipes();
 
     if (recipes.length === 0) {
+        root.append(
+            h('h2', { text: 'Add a recipe', class: 'group-heading' }),
+            ...searchField('nutrition-recipe-search', 'Search recipes to add', 'Recipe name', nutritionAddRecipeQuery, (value) => {
+                nutritionAddRecipeQuery = value;
+                renderNutritionAddRecipeList();
+            }),
+            h('div', { id: 'nutrition-add-recipe-list' }),
+        );
+        renderNutritionAddRecipeList();
         appendAddIngredientButton(root);
         root.append(createBackButton());
         return;
@@ -2892,7 +2990,7 @@ function renderNutritionScreen() {
 
     const perRecipe = recipes.map(r => ({
         recipe:    r,
-        servings:  getServings(r.id),
+        servings:  getNutritionServings(r.id),
         nutrition: recipeNutrition(r),
     }));
 
@@ -2967,9 +3065,10 @@ function renderNutritionScreen() {
      * @param {string} text
      * @param {string} hidden
      * @param {() => void} onClick
+     * @param {string} [testid]
      */
-    const headerButton = (cls, text, hidden, onClick) => h('button', {
-        class: cls, text,
+    const headerButton = (cls, text, hidden, onClick, testid) => h('button', {
+        class: cls, text, testid,
         on: { click: (ev) => { ev.stopPropagation(); onClick(); renderNutritionScreen(); } },
     }, srOnly(hidden));
 
@@ -2985,11 +3084,11 @@ function renderNutritionScreen() {
         const caret = h('span', { class: 'nutrition-caret', text: isExpanded ? '▾' : '▸' });
         const header = h('div', { class: 'nutrition-recipe-header' },
             caret,
-            h('span', { class: 'nutrition-recipe-name', text: servings > 1 ? `${recipe.name} ×${servings}` : recipe.name }),
+            h('span', { class: 'nutrition-recipe-name', text: servings === 1 ? recipe.name : `${recipe.name} ×${servings}` }),
             h('div', { class: 'nutrition-serving-controls' },
-                headerButton('nutrition-serving-btn', '−', `Remove one serving of ${recipe.name}`, () => removeServing(recipe.id)),
-                h('span', { class: 'nutrition-serving-count', text: `×${servings}` }),
-                headerButton('nutrition-serving-btn', '+', `Add a serving of ${recipe.name}`, () => addServing(recipe.id)),
+                headerButton('nutrition-serving-btn', '−', `Remove half a serving of ${recipe.name}`, () => setNutritionServings(recipe.id, servings - 0.5), `nutrition-remove-${recipe.id}`),
+                h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `nutrition-servings-${recipe.id}` }),
+                headerButton('nutrition-serving-btn', '+', `Add half a serving of ${recipe.name}`, () => setNutritionServings(recipe.id, servings + 0.5), `nutrition-add-${recipe.id}`),
             ),
             headerButton('nutrition-eaten-btn', isRecipeExcluded ? '○' : '✓',
                 isRecipeExcluded ? `Include ${recipe.name} in totals` : `Exclude ${recipe.name} from totals`,
@@ -3354,7 +3453,7 @@ export function safeToWashTools(steps, isDone = isCookStepDone, washed = washedT
  */
 export function scaledStepIngredientLabels(step) {
     const recipe = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
-    const servings = step.recipeId ? getServings(step.recipeId) || 1 : 1;
+    const servings = step.recipeId ? getCookServings(step.recipeId) || 1 : 1;
     /** @type {Ingredient[]} */
     const matched = [...(step.ingredients ?? [])];
     if (recipe) {
@@ -3713,7 +3812,7 @@ function renderCookingScreen() {
             lastRecipeId = step.recipeId;
             const recipe = state.recipes.get(step.recipeId);
             if (recipe) {
-                const servings = getServings(recipe.id);
+                const servings = getCookServings(recipe.id);
                 const badge = h('span', { class: 'cook-time-badge' });
 
                 const calculatedSecs = recipeCookSeconds(recipe);
@@ -3732,6 +3831,17 @@ function renderCookingScreen() {
 
                 root.appendChild(h('div', { class: 'recipe-title-row' },
                     h('h2', { text: servings > 1 ? `${recipe.name} ×${servings}` : recipe.name }),
+                    recipe.scalable && h('div', { class: 'nutrition-serving-controls' },
+                        h('button', {
+                            class: 'nutrition-serving-btn', text: '−', testid: `cook-remove-${recipe.id}`,
+                            on: { click: () => { removeServing(recipe.id); if (getServings(recipe.id)) renderCookingScreen(); else navigateTo('select'); } },
+                        }, srOnly(`Remove one serving of ${recipe.name}`)),
+                        h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `cook-servings-${recipe.id}` }),
+                        h('button', {
+                            class: 'nutrition-serving-btn', text: '+', testid: `cook-add-${recipe.id}`,
+                            on: { click: () => { addServing(recipe.id); renderCookingScreen(); } },
+                        }, srOnly(`Add one serving of ${recipe.name}`)),
+                    ),
                     badge, createSoundTestPanel(), createCopyButton(recipe.id),
                     h('button', {
                         class: 'suggestion-add-btn', testid: `log-recipe-${recipe.id}`, text: 'Log this recipe',
@@ -3857,7 +3967,7 @@ function applyLock(panel, step) {
 // STEP RENDERING
 /** @param {Step} step */
 function scaledStepText(step) {
-    const servings = step.recipeId ? getServings(step.recipeId) : 1;
+    const servings = step.recipeId ? getCookServings(step.recipeId) : 1;
     if (!(servings > 1) || !step.ingredients?.length) return step.text;
     let text = step.text;
     for (const ing of step.ingredients) {
@@ -4116,6 +4226,7 @@ function skipTimer(step, panel, onDone) {
 function saveAppState() {
     storageSet(APP_STATE_KEY, JSON.stringify({
         selectedRecipeIds: state.selectedRecipeIds,
+        nutritionServings: state.nutritionServings,
         screen: state.screen,
         cookingDone: [...cookingDone],
         cookingSkipped: [...cookingSkipped],
@@ -4131,7 +4242,16 @@ function loadAppState() {
     try {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.selectedRecipeIds)) {
-            state.selectedRecipeIds = parsed.selectedRecipeIds.filter(/** @param {unknown} id */ (id) => typeof id === 'string' && state.recipes.has(id));
+            state.selectedRecipeIds = expandSelectedIds(parsed.selectedRecipeIds);
+        }
+        if (parsed.nutritionServings && typeof parsed.nutritionServings === 'object') {
+            state.nutritionServings = {};
+            for (const [id, value] of Object.entries(parsed.nutritionServings)) {
+                const resolved = resolveRecipeRef(id).id;
+                if (state.recipes.has(resolved) && Number.isFinite(value) && value > 0) {
+                    state.nutritionServings[resolved] = Math.max(0.5, Math.round(Number(value) * 2) / 2);
+                }
+            }
         }
         if (Array.isArray(parsed.cookingDone)) parsed.cookingDone.forEach(/** @param {number} id */ (id) => cookingDone.add(id));
         if (Array.isArray(parsed.cookingSkipped)) parsed.cookingSkipped.forEach(/** @param {number} id */ (id) => cookingSkipped.add(id));
@@ -4163,6 +4283,7 @@ function goBack() {
 
 function clearRecipeSelection() {
     state.selectedRecipeIds = [];
+    state.nutritionServings = {};
     cookingDone.clear();
     cookingSkipped.clear();
     cookingTimers.clear();
@@ -4689,7 +4810,7 @@ function renderPrepScreen() {
 
     let anyFound = false;
     getSelectedRecipes().filter(r => !r.adhoc).forEach(recipe => {
-        const count = getServings(recipe.id);
+        const count = getCookServings(recipe.id);
         const prepSteps = [...walkSteps(recipe.steps)].filter(s => s.prep);
         if (prepSteps.length === 0) return;
         anyFound = true;
@@ -4705,7 +4826,7 @@ function renderPrepScreen() {
                 step.ingredients && step.ingredients.length > 0 && h('div', {
                     class: 'prep-step-ingredients',
                     text: step.ingredients.map((ing) => formatIngredient(/** @type {Ingredient} */ ({
-                        ...ing, quantity: (ing.quantity ?? 0) * getServings(step.recipeId ?? ''),
+                        ...ing, quantity: (ing.quantity ?? 0) * (getCookServings(step.recipeId ?? '') || 1),
                     }))).join(', '),
                 }),
             );
@@ -4995,8 +5116,9 @@ function bootstrap() {
     const openTracker = trackerHashWantsOpen() || (itemsInUrl && (trackerFromUrl || trackerPendingUrl));
     if (openTracker) {
         navigateTo('nutrition');
-    } else if (recipeIdFromURL && state.recipes.has(recipeIdFromURL)) {
-        state.selectedRecipeIds = [recipeIdFromURL];
+    } else if (recipeIdFromURL && state.recipes.has(resolveRecipeRef(recipeIdFromURL).id)) {
+        const ref = resolveRecipeRef(recipeIdFromURL);
+        state.selectedRecipeIds = Array(state.recipes.get(ref.id)?.scalable ? ref.servings : 1).fill(ref.id);
         unlockAudioContext();
         navigateTo('cooking');
     } else {
@@ -5033,8 +5155,8 @@ function registerRecipeAgentTools() {
             inputSchema: { type: 'object', properties: {} },
             execute() {
                 return {
-                    selected: [...countBy(state.selectedRecipeIds)].map(([id, servings]) => ({
-                        id, name: state.recipes.get(id)?.name ?? id, servings,
+                    selected: [...countBy(state.selectedRecipeIds)].map(([id]) => ({
+                        id, name: state.recipes.get(id)?.name ?? id, servings: getCookServings(id), nutritionServings: getNutritionServings(id),
                     })),
                 };
             },
@@ -5050,11 +5172,11 @@ function registerRecipeAgentTools() {
             },
             /** @param {any} input */
             execute(input) {
-                const recipe = typeof input?.recipeId === 'string' ? state.recipes.get(input.recipeId) : undefined;
+                const recipe = typeof input?.recipeId === 'string' ? state.recipes.get(resolveRecipeRef(input.recipeId).id) : undefined;
                 if (!recipe) return { error: 'Unknown recipe id. Call search-recipes first.' };
-                addServing(recipe.id);
+                addServing(input.recipeId);
                 render();
-                return { recipeId: recipe.id, name: recipe.name, servings: getServings(recipe.id) };
+                return { recipeId: recipe.id, name: recipe.name, servings: getCookServings(recipe.id) };
             },
             annotations: { readOnlyHint: false },
         },
@@ -5072,7 +5194,7 @@ function registerRecipeAgentTools() {
                 if (getServings(input.recipeId) === 0) return { error: 'That recipe has no selected servings.' };
                 removeServing(input.recipeId);
                 render();
-                return { recipeId: input.recipeId, servings: getServings(input.recipeId) };
+                return { recipeId: resolveRecipeRef(input.recipeId).id, servings: getCookServings(input.recipeId) };
             },
             annotations: { readOnlyHint: false },
         },
@@ -7665,12 +7787,11 @@ export const i = {
 };
 
 // RECIPES
-const blueprintSmoothie = withPlan(createRecipe('blueprint-smoothie', 'Blueprint Smoothie (Nutribullet, 1 serving)', (() => {
+const blueprintSmoothie = withPlan(createRecipe('blueprint-smoothie', 'Blueprint Smoothie', (() => {
         const mixer = e.bulletMixer();
-        const bag = e.siliconeBag('OXO silicone bag');
         const knife = e.knife();
         const board = e.cuttingBoard();
-        const MACADAMIA_MILK = i.macadamiaNutMilk(1.5, u.cup);
+        const MACADAMIA_MILK = i.macadamiaNutMilk(1.75, u.cup);
         const MACADAMIA_NUT  = i.macadamiaNut(0.25, u.cup);
         const CHERRY         = i.cherry(3, u.unit);
         const BERRY_BLEND    = i.antiOxidantBerryBlend(0.5, u.cup);
@@ -7689,7 +7810,7 @@ const blueprintSmoothie = withPlan(createRecipe('blueprint-smoothie', 'Blueprint
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
 
-        s(info(`One ${bag.name} is one serving of produce only. For the week, repeat the tray-freeze and flat-bag steps once per smoothie. Keep ${formatIngredient(MACADAMIA_NUT)}, ${formatIngredient(NIBS)}, ${formatIngredient(CHIA)}, and ${formatIngredient(HEMP)} out of the freezer, pre-portioned into a small pantry jar, one serving per jar.`));
+        s(info(`Use ${formatIngredient(MACADAMIA_MILK)} (1.75–2 cups liquid) so chia does not gel the smoothie into pudding overnight. Batch-blend ×4 or ×5, pour into single-serve jars with about 1 inch of headspace, freeze, and move one jar to the fridge overnight to thaw. Shake and drink, with no daily blending. Or blend fresh from pre-mixed dry ingredients plus loose frozen berries and cherries. Keep ${formatIngredient(MACADAMIA_NUT)}, ${formatIngredient(NIBS)}, ${formatIngredient(CHIA)}, and ${formatIngredient(HEMP)} pre-portioned in a pantry jar.`));
         s(prepOnly(`Slice ${formatIngredient(BANANA)}`, {
             ingredients: [BANANA], equipment: [knife.name, board.name],
         }));
@@ -7699,44 +7820,21 @@ const blueprintSmoothie = withPlan(createRecipe('blueprint-smoothie', 'Blueprint
         s(prepOnly(`Chop ${formatIngredient(CELERY)} into about ½-inch pieces`, {
             ingredients: [CELERY], equipment: [knife.name, board.name],
         }));
-        s(prepOnly(`Line a sheet pan with parchment and spread ${formatIngredient(BANANA)}, ${formatIngredient(CHERRY)}, and ${formatIngredient(BERRY_BLEND)} in a single layer so the pieces do not touch`, {
-            ingredients: [BANANA, CHERRY, BERRY_BLEND], equipment: ['sheet pan'],
-        }));
-        const freezeTray = Timer.set(1, 'h', 'Freeze the fruit on the tray until the pieces are firm and separate', {
-            equipment: ['sheet pan'], ingredients: [BANANA, CHERRY, BERRY_BLEND],
-        });
-        freezeTray.prep = true;
-        freezeTray.prepOnly = true;
-        s(freezeTray);
-        const bagPrep = bag.add(FROZEN_PACK);
-        bagPrep.prep = true;
-        bagPrep.prepOnly = true;
-        s(bagPrep);
-        s(prepOnly(`Press the air out of the ${bag.name}, seal it, and freeze it flat`, {
-            equipment: [bag.name],
+        s(prepOnly(`For batch prep, freeze ${formatIngredient(BANANA)}, ${formatIngredient(CHERRY)}, ${formatIngredient(BERRY_BLEND)}, ${formatIngredient(KALE)}, ${formatIngredient(SPINACH)}, and ${formatIngredient(CELERY)} loose, or blend now and freeze in jars`, {
+            ingredients: [BANANA, CHERRY, BERRY_BLEND, KALE, SPINACH, CELERY],
         }));
 
         s(mixer.add([MACADAMIA_MILK, MACADAMIA_NUT, LEMON, NIBS, CHIA, HEMP, VANILLA]));
         s(mixer.mix());
-        s(instruction(`Snap the flat ${bag.name} apart by hand so the frozen pack breaks into pieces`, {
-            equipment: [bag.name],
-        }));
-        s(bag.transfer(mixer, FROZEN_PACK));
-        s(Timer.set(4, 'm', 'Let the frozen pack sit in the cup (3–5 min)', { equipment: [mixer.name] }));
+        s(mixer.add(FROZEN_PACK));
+        s(Timer.set(4, 'm', 'Let the frozen fruit sit in the cup (3–5 min)', { equipment: [mixer.name] }));
         s(mixer.mix());
 
         return steps;
-    })(), undefined, 8), { planMinutes: 8, portable: false, prepMinutes: 75 });
-
-// Doubled from the single. Id and Nuwave title stay. The old 2x also used two bags and a 90s Nut Milk setting.
-const blueprintSmoothie2x = scale(blueprintSmoothie, 2, {
-    id: 'blueprint-smoothie-nuwave',
-    name: 'Blueprint Smoothie (Nuwave) (x2)',
-});
+    })(), undefined, 8), { planMinutes: 8, portable: false, prepMinutes: 15, scalable: true });
 
 registerGroup('Breakfast', [
     blueprintSmoothie,
-    blueprintSmoothie2x,
     withPlan(createRecipe('instant-oatmeal-maple-brown-sugar', 'Instant Oatmeal (Maple & Brown Sugar, Lower Sugar)', (() => {
         const bowl   = e.bowl();
         const kettle = e.kettle();
@@ -7755,7 +7853,7 @@ registerGroup('Breakfast', [
         s(Timer.set(60, 's', 'Let sit', { equipment: [bowl.name] }));
 
         return steps;
-    })()), { planMinutes: 5, portable: false }),
+    })()), { planMinutes: 5, portable: false, scalable: true }),
     withPlan(createRecipe('scrambled-eggs', 'Scrambled Eggs (NuWave, Stainless Steel)', (() => {
         const bowl = e.bowl();
         const pan  = e.pan();

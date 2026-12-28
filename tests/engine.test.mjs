@@ -321,46 +321,30 @@ function firstIngredient(recipe, name) {
     throw new Error(`missing ${name}`);
 }
 
-test('the nuwave smoothie is the 1x recipe with every quantity doubled', () => {
+test('blueprint smoothie is scalable, uses more milk, and keeps the old 2x id as an alias', () => {
     const single = recipeById('blueprint-smoothie');
-    const double = recipeById('blueprint-smoothie-nuwave');
+    const aliased = recipeById('blueprint-smoothie-nuwave');
     assert.ok(single);
-    assert.ok(double);
-    assert.equal(double.name, 'Blueprint Smoothie (Nuwave) (x2)');
-    assert.equal(double.group, 'Breakfast');
-    assert.equal(double.planMinutes, single.planMinutes);
-    assert.equal(double.prepMinutes, single.prepMinutes);
-    assert.equal(double.portable, single.portable);
-    assert.equal(double.estimatedMinutes, single.estimatedMinutes);
+    assert.equal(aliased, single);
+    assert.equal(single.name, 'Blueprint Smoothie');
+    assert.equal(single.group, 'Breakfast');
+    assert.equal(single.scalable, true);
+    assert.equal(recipeById('scrambled-eggs')?.scalable, undefined);
 
-    const singleMilk = firstIngredient(single, 'Macadamia Nut Milk');
-    const doubleMilk = firstIngredient(double, 'Macadamia Nut Milk');
-    assert.equal(singleMilk.quantity, 1.5);
-    assert.equal(doubleMilk.quantity, 3);
-    assert.equal(singleMilk.unit, u.cup);
-    assert.notEqual(singleMilk, doubleMilk);
+    const milk = firstIngredient(single, 'Macadamia Nut Milk');
+    assert.equal(milk.quantity, 1.75);
+    assert.equal(milk.unit, u.cup);
 
-    const singleTotals = ingredientTotals(single);
-    const doubleTotals = ingredientTotals(double);
-    assert.equal(doubleTotals.size, singleTotals.size);
-    for (const [key, qty] of singleTotals) {
-        assert.equal(doubleTotals.get(key), qty * 2, key);
-    }
-
-    const singleText = stepText(single);
-    const doubleText = stepText(double);
-    assert.match(singleText, /1½ cups Macadamia Nut Milk/);
-    assert.match(doubleText, /3 cups Macadamia Nut Milk/);
-    assert.equal(doubleText.includes('1½ cups Macadamia Nut Milk'), false);
-    assert.equal(singleText.includes('1.25'), false);
-    assert.match(singleText, /1 Organic Banana/);
-    assert.match(doubleText, /2 Organic Bananas/);
-    assert.match(singleText, /¼ cup Macadamia Nut/);
-    assert.match(doubleText, /½ cup Macadamia Nut/);
-    assert.match(doubleText, /Macadamia Nut Milk bottle/);
-    assert.equal([...walkSteps(single.steps)].length, [...walkSteps(double.steps)].length);
-    const singleIds = new Set([...walkSteps(single.steps)].map((step) => step.id));
-    for (const step of walkSteps(double.steps)) assert.equal(singleIds.has(step.id), false);
+    const text = stepText(single);
+    assert.match(text, /1¾ cups Macadamia Nut Milk/);
+    assert.match(text, /1 Organic Banana/);
+    assert.match(text, /¼ cup Macadamia Nut/);
+    assert.match(text, /Macadamia Nut Milk bottle/);
+    assert.match(text, /1 inch of headspace/);
+    assert.match(text, /chia does not gel/);
+    assert.equal(text.includes('sheet pan'), false);
+    assert.equal(text.includes('tray-freeze'), false);
+    assert.equal(recipeById('blueprint-smoothie-nuwave')?.id, 'blueprint-smoothie');
 });
 
 test('scale multiplies any recipe, keeps unit text sensible, and leaves non-numeric amounts alone', () => {
