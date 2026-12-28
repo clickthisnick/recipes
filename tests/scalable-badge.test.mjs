@@ -21,4 +21,11 @@ test('Select shows a scalable badge only on recipes that support batch scaling',
     const selected = document.querySelector('[data-testid="recipe-blueprint-smoothie"]');
     assert.ok(selected.querySelector('.scale-badge'));
     assert.equal(selected.querySelector('.count-badge')?.textContent, '×2');
+
+    const lentils = document.querySelector('[data-testid="recipe-ing-black-lentils-induction"]');
+    assert.ok(lentils);
+    assert.equal(document.querySelector('[data-testid="recipe-ing-black-lentils-induction-195g"]'), null);
+    assert.match(lentils.querySelector('.scale-badge').textContent, /3× · Scalable/);
+    lentils.click();
+    assert.equal(document.querySelector('[data-testid="recipe-ing-black-lentils-induction"]').querySelector('.count-badge')?.textContent, '×3');
 });
