@@ -213,6 +213,28 @@ test('the app shell stays well formed and the old URL still redirects', () => {
     assert.match(redirect, /href="\.\.\/main\.html"/);
 });
 
+test('shopping controls avoid common iOS Safari footguns', () => {
+    const main = readFileSync(resolve('main.html'), 'utf8');
+    const css = readFileSync(resolve('src/app.css'), 'utf8');
+    const js = readFileSync(resolve('src/file.js'), 'utf8');
+    assert.match(main, /width=device-width/);
+    assert.match(main, /viewport-fit=cover/);
+    assert.match(main, /initial-scale=1/);
+    assert.doesNotMatch(main, /user-scalable\s*=\s*no/);
+    assert.doesNotMatch(main, /maximum-scale\s*=\s*1/);
+    assert.match(css, /touch-action:\s*manipulation/);
+    assert.match(css, /safe-area-inset-bottom/);
+    assert.doesNotMatch(css, /(?<![\w-])100vh/);
+    assert.match(css, /\.shop-clear-btn[\s\S]*?font-size:\s*16px/);
+    assert.match(css, /\.pantry-toggle[\s\S]*?min-height:\s*44px/);
+    assert.match(css, /\.pantry-unmark/);
+    assert.match(css, /summary[\s\S]*touch-action:\s*manipulation/);
+    assert.match(js, /createElement\('details'\)|h\('details'/);
+    assert.match(js, /h\('summary'/);
+    assert.doesNotMatch(js, /shopping-item[\s\S]{0,200}mouseover/);
+});
+
+
 function fakeField({ valid }) {
     return {
         validity: { valid },
