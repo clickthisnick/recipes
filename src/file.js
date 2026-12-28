@@ -3695,9 +3695,86 @@ function undoLastCookStep() {
 function refreshCookChrome() {
     if (typeof document === 'undefined' || state.screen !== 'cooking') return;
     hideFinishedCookSteps();
+    syncCookScaleControls();
     renderStickyTimerBar();
     renderSafeToWash();
     renderWhileYouWait();
+}
+
+/**
+ * True once this recipe has a completed, skipped, or running cook step or timer.
+ * @param {string} recipeId
+ * @returns {boolean}
+ */
+function recipeHasCookProgress(recipeId) {
+    for (const step of walkSteps(state.cookingPlanSteps)) {
+        if (step.recipeId !== recipeId) continue;
+        if (cookingDone.has(step.id) || cookingSkipped.has(step.id)) return true;
+        if (cookingTimers.has(step.id) || state.timers.has(step.id) || state.ringingAlarms.has(step.id)) return true;
+    }
+    return false;
+}
+
+/**
+ * Interactive scaler before cooking starts; a quiet ×N badge after that when scaled.
+ * @param {Recipe} recipe
+ * @returns {HTMLElement | null}
+ */
+function cookScaleControls(recipe) {
+    if (!recipe.scalable) return null;
+    const servings = getCookServings(recipe.id);
+    if (recipeHasCookProgress(recipe.id)) {
+        if (servings <= 1) return null;
+        return h('span', {
+            class: 'cook-scale-badge',
+            text: `×${servings}`,
+            testid: `cook-servings-${recipe.id}`,
+        });
+    }
+    const allowed = recipeAllowedScales(recipe);
+    const minus = h('button', {
+        class: 'nutrition-serving-btn', text: '−', testid: `cook-remove-${recipe.id}`,
+        on: { click: () => {
+            if (minus.getAttribute('aria-disabled') === 'true') return;
+            removeServing(recipe.id);
+            if (getServings(recipe.id)) renderCookingScreen();
+            else navigateTo('select');
+        } },
+    }, srOnly(`Remove one serving of ${recipe.name}`));
+    const plus = h('button', {
+        class: 'nutrition-serving-btn', text: '+', testid: `cook-add-${recipe.id}`,
+        on: { click: () => {
+            if (plus.getAttribute('aria-disabled') === 'true') return;
+            addServing(recipe.id);
+            renderCookingScreen();
+        } },
+    }, srOnly(`Add one serving of ${recipe.name}`));
+    setStepperDisabled(minus, allowed.length > 0 && servings <= allowed[0]);
+    setStepperDisabled(plus, allowed.length > 0 && servings >= allowed[allowed.length - 1]);
+    return h('div', { class: 'nutrition-serving-controls' },
+        minus,
+        h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `cook-servings-${recipe.id}` }),
+        plus,
+    );
+}
+
+function syncCookScaleControls() {
+    for (const row of document.querySelectorAll('.recipe-title-row[data-recipe-id]')) {
+        const recipeId = row.getAttribute('data-recipe-id');
+        const recipe = recipeId ? state.recipes.get(recipeId) : undefined;
+        if (!recipe?.scalable) continue;
+        const started = recipeHasCookProgress(recipe.id);
+        const servings = getCookServings(recipe.id);
+        const stepper = row.querySelector('.nutrition-serving-controls');
+        const badge = row.querySelector('.cook-scale-badge');
+        const stepperOk = !started && stepper && stepper.querySelector('.nutrition-serving-count')?.textContent === `×${servings}`;
+        const badgeOk = started && (servings <= 1 ? !stepper && !badge : badge?.textContent === `×${servings}` && !stepper);
+        if (stepperOk || badgeOk) continue;
+        stepper?.remove();
+        badge?.remove();
+        const controls = cookScaleControls(recipe);
+        if (controls) row.appendChild(controls);
+    }
 }
 
 /**
@@ -3942,7 +4019,6 @@ function renderCookingScreen() {
             lastRecipeId = step.recipeId;
             const recipe = state.recipes.get(step.recipeId);
             if (recipe) {
-                const servings = getCookServings(recipe.id);
                 const badge = h('span', { class: 'cook-time-badge' });
 
                 const updateBadge = () => {
@@ -3952,40 +4028,9 @@ function renderCookingScreen() {
                 updateBadge();
                 badgeUpdaters.push(updateBadge);
 
-                root.appendChild(h('div', { class: 'recipe-title-row' },
+                root.appendChild(h('div', { class: 'recipe-title-row', attrs: { 'data-recipe-id': recipe.id } },
                     h('h2', { text: recipe.name }),
-                    recipe.scalable && h('div', { class: 'nutrition-serving-controls' },
-                        (() => {
-                            const allowed = recipeAllowedScales(recipe);
-                            const atMin = allowed.length > 0 && servings <= allowed[0];
-                            const minus = h('button', {
-                                class: 'nutrition-serving-btn', text: '−', testid: `cook-remove-${recipe.id}`,
-                                on: { click: () => {
-                                    if (minus.getAttribute('aria-disabled') === 'true') return;
-                                    removeServing(recipe.id);
-                                    if (getServings(recipe.id)) renderCookingScreen();
-                                    else navigateTo('select');
-                                } },
-                            }, srOnly(`Remove one serving of ${recipe.name}`));
-                            setStepperDisabled(minus, atMin);
-                            return minus;
-                        })(),
-                        h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `cook-servings-${recipe.id}` }),
-                        (() => {
-                            const allowed = recipeAllowedScales(recipe);
-                            const atMax = allowed.length > 0 && servings >= allowed[allowed.length - 1];
-                            const plus = h('button', {
-                                class: 'nutrition-serving-btn', text: '+', testid: `cook-add-${recipe.id}`,
-                                on: { click: () => {
-                                    if (plus.getAttribute('aria-disabled') === 'true') return;
-                                    addServing(recipe.id);
-                                    renderCookingScreen();
-                                } },
-                            }, srOnly(`Add one serving of ${recipe.name}`));
-                            setStepperDisabled(plus, atMax);
-                            return plus;
-                        })(),
-                    )));
+                    cookScaleControls(recipe)));
                 root.appendChild(badge);
             }
         }
