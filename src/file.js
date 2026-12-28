@@ -329,8 +329,6 @@ const state = {
     cookingElapsedInterval: /** @type {number | null} */ (null),
     audioUnlocked:     false,
     showHidden:        storageGet(SHOW_HIDDEN_RECIPES_KEY) === 'true',
-    keepAwake:         storageGet('recipe-keep-awake') === 'true',
-    voiceAlerts:       storageGet('recipe-voice-alerts') === 'true',
 };
 
 /** @param {boolean} value */
@@ -2466,6 +2464,7 @@ function renderRecipeList() {
                 },
             },
                 h('span', { text: recipe.name }),
+                recipe.scalable && h('span', { class: 'scale-badge' }, 'Scalable', srOnly('Supports batch scaling')),
                 recipe.hidden && h('span', { class: 'hidden-badge', text: 'hidden' }),
                 count > 1 && h('span', { class: 'count-badge', text: `×${count}` }),
             );
@@ -3516,9 +3515,8 @@ function formatElapsed(seconds) {
     return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
 }
 
-const COOK_AWAKE_KEY = 'recipe-keep-awake';
-const COOK_VOICE_KEY = 'recipe-voice-alerts';
 const IDLE_WAIT_SECONDS = 300;
+const COOK_IDLE_MS = 30 * 60 * 1000;
 
 /** @type {[string, RegExp][]} */
 const TOOL_MATCHERS = [
@@ -3676,28 +3674,15 @@ export function idleWaitActions(steps, isDone = isCookStepDone, isBlocked = isCo
     return actions;
 }
 
-/**
- * @param {string} text
- */
-export function speakTimerDone(text) {
-    if (!state.voiceAlerts) return;
-    const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
-    if (!synth || typeof synth.speak !== 'function') return;
-    try {
-        synth.cancel();
-        synth.speak(new SpeechSynthesisUtterance(text));
-    } catch {
-        // Speech is optional; the beep still plays.
-    }
-}
-
 function wakeLockSupported() {
     return typeof navigator !== 'undefined' && 'wakeLock' in navigator;
 }
 
+function cookSessionActive() {
+    return lastCookActivityAt > 0 && Date.now() - lastCookActivityAt < COOK_IDLE_MS;
+}
 function shouldHoldWakeLock() {
-    if (state.timers.size > 0) return true;
-    return state.screen === 'cooking' && state.keepAwake;
+    return state.timers.size > 0 || (state.screen === 'cooking' && cookSessionActive());
 }
 
 /** @type {Map<number, Step>} */
@@ -3892,42 +3877,10 @@ function fillStepBody(panel, step) {
     panel.appendChild(wrap);
 }
 
-/**
- * @param {boolean} pressed
- * @param {string} label
- * @param {() => void} onClick
- * @returns {HTMLButtonElement}
- */
-function cookToggle(pressed, label, onClick) {
-    return h('button', {
-        class: 'cook-toggle',
-        text: label,
-        attrs: { 'aria-pressed': String(pressed) },
-        on: { click: onClick },
-    });
-}
-
 /** @param {HTMLElement} root */
 function renderCookControls(root) {
     root.appendChild(h('div', { class: 'cook-chrome', id: 'cook-chrome' },
         h('div', { class: 'cook-timer-bar', id: 'cook-timer-bar', attrs: { hidden: '' } }),
-        h('div', { class: 'cook-controls' },
-            ...(wakeLockSupported() ? [cookToggle(state.keepAwake, 'Keep awake', () => {
-                state.keepAwake = !state.keepAwake;
-                storageSet(COOK_AWAKE_KEY, String(state.keepAwake));
-                if (state.keepAwake) acquireWakeLock();
-                else releaseWakeLockIfIdle();
-                const btn = document.querySelector('.cook-toggle');
-                if (btn) btn.setAttribute('aria-pressed', String(state.keepAwake));
-            })] : []),
-            cookToggle(state.voiceAlerts, 'Voice alerts', () => {
-                state.voiceAlerts = !state.voiceAlerts;
-                storageSet(COOK_VOICE_KEY, String(state.voiceAlerts));
-                const buttons = document.querySelectorAll('.cook-toggle');
-                const btn = buttons[buttons.length - 1];
-                if (btn) btn.setAttribute('aria-pressed', String(state.voiceAlerts));
-            }),
-        ),
         h('div', { class: 'cook-strip', id: 'cook-wash', attrs: { hidden: '' } }),
         h('div', { class: 'cook-strip cook-wait', id: 'cook-wait', attrs: { hidden: '' } }),
     ));
@@ -3987,7 +3940,7 @@ function renderCookingScreen() {
     const selected = getSelectedRecipes().filter(r => !r.adhoc);
     state.cookingPlanSteps = buildCookingPlan(selected);
     renderCookControls(root);
-    if (state.keepAwake) acquireWakeLock();
+    beginCookWakeSession();
 
     if (selected.length > 1) {
         const totalSecs      = selected.reduce((s, r) => s + recipeCookSeconds(r), 0);
@@ -4410,6 +4363,7 @@ function stopCountdown(step, panel) {
     const intervalId = state.timers.get(step.id);
     if (intervalId !== undefined) { window.clearInterval(intervalId); state.timers.delete(step.id); }
     releaseWakeLockIfIdle();
+    if (state.screen === 'cooking' && state.timers.size === 0) scheduleCookIdleRelease();
     panel.classList.remove('timer');
 }
 
@@ -4511,27 +4465,54 @@ const SCREEN_TITLES = {
     plan: 'Day planner | Recipes',
 };
 
+const RECIPE_SCREENS = /** @type {Screen[]} */ (['select', 'shopping', 'cooking', 'nutrition', 'add-ingredient', 'prep', 'plan']);
+function screenFromLocation() {
+    if (typeof location === 'undefined') return null;
+    const hash = location.hash;
+    if (hash === '#nutrition' || hash === '#tracker' || hash === '#custom') return 'nutrition';
+    const name = /** @type {Screen} */ (hash.slice(1));
+    if (RECIPE_SCREENS.includes(name)) return name;
+    const params = new URLSearchParams(location.search);
+    const recipeId = params.get('recipe');
+    if (recipeId && state.recipes.has(resolveRecipeRef(recipeId).id)) return 'cooking';
+    return params.has('items') ? 'nutrition' : null;
+}
+
+/** @param {Screen} screen @returns {Screen} */
+function resolveScreen(screen) {
+    if (!RECIPE_SCREENS.includes(screen)) return 'select';
+    if (/^(shopping|cooking|prep|plan)$/.test(screen) && !state.selectedRecipeIds.length) return 'select';
+    if (screen === 'cooking' && !getSelectedRecipes().some((recipe) => !recipe.adhoc)) return 'select';
+    return screen;
+}
+
+/** @param {Screen} screen */
+function urlForScreen(screen) {
+    const params = new URLSearchParams(location.search);
+    if (screen !== 'cooking') params.delete('recipe');
+    const search = params.toString();
+    const hash = screen === 'nutrition' ? (location.hash === '#tracker' || location.hash === '#custom' ? location.hash : '#nutrition')
+        : screen === 'select' ? (/(?:^|[?&])items=/.test(location.search) ? '#select' : '')
+        : `#${screen}`;
+    return `${location.pathname}${search ? `?${search}` : ''}${hash}`;
+}
+
 /** @param {Screen} screen @param {{ push?: boolean }} [opts] */
 function navigateTo(screen, opts = {}) {
+    screen = resolveScreen(screen);
     const leavingCook = state.screen === 'cooking' && screen !== 'cooking';
     state.screen = screen;
     if (typeof document !== 'undefined') document.title = SCREEN_TITLES[screen];
     saveAppState();
-    syncTrackerLocation(opts.push !== false);
-    if (leavingCook) releaseWakeLockIfIdle();
+    syncScreenLocation(opts.push !== false);
+    if (screen === 'cooking') beginCookWakeSession();
+    else if (leavingCook) endCookWakeSession();
     render();
 }
 
-function trackerHashWantsOpen() {
-    const hash = typeof location === 'undefined' ? '' : location.hash;
-    return hash === '#nutrition' || hash === '#tracker' || hash === '#custom';
-}
-
-/** @param {boolean} [push] */
-function syncTrackerLocation(push = false) {
+function syncScreenLocation(push = false) {
     if (typeof history === 'undefined' || typeof history.replaceState !== 'function' || typeof location === 'undefined') return;
-    const hash = state.screen === 'nutrition' ? '#nutrition' : trackerHashWantsOpen() ? '' : location.hash;
-    const next = `${location.pathname}${location.search}${hash || ''}`;
+    const next = urlForScreen(state.screen);
     const current = `${location.pathname}${location.search}${location.hash}`;
     const payload = { screen: state.screen };
     if (!historyReady) {
@@ -4540,7 +4521,17 @@ function syncTrackerLocation(push = false) {
         return;
     }
     if (push && (history.state?.screen !== state.screen || next !== current)) history.pushState(payload, '', next);
-    else if (next !== current) history.replaceState(payload, '', next);
+    else if (next !== current || history.state?.screen !== state.screen) history.replaceState(payload, '', next);
+}
+
+/** @param {Screen | undefined} [hint] */
+function restoreScreenFromHistory(hint) {
+    if (restoringHistory) return;
+    const next = resolveScreen(/** @type {Screen} */ (screenFromLocation() || hint || 'select'));
+    if (next === state.screen) return;
+    restoringHistory = true;
+    navigateTo(next, { push: false });
+    restoringHistory = false;
 }
 
 function loadTrackerSelection() {
@@ -4562,17 +4553,16 @@ function loadTrackerSelection() {
 function persistTrackerSelection() {
     writeTrackerDay(trackerStorage(), trackerDay);
     writeTrackerSelection(trackerStorage(), trackerSelected, trackerDay);
-    syncTrackerLocation(false);
+    syncScreenLocation(false);
 }
 
-// WAKE LOCK
-//
-// Prevents the screen from auto-locking while a timer/gate countdown is running. Without
-// it, the screen sleeps mid-cook, the browser suspends the page's JS (including the
-// countdown's setInterval), and a long timer can silently fail to ring.
+// WAKE LOCK: keep the screen on while a cook timer runs or Cook mode was used recently.
 
 /** @type {WakeLockSentinel | null} */
 let wakeLockSentinel = null;
+let lastCookActivityAt = 0;
+let cookIdleTimer = 0;
+let restoringHistory = false;
 
 /** @returns {Promise<void>} */
 async function acquireWakeLock() {
@@ -4580,9 +4570,7 @@ async function acquireWakeLock() {
     try {
         wakeLockSentinel = await navigator.wakeLock.request('screen');
         wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
-    } catch (err) {
-        console.error('Wake lock request failed:', err);
-    }
+    } catch { /* optional */ }
 }
 
 function releaseWakeLockIfIdle() {
@@ -4591,9 +4579,40 @@ function releaseWakeLockIfIdle() {
     wakeLockSentinel = null;
 }
 
-// The wake lock is auto-released by the browser whenever the document is hidden (e.g. the
-// user switches apps) - if a timer is still running, or Keep awake is on, re-acquire it
-// when the page becomes visible again.
+function scheduleCookIdleRelease() {
+    if (cookIdleTimer) window.clearTimeout(cookIdleTimer);
+    cookIdleTimer = 0;
+    if (state.screen !== 'cooking' || state.timers.size > 0) return;
+    cookIdleTimer = window.setTimeout(() => {
+        cookIdleTimer = 0;
+        releaseWakeLockIfIdle();
+    }, Math.max(0, COOK_IDLE_MS - (Date.now() - lastCookActivityAt)));
+}
+
+function beginCookWakeSession() {
+    if (!cookSessionActive()) lastCookActivityAt = Date.now();
+    scheduleCookIdleRelease();
+    if (shouldHoldWakeLock()) acquireWakeLock();
+}
+
+function endCookWakeSession() {
+    if (cookIdleTimer) window.clearTimeout(cookIdleTimer);
+    cookIdleTimer = 0;
+    releaseWakeLockIfIdle();
+}
+
+function noteCookActivity() {
+    if (state.screen !== 'cooking') return;
+    lastCookActivityAt = Date.now();
+    scheduleCookIdleRelease();
+    if (shouldHoldWakeLock()) acquireWakeLock();
+}
+
+if (typeof window !== 'undefined') {
+    for (const type of ['pointerdown', 'click', 'keydown', 'touchstart', 'scroll']) {
+        window.addEventListener(type, noteCookActivity, { capture: true, passive: true });
+    }
+}
 if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && shouldHoldWakeLock()) acquireWakeLock();
@@ -4928,7 +4947,6 @@ function startAlarm(step, panel, dueAt, onAcknowledge) {
 
     updateDisplay();
     playSound(panel);
-    speakTimerDone(`${scaledStepText(step)} timer done`);
     refreshCookChrome();
 
     const intervalId = window.setInterval(() => {
@@ -5308,35 +5326,25 @@ function bootstrap() {
     document.title = SCREEN_TITLES[state.screen];
     document.addEventListener('click', () => unlockAudioContext(), { once: true });
     window.addEventListener('popstate', (ev) => {
-        const screen = /** @type {Screen | undefined} */ (ev.state?.screen);
-        if (!screen) return;
-        state.screen = screen;
-        document.title = SCREEN_TITLES[screen];
-        saveAppState();
-        render();
+        restoreScreenFromHistory(/** @type {Screen | undefined} */ (ev.state?.screen));
+    });
+    window.addEventListener('hashchange', () => {
+        restoreScreenFromHistory();
     });
 
     loadAppState();
     trackerDay = readTrackerDay(trackerStorage());
     loadTrackerSelection();
     const recipeIdFromURL = getRecipeIdFromURL();
-    const itemsInUrl = typeof location !== 'undefined' && new URLSearchParams(location.search).has('items');
-    const openTracker = trackerHashWantsOpen() || (itemsInUrl && (trackerFromUrl || trackerPendingUrl));
-    if (openTracker) {
-        navigateTo('nutrition');
-    } else if (recipeIdFromURL && state.recipes.has(resolveRecipeRef(recipeIdFromURL).id)) {
+    if (recipeIdFromURL && state.recipes.has(resolveRecipeRef(recipeIdFromURL).id)) {
         const ref = resolveRecipeRef(recipeIdFromURL);
         state.selectedRecipeIds = Array(state.recipes.get(ref.id)?.scalable ? ref.servings : 1).fill(ref.id);
         unlockAudioContext();
-        navigateTo('cooking');
-    } else {
-        navigateTo(state.screen, { push: false });
     }
+    navigateTo(screenFromLocation() || (recipeIdFromURL ? 'cooking' : state.screen), { push: false });
     registerRecipeAgentTools();
     registerOffline();
 }
-
-const RECIPE_SCREENS = ['select', 'shopping', 'cooking', 'nutrition', 'add-ingredient', 'prep', 'plan'];
 
 function registerRecipeAgentTools() {
     registerAgentTools([

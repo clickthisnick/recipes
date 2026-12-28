@@ -16,8 +16,8 @@ for (const key of [
 ]) {
     if (window[key]) globalThis[key] = window[key];
 }
-window.setTimeout = (fn) => {
-    fn();
+window.setTimeout = (fn, ms) => {
+    if (!ms || ms < 1000) fn();
     return 1;
 };
 window.clearTimeout = () => {};
@@ -26,13 +26,20 @@ window.clearInterval = () => {};
 window.location = { origin: 'http://localhost:3000', pathname: '/main.html', search: '', hash: '' };
 window.history = {
     state: null,
-    replaceState(state) {
+    replaceState(state, _title, url) {
         this.state = state;
+        if (!url) return;
+        const parsed = new URL(url, window.location.origin);
+        window.location.pathname = parsed.pathname;
+        window.location.search = parsed.search;
+        window.location.hash = parsed.hash;
     },
-    pushState(state) {
-        this.state = state;
+    pushState(state, title, url) {
+        this.replaceState(state, title, url);
     },
 };
+globalThis.location = window.location;
+globalThis.history = window.history;
 globalThis.MutationObserver = class {
     observe() {}
     disconnect() {}
@@ -59,20 +66,6 @@ const wakeLock = {
 };
 Object.defineProperty(window.navigator, 'wakeLock', { configurable: true, value: wakeLock });
 Object.defineProperty(globalThis.navigator, 'wakeLock', { configurable: true, value: wakeLock });
-const spoken = [];
-window.speechSynthesis = {
-    cancel() {},
-    speak(utter) {
-        spoken.push(utter.text);
-    },
-};
-window.SpeechSynthesisUtterance = class {
-    constructor(text) {
-        this.text = text;
-    }
-};
-globalThis.SpeechSynthesisUtterance = window.SpeechSynthesisUtterance;
-
 const {
     canonicalTool,
     formatMmSs,
@@ -81,7 +74,6 @@ const {
     matchStepTools,
     safeToWashTools,
     scaledStepIngredientLabels,
-    speakTimerDone,
     timerStep,
     i,
     u,
@@ -147,7 +139,7 @@ test('idle wait actions list wash pills then ready prep steps, capped at 3', () 
     assert.equal(formatMmSs(65), '01:05');
 });
 
-test('cooking screen covers wash, uncheck, servings, timers, wake lock, voice, and wait nudges', async () => {
+test('cooking screen covers wash, uncheck, servings, timers, wake lock, and wait nudges', async () => {
     startOver();
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
@@ -172,19 +164,15 @@ test('cooking screen covers wash, uncheck, servings, timers, wake lock, voice, a
     document.querySelector('[data-testid="start-cooking"]').click();
     assert.match(document.querySelector('h1').textContent, /Cooking/);
 
-    const voice = [...document.querySelectorAll('.cook-toggle')].find((btn) => btn.textContent === 'Voice alerts');
-    assert.equal(voice.getAttribute('aria-pressed'), 'false');
-    voice.click();
-    assert.equal(voice.getAttribute('aria-pressed'), 'true');
-    assert.equal(localStorage.getItem('recipe-voice-alerts'), 'true');
-
-    const awake = [...document.querySelectorAll('.cook-toggle')].find((btn) => btn.textContent === 'Keep awake');
-    assert.ok(awake, 'Keep awake should show when wakeLock exists');
-    awake.click();
-    assert.equal(awake.getAttribute('aria-pressed'), 'true');
+    assert.equal(
+        [...document.querySelectorAll('button')].some((btn) => btn.textContent === 'Voice alerts' || btn.textContent === 'Keep awake'),
+        false,
+    );
+    assert.equal(document.querySelector('.cook-toggle'), null);
+    assert.equal(document.querySelector('.cook-controls'), null);
     await Promise.resolve();
     await Promise.resolve();
-    assert.ok(locks.includes('request'));
+    assert.ok(locks.includes('request'), 'Cook mode should hold the wake lock automatically');
 
     const eggStep = [...document.querySelectorAll('.panel')].find(
         (panel) =>
@@ -218,12 +206,6 @@ test('cooking screen covers wash, uncheck, servings, timers, wake lock, voice, a
     );
     document.getElementById('cook-timer-bar').querySelector('.cook-timer-reset').click();
     assert.equal(document.getElementById('cook-timer-bar').hidden, true);
-
-    speakTimerDone('Preheat timer done');
-    assert.ok(spoken.includes('Preheat timer done'));
-    voice.click();
-    speakTimerDone('Let lentils cool timer done');
-    assert.equal(spoken.includes('Let lentils cool timer done'), false);
 
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     document.dispatchEvent(new window.Event('visibilitychange'));
@@ -331,10 +313,13 @@ test('cook mode hides finished steps and groups, and Undo restores the last one'
     assert.equal(document.querySelector('[data-testid="cook-undo"]').disabled, false);
 });
 
-test('keep awake hides when wake lock is unsupported and speech stays guarded', () => {
-    const synth = window.speechSynthesis;
-    window.speechSynthesis = undefined;
-    speakTimerDone('should not throw');
-    window.speechSynthesis = synth;
-    assert.equal(typeof speakTimerDone, 'function');
+test('cook mode has no Keep awake or Voice alerts toggles', () => {
+    startOver();
+    document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
+    document.querySelector('[data-testid="start-cooking"]').click();
+    const labels = [...document.querySelectorAll('button')].map((btn) => btn.textContent);
+    assert.equal(labels.includes('Keep awake'), false);
+    assert.equal(labels.includes('Voice alerts'), false);
+    assert.equal(localStorage.getItem('recipe-keep-awake'), null);
+    assert.equal(localStorage.getItem('recipe-voice-alerts'), null);
 });
