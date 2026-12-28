@@ -101,16 +101,9 @@ h2 {
     color: var(--fg);
 }
 
-.hidden-badge {
-    margin-left: 10px;
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--muted);
-    border: 1px solid #555;
-    border-radius: 10px;
-    padding: 2px 8px;
-}
+.hidden-badge,.scale-badge{font-size:12px;color:var(--muted);border:1px solid #555;border-radius:10px;padding:2px 8px;white-space:nowrap}
+.hidden-badge{text-transform:uppercase;letter-spacing:.05em}
+.recipe-btn.selected .scale-badge{color:#fff;border-color:#fff7}
 
 .panel.sound-check-btn {
     padding: 4px 8px;
@@ -143,10 +136,15 @@ h2 {
 
 .recipe-btn {
     flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
     font-size: 22px;
     padding: 18px 20px;
     text-align: left;
 }
+
 
 .recipe-btn.selected {
     background: #1a5c2a;
@@ -155,7 +153,6 @@ h2 {
 }
 
 .count-badge {
-    margin-left: 10px;
     font-size: 18px;
     font-weight: bold;
     background: rgb(255, 255, 255, 0.2);
@@ -1608,7 +1605,6 @@ dialog::backdrop {
 }
 .cook-timer-pause,
 .cook-timer-reset,
-.cook-toggle,
 .cook-pill,
 .step-ing-more {
     background: #222;
@@ -1618,11 +1614,6 @@ dialog::backdrop {
     padding: 6px 10px;
     font-size: 13px;
 }
-.cook-toggle[aria-pressed='true'] {
-    background: #1a5c2a;
-    border-color: var(--ok);
-}
-.cook-toggle,
 .cook-pill,
 .cook-timer-jump,
 .cook-timer-pause,
@@ -1632,7 +1623,6 @@ dialog::backdrop {
     min-inline-size: 24px;
 }
 @media (pointer: coarse) {
-    .cook-toggle,
     .cook-pill,
     .cook-timer-jump,
     .cook-timer-pause,
@@ -1642,7 +1632,6 @@ dialog::backdrop {
         min-inline-size: 44px;
     }
 }
-.cook-controls,
 .cook-strip {
     display: flex;
     flex-wrap: wrap;
