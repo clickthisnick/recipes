@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+
+const html = readFileSync(new URL('../main.html', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+
+test('main.html keeps iOS Safari zoom, viewport-fit, and a 16px-or-larger search field', () => {
+    assert.match(html, /width=device-width/);
+    assert.match(html, /initial-scale=1/);
+    assert.match(html, /viewport-fit=cover/);
+    assert.equal(/user-scalable\s*=\s*no/i.test(html), false);
+    assert.equal(/maximum-scale\s*=\s*1/i.test(html), false);
+    assert.match(css, /touch-action:\s*manipulation/);
+    assert.match(css, /env\(safe-area-inset-bottom/);
+    assert.match(css, /\.search-input\s*\{[^}]*font-size:\s*24px/s);
+    assert.equal(/100vh/.test(css), false);
+    assert.match(css, /\.nutrition-serving-btn\s*\{[^}]*height:\s*44px/s);
+});
