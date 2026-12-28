@@ -18,8 +18,18 @@ function assertRecipeBacks(document) {
     const buttons = [...document.querySelectorAll('button')];
     assert.ok(buttons.indexOf(top) < buttons.indexOf(bottom));
     assert.equal(document.querySelector('#app').firstElementChild, document.querySelector('#app h1'));
-    assert.equal(document.querySelector('#app h1').nextElementSibling, top);
-    assert.equal(document.querySelector('#app').lastElementChild, bottom);
+    const heading = document.querySelector('#app h1');
+    if (/Cooking/.test(heading.textContent)) {
+        const topBar = document.querySelector('[data-testid="cook-top-bar"]');
+        const bottomBar = document.querySelector('[data-testid="cook-bottom-bar"]');
+        assert.equal(heading.nextElementSibling, topBar);
+        assert.equal(topBar.contains(top), true);
+        assert.equal(document.querySelector('#app').lastElementChild, bottomBar);
+        assert.equal(bottomBar.contains(bottom), true);
+    } else {
+        assert.equal(heading.nextElementSibling, top);
+        assert.equal(document.querySelector('#app').lastElementChild, bottom);
+    }
 }
 
 test('recipe views keep a working Back button at the top and the bottom', async () => {
