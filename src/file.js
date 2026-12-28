@@ -1583,14 +1583,14 @@ export function getCookServings(recipeId) {
 }
 
 /**
- * Servings used on the Nutrition screen. Independent of cooking, and may be fractional.
+ * Servings used on the Nutrition screen. Independent of cooking, in whole servings.
  * @param {string} recipeId
  * @returns {number}
  */
 export function getNutritionServings(recipeId) {
     const id = resolveRecipeRef(recipeId).id;
     const stored = state.nutritionServings[id];
-    if (Number.isFinite(stored) && stored > 0) return stored;
+    if (Number.isFinite(stored) && stored > 0) return Math.max(1, Math.round(stored));
     return getCookServings(id);
 }
 
@@ -1601,7 +1601,7 @@ export function getNutritionServings(recipeId) {
 function setNutritionServings(recipeId, value) {
     const id = resolveRecipeRef(recipeId).id;
     if (!getServings(id)) return;
-    state.nutritionServings[id] = Math.max(0.5, Math.round(value * 2) / 2);
+    state.nutritionServings[id] = Math.max(1, Math.round(value));
     saveAppState();
 }
 
@@ -2780,7 +2780,7 @@ function applyPendingTrackerUrl(mode) {
 /** @param {string} recipeId */
 function logRecipeToTracker(recipeId) {
     const recipe = state.recipes.get(recipeId);
-    const quantity = Math.max(0.5, getNutritionServings(recipeId) || 1);
+    const quantity = Math.max(1, getNutritionServings(recipeId) || 1);
     addTrackerFood(`recipe:${recipeId}`, quantity);
     announce(`Logged ${recipe?.name ?? recipeId} to today's food log.`);
 }
@@ -2848,6 +2848,53 @@ function nutritionControl(cls, text, hidden, onClick, testid) {
         class: cls, text, testid,
         on: { click: onClick },
     }, srOnly(hidden));
+}
+
+/** @returns {SVGSVGElement} */
+function nutritionTrashIcon() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    for (const d of ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6']) {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d);
+        svg.appendChild(path);
+    }
+    return svg;
+}
+
+/**
+ * @param {string} name
+ * @param {() => void} onClick
+ * @param {string} testid
+ */
+function nutritionTrashControl(name, onClick, testid) {
+    return h('button', {
+        class: 'nutrition-serving-btn nutrition-trash-btn',
+        testid,
+        attrs: { 'aria-label': `Remove ${name}` },
+        on: { click: onClick },
+    }, nutritionTrashIcon());
+}
+
+/**
+ * @param {number} quantity
+ * @param {string} name
+ * @param {() => void} onRemove
+ * @param {() => void} onDecrement
+ * @param {string} testid
+ */
+function nutritionMinusOrTrash(quantity, name, onRemove, onDecrement, testid) {
+    if (quantity <= 1) return nutritionTrashControl(name, onRemove, testid);
+    return nutritionControl('nutrition-serving-btn', '−', `Remove one serving of ${name}`, onDecrement, testid);
 }
 
 /**
@@ -2942,16 +2989,15 @@ function renderNutritionScreen() {
         body.appendChild(h('tr', { class: 'nutrition-controls-row' },
             h('td', { colSpan: 5 },
                 h('div', { class: 'nutrition-serving-controls' },
-                    nutritionControl('nutrition-serving-btn', '−', `Remove half a serving of ${recipe.name}`, () => {
-                        setNutritionServings(recipe.id, servings - 0.5);
+                    nutritionMinusOrTrash(servings, recipe.name, () => dropNutritionRecipe(recipe.id), () => {
+                        setNutritionServings(recipe.id, servings - 1);
                         renderNutritionScreen();
                     }, `nutrition-remove-${recipe.id}`),
                     h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `nutrition-servings-${recipe.id}` }),
-                    nutritionControl('nutrition-serving-btn', '+', `Add half a serving of ${recipe.name}`, () => {
-                        setNutritionServings(recipe.id, servings + 0.5);
+                    nutritionControl('nutrition-serving-btn', '+', `Add a serving of ${recipe.name}`, () => {
+                        setNutritionServings(recipe.id, servings + 1);
                         renderNutritionScreen();
                     }, `nutrition-add-${recipe.id}`),
-                    nutritionControl('nutrition-drop-btn', 'Remove', `Remove ${recipe.name}`, () => dropNutritionRecipe(recipe.id), `nutrition-drop-${recipe.id}`),
                 ),
             ),
         ));
@@ -2965,14 +3011,13 @@ function renderNutritionScreen() {
         body.appendChild(h('tr', { class: 'nutrition-controls-row' },
             h('td', { colSpan: 5 },
                 h('div', { class: 'nutrition-serving-controls' },
-                    nutritionControl('nutrition-serving-btn', '−', `Decrease ${food.name}`, () => {
-                        setTrackerFoodQuantity(key, stepTrackerQuantity(quantity, -0.5));
+                    nutritionMinusOrTrash(quantity, food.name, () => setTrackerFoodQuantity(key, 0), () => {
+                        setTrackerFoodQuantity(key, stepTrackerQuantity(quantity, -1));
                     }, `tracker-minus-${key}`),
                     h('span', { class: 'nutrition-serving-count', text: `×${formatTrackerQty(quantity)}`, testid: `tracker-qty-${key}` }),
                     nutritionControl('nutrition-serving-btn', '+', `Increase ${food.name}`, () => {
-                        setTrackerFoodQuantity(key, stepTrackerQuantity(quantity, 0.5));
+                        setTrackerFoodQuantity(key, stepTrackerQuantity(quantity, 1));
                     }, `tracker-plus-${key}`),
-                    nutritionControl('nutrition-drop-btn', 'Remove', `Remove ${food.name}`, () => setTrackerFoodQuantity(key, 0), `tracker-remove-${key}`),
                 ),
             ),
         ));
@@ -4180,7 +4225,7 @@ function loadAppState() {
             for (const [id, value] of Object.entries(parsed.nutritionServings)) {
                 const resolved = resolveRecipeRef(id).id;
                 if (state.recipes.has(resolved) && Number.isFinite(value) && value > 0) {
-                    state.nutritionServings[resolved] = Math.max(0.5, Math.round(Number(value) * 2) / 2);
+                    state.nutritionServings[resolved] = Math.max(1, Math.round(Number(value)));
                 }
             }
         }

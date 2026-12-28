@@ -23,12 +23,8 @@ test('scalable recipes multiply for cooking, while nutrition servings can change
     assert.equal(document.querySelector('[data-testid="nutrition-servings-blueprint-smoothie"]').textContent, '×3');
     click('nutrition-remove-blueprint-smoothie');
     click('nutrition-remove-blueprint-smoothie');
-    click('nutrition-remove-blueprint-smoothie');
-    click('nutrition-remove-blueprint-smoothie');
-    click('nutrition-remove-blueprint-smoothie');
-    assert.equal(document.querySelector('[data-testid="nutrition-servings-blueprint-smoothie"]').textContent, '×0.5');
+    assert.equal(document.querySelector('[data-testid="nutrition-servings-blueprint-smoothie"]').textContent, '×1');
 
-    click('nutrition-add-scrambled-eggs');
     click('nutrition-add-scrambled-eggs');
     assert.equal(document.querySelector('[data-testid="nutrition-servings-scrambled-eggs"]').textContent, '×2');
 
