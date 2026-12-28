@@ -6,11 +6,12 @@ There is no build step. Browsers run `src/file.js`. `dist/main.html` only redire
 
 ## What is saved
 
-Three `localStorage` keys survive a reload:
+These `localStorage` keys survive a reload:
 
 - `recipe-plan-config` — the Plan screen's time blocks and calorie cutoff
 - `recipe-show-hidden` — the Select screen's "Show hidden" toggle
 - `recipe-inventory` — shopping "have" quantities
+- `recipe-pantry-staples` — shopping ingredients marked as always on hand
 
 The current selection, cooking progress, and the Tried/Purchased checkboxes on the static pages are not saved. There is no favorites list.
 

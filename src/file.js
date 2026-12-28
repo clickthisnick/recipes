@@ -1767,6 +1767,49 @@ function inventoryKey(ingredient, byPackage) {
     return byPackage ? `${base}::pkg` : base;
 }
 
+// PANTRY STAPLES
+// Always-on-hand ingredients, keyed by name so every unit of Water shares one mark.
+const PANTRY_STAPLES_KEY = 'recipe-pantry-staples';
+const DEFAULT_PANTRY_STAPLES = ['Water', 'Ice Cube'];
+/** @type {Set<string>} */
+const shoppingChecked = new Set();
+let pantrySectionOpen = false;
+
+/**
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+export function normalizePantryStaples(value) {
+    if (!Array.isArray(value)) return [];
+    return [...new Set(value.filter((name) => typeof name === 'string' && name))];
+}
+
+/** @returns {Set<string>} */
+function loadPantryStaples() {
+    const raw = storageGet(PANTRY_STAPLES_KEY);
+    if (!raw) return new Set(DEFAULT_PANTRY_STAPLES);
+    try {
+        return new Set(normalizePantryStaples(JSON.parse(raw)));
+    } catch {
+        return new Set(DEFAULT_PANTRY_STAPLES);
+    }
+}
+
+/** @param {Set<string>} staples */
+function savePantryStaples(staples) {
+    storageSet(PANTRY_STAPLES_KEY, JSON.stringify([...staples]));
+}
+
+/** @param {Ingredient} ingredient */
+function pantryKey(ingredient) {
+    return ingredient.name;
+}
+
+/** @param {Ingredient} ingredient */
+function shoppingCheckKey(ingredient) {
+    return `${ingredient.name}-${ingredient.unit?.name ?? ''}${ingredient.defaultVariant ?? ''}`;
+}
+
 // NUTRITION + COST
 /**
  * @typedef {{ status: 'ok'; totals: NutritionTotals; brand?: string }
@@ -2402,12 +2445,38 @@ function logSelectedRecipes() {
 }
 
 // SCREEN: SHOPPING
-function renderShoppingScreen() {
+/** @param {boolean} [keepChecks] */
+function renderShoppingScreen(keepChecks = false) {
     const root = screen('Shopping List');
     const inventory = loadInventory();
+    const staples = loadPantryStaples();
+    if (!keepChecks) shoppingChecked.clear();
 
-    buildShoppingList().forEach((ingredient) => {
-        const panel = h('div', { class: 'panel' }, h('span', { text: formatIngredient(ingredient) }));
+    const clearBtn = h('button', {
+        class: 'shop-clear-btn',
+        text: 'Clear checked',
+        testid: 'clear-checked',
+        hidden: shoppingChecked.size === 0,
+        on: {
+            click: () => {
+                shoppingChecked.clear();
+                root.querySelectorAll('.shopping-item.completed').forEach((panel) => panel.classList.remove('completed'));
+                clearBtn.hidden = true;
+                announce('Cleared checked items');
+            },
+        },
+    });
+    root.appendChild(clearBtn);
+
+    const active = /** @type {Ingredient[]} */ ([]);
+    const pantry = /** @type {Ingredient[]} */ ([]);
+    for (const ingredient of buildShoppingList()) {
+        (staples.has(pantryKey(ingredient)) ? pantry : active).push(ingredient);
+    }
+
+    active.forEach((ingredient) => {
+        const checkKey = shoppingCheckKey(ingredient);
+        const panel = h('div', { class: shoppingChecked.has(checkKey) ? 'panel shopping-item completed' : 'panel shopping-item' }, h('span', { text: formatIngredient(ingredient) }));
 
         const required    = ingredient.quantity ?? 0;
         const product      = selectedProduct(ingredient);
@@ -2517,13 +2586,58 @@ function renderShoppingScreen() {
             })));
         }
 
+        panel.appendChild(h('button', {
+            class: 'pantry-toggle',
+            text: 'Pantry',
+            attrs: { 'aria-label': `Mark ${ingredient.name} as pantry staple` },
+            on: {
+                click: (ev) => {
+                    ev.stopPropagation();
+                    staples.add(pantryKey(ingredient));
+                    savePantryStaples(staples);
+                    shoppingChecked.delete(checkKey);
+                    announce(`${ingredient.name} moved to pantry staples`);
+                    renderShoppingScreen(true);
+                },
+            },
+        }));
         panel.addEventListener('click', (ev) => {
-            const tag = (/** @type {HTMLElement} */ (ev.target)).tagName;
-            if (tag === 'A' || tag === 'INPUT' || tag === 'LABEL') return;
+            if ((/** @type {HTMLElement} */ (ev.target)).closest('a, input, label, button')) return;
             panel.classList.toggle('completed');
+            if (panel.classList.contains('completed')) shoppingChecked.add(checkKey);
+            else shoppingChecked.delete(checkKey);
+            clearBtn.hidden = shoppingChecked.size === 0;
         });
         root.appendChild(panel);
     });
+
+    if (pantry.length > 0) {
+        const details = h('details', { class: 'pantry-staples', testid: 'pantry-staples' },
+            h('summary', { text: `Pantry staples (${pantry.length})` }),
+        );
+        if (pantrySectionOpen) details.setAttribute('open', '');
+        details.addEventListener('toggle', () => { pantrySectionOpen = details.hasAttribute('open'); });
+        pantry.forEach((ingredient) => {
+            details.appendChild(h('div', { class: 'pantry-row' },
+                h('span', { text: formatIngredient(ingredient) }),
+                h('button', {
+                    class: 'pantry-unmark',
+                    text: 'Need it',
+                    attrs: { 'aria-label': `Move ${ingredient.name} back to the shopping list` },
+                    on: {
+                        click: () => {
+                            staples.delete(pantryKey(ingredient));
+                            savePantryStaples(staples);
+                            pantrySectionOpen = true;
+                            announce(`${ingredient.name} moved back to the shopping list`);
+                            renderShoppingScreen(true);
+                        },
+                    },
+                }),
+            ));
+        });
+        root.appendChild(details);
+    }
 
     root.appendChild(createBackButton());
 }

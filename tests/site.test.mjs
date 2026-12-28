@@ -21,6 +21,7 @@ import {
     formatIngredient,
     i,
     normalizeInventory,
+    normalizePantryStaples,
     normalizePlanConfig,
     schedulePlan,
     subscribeAndSavePercent,
@@ -136,6 +137,8 @@ test('saved plan and inventory ignore corrupt values', () => {
     assert.equal(empty.caloriesCutoff, '08:30');
     assert.deepEqual(normalizeInventory({ salt: 1, bad: '2', nan: Number.NaN, missing: null }), { salt: 1 });
     assert.deepEqual(normalizeInventory(['nope']), {});
+    assert.deepEqual(normalizePantryStaples(['Water', 'Water', '', 2, 'Sea Salt']), ['Water', 'Sea Salt']);
+    assert.deepEqual(normalizePantryStaples({ Water: true }), []);
 });
 
 test('the day plan skips blocks that cannot hold the recipe', () => {
