@@ -16,4 +16,6 @@ test('main.html keeps iOS Safari zoom, viewport-fit, and a 16px-or-larger search
     assert.match(css, /\.search-input\s*\{[^}]*font-size:\s*24px/s);
     assert.equal(/100vh/.test(css), false);
     assert.match(css, /\.nutrition-serving-btn\s*\{[^}]*height:\s*44px/s);
+    assert.match(css, /\.cook-undo\s*\{[^}]*font-size:\s*16px/s);
+    assert.match(css, /\.cook-undo\s*\{[^}]*min-block-size:\s*44px/s);
 });

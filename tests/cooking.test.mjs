@@ -83,6 +83,8 @@ const {
     scaledStepIngredientLabels,
     speakTimerDone,
     timerStep,
+    i,
+    u,
 } = await import('../src/file.js');
 
 document.dispatchEvent(new window.Event('DOMContentLoaded'));
@@ -225,6 +227,108 @@ test('cooking screen covers wash, uncheck, servings, timers, wake lock, voice, a
 
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     document.dispatchEvent(new window.Event('visibilitychange'));
+});
+
+test('cook-mode pills skip substring false matches and mix-action leftovers', () => {
+    startOver();
+    document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
+    document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
+    document.querySelector('[data-testid="start-cooking"]').click();
+
+    const stepText = (panel) => panel.childNodes[0]?.textContent ?? '';
+    const milk = [...document.querySelectorAll('.panel')].find((panel) =>
+        /3½ cups Macadamia Nut Milk/.test(stepText(panel)),
+    );
+    assert.ok(milk, 'Blueprint Smoothie should show the scaled macadamia milk add step');
+    assert.equal(milk.querySelectorAll('.step-ing-pill').length, 0);
+    assert.equal(
+        [...milk.querySelectorAll('.step-ing-pill')].some((pill) => /Macadamia Nut$/.test(pill.textContent)),
+        false,
+    );
+
+    const mixes = [...document.querySelectorAll('.panel')].filter((panel) => stepText(panel) === 'Mix bullet mixer');
+    assert.ok(mixes.length >= 2, 'Blueprint Smoothie should keep both mix steps');
+    for (const mix of mixes) assert.equal(mix.querySelectorAll('.step-ing-pill').length, 0);
+
+    const milkLabels = scaledStepIngredientLabels({
+        id: 1,
+        type: 'instruction',
+        text: '3½ cups Macadamia Nut Milk',
+        recipeId: 'blueprint-smoothie',
+        ingredients: [],
+        waitFor() {
+            return this;
+        },
+        startWhen() {
+            return this;
+        },
+    });
+    assert.ok(milkLabels.some((label) => /Macadamia Nut Milk/.test(label)));
+    assert.equal(
+        milkLabels.some((label) => /Macadamia Nut/.test(label) && !/Milk/.test(label)),
+        false,
+    );
+
+    assert.deepEqual(
+        scaledStepIngredientLabels({
+            id: 2,
+            type: 'instruction',
+            text: 'Mix bullet mixer',
+            recipeId: 'blueprint-smoothie',
+            ingredients: [i.macadamiaNutMilk(1.75, u.cup), i.macadamiaNut(0.25, u.cup)],
+            waitFor() {
+                return this;
+            },
+            startWhen() {
+                return this;
+            },
+        }),
+        [],
+    );
+});
+
+test('cook mode hides finished steps and groups, and Undo restores the last one', () => {
+    startOver();
+    document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
+    document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
+    document.querySelector('[data-testid="start-cooking"]').click();
+
+    const undo = document.querySelector('[data-testid="cook-undo"]');
+    assert.ok(undo, 'Cook mode should show a top-navbar Undo button');
+    assert.equal(undo.disabled, true);
+
+    const stepText = (panel) => panel.childNodes[0]?.textContent ?? '';
+    const milk = [...document.querySelectorAll('.panel')].find((panel) =>
+        /3½ cups Macadamia Nut Milk/.test(stepText(panel)),
+    );
+    assert.ok(milk);
+    milk.click();
+    assert.equal(milk.classList.contains('completed'), true);
+    assert.equal(milk.hidden, true);
+    assert.equal(undo.disabled, false);
+
+    const group = [...document.querySelectorAll('.container-step')].find((panel) =>
+        /Add to bullet mixer/i.test(panel.querySelector('.container-header')?.textContent ?? ''),
+    );
+    assert.ok(group, 'ADD TO BULLET MIXER group should render');
+    const children = [...group.querySelectorAll('.container-children .panel')];
+    assert.ok(children.length > 1);
+    for (const child of children) {
+        if (!child.classList.contains('completed') && !child.classList.contains('step-locked')) child.click();
+    }
+    assert.equal(group.classList.contains('completed'), true);
+    assert.equal(group.hidden, true);
+
+    undo.click();
+    const restored = document.getElementById(children[children.length - 1].id);
+    assert.ok(restored);
+    assert.equal(restored.hidden, false);
+    assert.equal(restored.classList.contains('completed'), false);
+    const restoredGroup = restored.closest('.container-step');
+    assert.ok(restoredGroup);
+    assert.equal(restoredGroup.hidden, false);
+    assert.equal(restoredGroup.classList.contains('completed'), false);
+    assert.equal(document.querySelector('[data-testid="cook-undo"]').disabled, false);
 });
 
 test('keep awake hides when wake lock is unsupported and speech stays guarded', () => {

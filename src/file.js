@@ -362,6 +362,8 @@ let trackerCleared = null;
 const cookingDone = new Set();
 /** @type {Set<number>} */
 const cookingSkipped = new Set();
+/** @type {number[]} */
+let cookingUndo = [];
 /** @type {Map<number, { status: 'running', endAt: number, gateRetry?: boolean } | { status: 'paused', remainingMs: number, gateRetry?: boolean } | { status: 'completed' }>} */
 const cookingTimers = new Map();
 /** @type {Set<string>} */
@@ -3600,20 +3602,33 @@ export function safeToWashTools(steps, isDone = isCookStepDone, washed = washedT
     return [...pending.entries()].filter(([tool, stillUsed]) => !stillUsed && !washedSet.has(tool)).map(([tool]) => tool);
 }
 
+/** @param {string} name */
+function ingredientNamePattern(name) {
+    return `(?<![a-z0-9])${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?(?![a-z0-9])`;
+}
+
 /**
  * @param {Step} step
  * @returns {string[]}
  */
 export function scaledStepIngredientLabels(step) {
+    if (/^(?:Mix|Stir|Blend)\s+/i.test(step.text || '')) return [];
     const recipe = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
     const servings = step.recipeId ? getCookServings(step.recipeId) || 1 : 1;
     /** @type {Ingredient[]} */
     const matched = [...(step.ingredients ?? [])];
     if (recipe) {
-        const text = (step.text || '').toLowerCase();
-        for (const ing of stepIngredients(recipe.steps)) {
-            if (matched.includes(ing)) continue;
-            if (ing.name && text.includes(ing.name.toLowerCase())) matched.push(ing);
+        let text = (step.text || '').toLowerCase();
+        const mask = (/** @type {string} */ name) => {
+            text = text.replace(new RegExp(ingredientNamePattern(name), 'g'), (span) => ' '.repeat(span.length));
+        };
+        /** @param {Ingredient} a @param {Ingredient} b */
+        const byLongest = (a, b) => (b.name?.length ?? 0) - (a.name?.length ?? 0);
+        for (const ing of [...matched].sort(byLongest)) if (ing.name) mask(ing.name);
+        for (const ing of [...stepIngredients(recipe.steps)].sort(byLongest)) {
+            if (matched.includes(ing) || !ing.name || !new RegExp(ingredientNamePattern(ing.name)).test(text)) continue;
+            matched.push(ing);
+            mask(ing.name);
         }
     }
     return matched
@@ -3697,8 +3712,35 @@ function cookStepById(stepId) {
     return cookTimerSteps.get(stepId) ?? cookingPlanStepsFlat().find((s) => s.id === stepId);
 }
 
+function hideFinishedCookSteps() {
+    for (const panel of document.querySelectorAll('#app .panel')) {
+        /** @type {HTMLElement} */ (panel).hidden = panel.matches('.completed, .skipped, .done-child');
+    }
+    const undo = document.querySelector('[data-testid="cook-undo"]');
+    if (undo) /** @type {HTMLButtonElement} */ (undo).disabled = cookingUndo.length === 0;
+}
+
+/** @param {number} id */
+function rememberCookUndo(id) {
+    if (!cookingUndo.includes(id)) cookingUndo.push(id);
+}
+
+function undoLastCookStep() {
+    const id = cookingUndo.pop();
+    if (id === undefined) return;
+    cookingDone.delete(id);
+    cookingSkipped.delete(id);
+    cookingTimers.delete(id);
+    for (const step of state.cookingPlanSteps) {
+        if (step.children?.some((child) => child.id === id)) cookingDone.delete(step.id);
+    }
+    saveAppState();
+    renderCookingScreen();
+}
+
 function refreshCookChrome() {
     if (typeof document === 'undefined' || state.screen !== 'cooking') return;
+    hideFinishedCookSteps();
     renderStickyTimerBar();
     renderSafeToWash();
     renderWhileYouWait();
@@ -3924,6 +3966,7 @@ function resetCookTimer(stepId) {
     cookingTimers.delete(stepId);
     cookingDone.delete(stepId);
     cookingSkipped.delete(stepId);
+    cookingUndo = cookingUndo.filter((id) => id !== stepId);
     panel.classList.remove('completed', 'skipped', 'ringing', 'timer');
     fillStepBody(panel, step);
     saveAppState();
@@ -3933,6 +3976,11 @@ function resetCookTimer(stepId) {
 function renderCookingScreen() {
     const root = screen('Cooking');
     prependScreenBackButton(root);
+    root.querySelector('.back-top')?.after(h('button', {
+        class: 'cook-undo', text: 'Undo', testid: 'cook-undo',
+        attrs: cookingUndo.length ? {} : { disabled: '' },
+        on: { click: undoLastCookStep },
+    }));
 
     if (state.cookingStartedAt === null) state.cookingStartedAt = Date.now();
 
@@ -4152,7 +4200,9 @@ function restoreCookingProgress() {
             panel.textContent = cookingSkipped.has(id)
                 ? `⏭ ${scaledStepText(step)} - skipped`
                 : `✓ ${scaledStepText(step)} - completed`;
-        } else if (!step.children?.length) {
+        } else if (step.children?.length) {
+            panel.classList.add('completed');
+        } else {
             panel.classList.add('completed', 'done-child');
         }
     }
@@ -4232,7 +4282,7 @@ function renderStep(step, onDone) {
                 saveAppState();
                 refreshCookChrome();
                 onDone?.();
-            }
+            } else panel.classList.remove('completed');
         };
 
         step.children.forEach((child) => {
@@ -4277,6 +4327,7 @@ function renderStep(step, onDone) {
         if (panel.classList.contains('completed')) {
             panel.classList.remove('completed', 'done-child');
             cookingDone.delete(step.id);
+            cookingUndo = cookingUndo.filter((id) => id !== step.id);
             const parent = panel.closest('.container-step');
             if (parent) {
                 parent.classList.remove('completed');
@@ -4291,6 +4342,7 @@ function renderStep(step, onDone) {
         }
         panel.classList.add('completed', 'done-child');
         cookingDone.add(step.id);
+        rememberCookUndo(step.id);
         saveAppState();
         refreshCookChrome();
         onDone?.();
@@ -4321,6 +4373,7 @@ function completeTimer(step, panel, onDone, dueAt) {
         : '';
     panel.textContent = `✓ ${scaledStepText(step)} - completed at ${completedAt}${overdueSuffix}${checkedSuffix}`;
     cookingDone.add(step.id);
+    rememberCookUndo(step.id);
     cookingTimers.set(step.id, { status: 'completed' });
     saveAppState();
     refreshCookChrome();
@@ -4371,6 +4424,7 @@ function skipTimer(step, panel, onDone) {
     panel.textContent = `⏭ ${scaledStepText(step)} - skipped at ${formatClockTime(Date.now())}`;
     cookingDone.add(step.id);
     cookingSkipped.add(step.id);
+    rememberCookUndo(step.id);
     cookingTimers.set(step.id, { status: 'completed' });
     saveAppState();
     refreshCookChrome();
@@ -4384,6 +4438,7 @@ function saveAppState() {
         screen: state.screen,
         cookingDone: [...cookingDone],
         cookingSkipped: [...cookingSkipped],
+        cookingUndo: [...cookingUndo],
         cookingStartedAt: state.cookingStartedAt,
         cookingTimers: Object.fromEntries(cookingTimers),
         washedTools: [...washedTools],
@@ -4409,6 +4464,7 @@ function loadAppState() {
         }
         if (Array.isArray(parsed.cookingDone)) parsed.cookingDone.forEach(/** @param {number} id */ (id) => cookingDone.add(id));
         if (Array.isArray(parsed.cookingSkipped)) parsed.cookingSkipped.forEach(/** @param {number} id */ (id) => cookingSkipped.add(id));
+        cookingUndo = Array.isArray(parsed.cookingUndo) ? parsed.cookingUndo.map(Number).filter(Number.isFinite) : [...cookingDone];
         cookingTimers.clear();
         for (const [id, record] of Object.entries(normalizeCookingTimers(parsed.cookingTimers))) {
             cookingTimers.set(Number(id), record);
@@ -4435,6 +4491,7 @@ function clearRecipeSelection() {
     state.nutritionServings = {};
     cookingDone.clear();
     cookingSkipped.clear();
+    cookingUndo = [];
     cookingTimers.clear();
     washedTools.clear();
     state.cookingStartedAt = null;

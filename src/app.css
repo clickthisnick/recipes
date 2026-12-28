@@ -1536,6 +1536,16 @@ dialog::backdrop {
 }
 
 /* ── Cooking-mode aids ── */
+.cook-undo {
+    font-size: 16px;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    margin: 0 0 16px 8px;
+    padding: 8px 14px;
+}
+.cook-undo:disabled {
+    opacity: 0.45;
+}
 .cook-chrome {
     overflow-anchor: none;
 }
@@ -1553,7 +1563,8 @@ dialog::backdrop {
     border-radius: 10px;
 }
 .cook-timer-bar[hidden],
-.cook-strip[hidden] {
+.cook-strip[hidden],
+.panel[hidden] {
     display: none;
 }
 .cook-timer-row {
