@@ -21,6 +21,7 @@ import {
     formatIngredient,
     i,
     normalizeInventory,
+    normalizePantryStaples,
     normalizePlanConfig,
     schedulePlan,
     subscribeAndSavePercent,
@@ -136,6 +137,8 @@ test('saved plan and inventory ignore corrupt values', () => {
     assert.equal(empty.caloriesCutoff, '08:30');
     assert.deepEqual(normalizeInventory({ salt: 1, bad: '2', nan: Number.NaN, missing: null }), { salt: 1 });
     assert.deepEqual(normalizeInventory(['nope']), {});
+    assert.deepEqual(normalizePantryStaples(['Water', 'Water', '', 2, 'Sea Salt']), ['Water', 'Sea Salt']);
+    assert.deepEqual(normalizePantryStaples({ Water: true }), []);
 });
 
 test('the day plan skips blocks that cannot hold the recipe', () => {
@@ -204,7 +207,7 @@ test('static pages keep the fixes agents and the calculators rely on', () => {
     assert.match(index, /<title>Kitchen tools \| Recipes<\/title>/);
     assert.equal(index.match(/<h1>/g).length, 1);
     assert.match(index, /main\.html#nutrition/);
-    assert.match(water, /name: 'calculate-gallons'/);
+    assert.match(readFileSync(resolve('src/water-intake.js'), 'utf8'), /name: 'calculate-gallons'/);
     assert.doesNotMatch(water, /toolname=/);
     assert.match(app, /name: 'build-custom-food'/);
     assert.doesNotMatch(app, /toolname=/);

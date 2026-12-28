@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="color-scheme" content="light" />
-        <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'" />
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'" />
         <title>Frozen food portions | Recipes</title>
         <link rel="stylesheet" href="./src/site.css" />
     </head>
@@ -24,15 +24,6 @@
                 </li>
             </ul>
         </main>
-        <script type="module">
-            import { readTableTool, registerAgentTools } from './src/site-logic.js';
-            registerAgentTools([
-                readTableTool('read-freezer-notes', 'Read the freezer portion notes on this page.', {
-                    row: 'main li',
-                    text: true,
-                    resultKey: 'notes',
-                }),
-            ]);
-        </script>
+        <script type="module" src="./src/frozen-food.js"></script>
     </body>
 </html>

@@ -21,7 +21,20 @@ const files = [
     'src/site.css',
     'src/site-logic.js',
     'src/webmcp.js',
+    'src/offline.js',
+    'src/home.js',
+    'src/water-intake.js',
+    'src/meat-temp.js',
+    'src/expiration.js',
+    'src/grocery-list.js',
+    'src/cord-slicer.js',
+    'src/frozen-food.js',
+    'src/eat-this.js',
+    'src/redirect-dist.js',
+    'src/redirect-tracker.js',
     'src/sounds/pager-beep.mp3',
+    'sw.js',
+    'manifest.webmanifest',
 ];
 let total = 0;
 for (const file of files) total += statSync(file).size;

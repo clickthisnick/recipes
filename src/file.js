@@ -1,3 +1,4 @@
+import { registerOffline } from './offline.js';
 import { registerAgentTools } from './webmcp.js';
 import {
     TRACKER_NUTRIENTS,
@@ -1839,6 +1840,49 @@ function inventoryKey(ingredient, byPackage) {
     return byPackage ? `${base}::pkg` : base;
 }
 
+// PANTRY STAPLES
+// Always-on-hand ingredients, keyed by name so every unit of Water shares one mark.
+const PANTRY_STAPLES_KEY = 'recipe-pantry-staples';
+const DEFAULT_PANTRY_STAPLES = ['Water', 'Ice Cube'];
+/** @type {Set<string>} */
+const shoppingChecked = new Set();
+let pantrySectionOpen = false;
+
+/**
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+export function normalizePantryStaples(value) {
+    if (!Array.isArray(value)) return [];
+    return [...new Set(value.filter((name) => typeof name === 'string' && name))];
+}
+
+/** @returns {Set<string>} */
+function loadPantryStaples() {
+    const raw = storageGet(PANTRY_STAPLES_KEY);
+    if (!raw) return new Set(DEFAULT_PANTRY_STAPLES);
+    try {
+        return new Set(normalizePantryStaples(JSON.parse(raw)));
+    } catch {
+        return new Set(DEFAULT_PANTRY_STAPLES);
+    }
+}
+
+/** @param {Set<string>} staples */
+function savePantryStaples(staples) {
+    storageSet(PANTRY_STAPLES_KEY, JSON.stringify([...staples]));
+}
+
+/** @param {Ingredient} ingredient */
+function pantryKey(ingredient) {
+    return ingredient.name;
+}
+
+/** @param {Ingredient} ingredient */
+function shoppingCheckKey(ingredient) {
+    return `${ingredient.name}-${ingredient.unit?.name ?? ''}${ingredient.defaultVariant ?? ''}`;
+}
+
 // NUTRITION + COST
 /**
  * @typedef {{ status: 'ok'; totals: NutritionTotals; brand?: string }
@@ -2202,6 +2246,40 @@ function backButton(label, onClick) {
     return h('button', { class: 'start-over-btn', text: label, on: { click: onClick } });
 }
 
+/**
+ * @param {() => void} onClick
+ * @param {string} testid
+ * @param {string} [extraClass]
+ * @returns {HTMLButtonElement}
+ */
+function screenBackButton(onClick, testid, extraClass) {
+    const btn = backButton('← Back', onClick);
+    if (extraClass) btn.classList.add(extraClass);
+    btn.setAttribute('data-testid', testid);
+    return btn;
+}
+
+/**
+ * Put a Back control directly under the screen heading.
+ * @param {HTMLElement} root
+ * @param {() => void} [onClick]
+ */
+function prependScreenBackButton(root, onClick = () => goBack()) {
+    const top = screenBackButton(onClick, 'back-top', 'back-top');
+    const heading = root.querySelector('h1');
+    if (heading) heading.after(top);
+    else root.prepend(top);
+}
+
+/**
+ * Put a Back control after the screen content.
+ * @param {HTMLElement} root
+ * @param {() => void} [onClick]
+ */
+function appendScreenBackButton(root, onClick = () => goBack()) {
+    root.appendChild(screenBackButton(onClick, 'back-bottom'));
+}
+
 /** @param {string} recipeId */
 function addServing(recipeId) {
     const ref = resolveRecipeRef(recipeId);
@@ -2491,12 +2569,39 @@ function logSelectedRecipes() {
 }
 
 // SCREEN: SHOPPING
-function renderShoppingScreen() {
+/** @param {boolean} [keepChecks] */
+function renderShoppingScreen(keepChecks = false) {
     const root = screen('Shopping List');
+    prependScreenBackButton(root);
     const inventory = loadInventory();
+    const staples = loadPantryStaples();
+    if (!keepChecks) shoppingChecked.clear();
 
-    buildShoppingList().forEach((ingredient) => {
-        const panel = h('div', { class: 'panel' }, h('span', { text: formatIngredient(ingredient) }));
+    const clearBtn = h('button', {
+        class: 'shop-clear-btn',
+        text: 'Clear checked',
+        testid: 'clear-checked',
+        hidden: shoppingChecked.size === 0,
+        on: {
+            click: () => {
+                shoppingChecked.clear();
+                root.querySelectorAll('.shopping-item.completed').forEach((panel) => panel.classList.remove('completed'));
+                clearBtn.hidden = true;
+                announce('Cleared checked items');
+            },
+        },
+    });
+    root.appendChild(clearBtn);
+
+    const active = /** @type {Ingredient[]} */ ([]);
+    const pantry = /** @type {Ingredient[]} */ ([]);
+    for (const ingredient of buildShoppingList()) {
+        (staples.has(pantryKey(ingredient)) ? pantry : active).push(ingredient);
+    }
+
+    active.forEach((ingredient) => {
+        const checkKey = shoppingCheckKey(ingredient);
+        const panel = h('div', { class: shoppingChecked.has(checkKey) ? 'panel shopping-item completed' : 'panel shopping-item' }, h('span', { text: formatIngredient(ingredient) }));
 
         const required    = ingredient.quantity ?? 0;
         const product      = selectedProduct(ingredient);
@@ -2606,15 +2711,60 @@ function renderShoppingScreen() {
             })));
         }
 
+        panel.appendChild(h('button', {
+            class: 'pantry-toggle',
+            text: 'Pantry',
+            attrs: { 'aria-label': `Mark ${ingredient.name} as pantry staple` },
+            on: {
+                click: (ev) => {
+                    ev.stopPropagation();
+                    staples.add(pantryKey(ingredient));
+                    savePantryStaples(staples);
+                    shoppingChecked.delete(checkKey);
+                    announce(`${ingredient.name} moved to pantry staples`);
+                    renderShoppingScreen(true);
+                },
+            },
+        }));
         panel.addEventListener('click', (ev) => {
-            const tag = (/** @type {HTMLElement} */ (ev.target)).tagName;
-            if (tag === 'A' || tag === 'INPUT' || tag === 'LABEL') return;
+            if ((/** @type {HTMLElement} */ (ev.target)).closest('a, input, label, button')) return;
             panel.classList.toggle('completed');
+            if (panel.classList.contains('completed')) shoppingChecked.add(checkKey);
+            else shoppingChecked.delete(checkKey);
+            clearBtn.hidden = shoppingChecked.size === 0;
         });
         root.appendChild(panel);
     });
 
-    root.appendChild(createBackButton());
+    if (pantry.length > 0) {
+        const details = h('details', { class: 'pantry-staples', testid: 'pantry-staples' },
+            h('summary', { text: `Pantry staples (${pantry.length})` }),
+        );
+        if (pantrySectionOpen) details.setAttribute('open', '');
+        details.addEventListener('toggle', () => { pantrySectionOpen = details.hasAttribute('open'); });
+        pantry.forEach((ingredient) => {
+            details.appendChild(h('div', { class: 'pantry-row' },
+                h('span', { text: formatIngredient(ingredient) }),
+                h('button', {
+                    class: 'pantry-unmark',
+                    text: 'Need it',
+                    attrs: { 'aria-label': `Move ${ingredient.name} back to the shopping list` },
+                    on: {
+                        click: () => {
+                            staples.delete(pantryKey(ingredient));
+                            savePantryStaples(staples);
+                            pantrySectionOpen = true;
+                            announce(`${ingredient.name} moved back to the shopping list`);
+                            renderShoppingScreen(true);
+                        },
+                    },
+                }),
+            ));
+        });
+        root.appendChild(details);
+    }
+
+    appendScreenBackButton(root);
 }
 
 /** @param {any} food @param {string} key */
@@ -2970,6 +3120,7 @@ function renderTrackerResults() {
 function renderNutritionScreen() {
     const root = screen('Nutrition');
     root.classList.add('nutrition-screen');
+    prependScreenBackButton(root);
     renderTrackerPanel(root);
     const recipes = getSelectedRecipes();
 
@@ -2984,7 +3135,7 @@ function renderNutritionScreen() {
         );
         renderNutritionAddRecipeList();
         appendAddIngredientButton(root);
-        root.append(createBackButton());
+        appendScreenBackButton(root);
         return;
     }
 
@@ -3177,7 +3328,7 @@ function renderNutritionScreen() {
     renderNutritionAddRecipeList();
 
     appendAddIngredientButton(root);
-    root.appendChild(createBackButton());
+    appendScreenBackButton(root);
 }
 
 /**
@@ -3268,6 +3419,11 @@ function getAdhocCatalog() {
 
 function renderAddIngredientScreen() {
     const root = screen('Add an ingredient');
+    const leaveAddIngredient = () => {
+        resetAdhoc();
+        navigateTo(adhocReturnScreen);
+    };
+    prependScreenBackButton(root, leaveAddIngredient);
     root.append(
         h('p', { class: 'adhoc-sub', text: 'Pick an ingredient to add to your shopping list and nutrition totals.' }),
         ...searchField('ingredient-search', 'Search ingredients', 'Ingredient name', adhocSearchQuery, (value) => {
@@ -3276,13 +3432,10 @@ function renderAddIngredientScreen() {
         }),
         h('div', { id: 'adhoc-list' }),
         h('div', { id: 'adhoc-detail', class: 'adhoc-detail' }),
-        backButton('← Back', () => {
-            resetAdhoc();
-            navigateTo(adhocReturnScreen);
-        }),
     );
     renderAdhocList();
     renderAdhocDetail();
+    appendScreenBackButton(root, leaveAddIngredient);
 }
 
 function renderAdhocList() {
@@ -3779,6 +3932,7 @@ function resetCookTimer(stepId) {
 
 function renderCookingScreen() {
     const root = screen('Cooking');
+    prependScreenBackButton(root);
 
     if (state.cookingStartedAt === null) state.cookingStartedAt = Date.now();
 
@@ -3883,7 +4037,7 @@ function renderCookingScreen() {
     restoreCookingProgress();
     restoreCookingTimers();
     refreshCookChrome();
-    root.appendChild(createBackButton());
+    appendScreenBackButton(root);
 }
 
 /**
@@ -4270,11 +4424,6 @@ function loadAppState() {
     } catch {
         // Ignore a corrupt saved session.
     }
-}
-
-/** @returns {HTMLButtonElement} */
-function createBackButton() {
-    return backButton('← Back', () => goBack());
 }
 
 function goBack() {
@@ -4807,6 +4956,7 @@ function getRecipeIdFromURL() {
 // SCREEN: PREP
 function renderPrepScreen() {
     const root = screen('Prep');
+    prependScreenBackButton(root, () => navigateTo('select'));
 
     let anyFound = false;
     getSelectedRecipes().filter(r => !r.adhoc).forEach(recipe => {
@@ -4835,7 +4985,7 @@ function renderPrepScreen() {
     });
 
     if (!anyFound) root.appendChild(h('p', { text: 'No prep steps in the selected recipes.', class: 'muted-note' }));
-    root.appendChild(backButton('← Back', () => navigateTo('select')));
+    appendScreenBackButton(root, () => navigateTo('select'));
 }
 
 // RENDER
@@ -4931,6 +5081,7 @@ export function schedulePlan(cfg, recipes) {
 
 function renderPlanScreen() {
     const root = screen('Day Planner');
+    prependScreenBackButton(root, () => navigateTo('select'));
     let cfg = loadPlanConfig();
 
     // ── Config panel ──────────────────────────────────────────
@@ -5074,7 +5225,7 @@ function renderPlanScreen() {
 
     renderBlocks();
     scheduleAndRender();
-    root.appendChild(backButton('← Back', () => navigateTo('select')));
+    appendScreenBackButton(root, () => navigateTo('select'));
 }
 
 // BUILD INFO
@@ -5125,6 +5276,7 @@ function bootstrap() {
         navigateTo(state.screen, { push: false });
     }
     registerRecipeAgentTools();
+    registerOffline();
 }
 
 const RECIPE_SCREENS = ['select', 'shopping', 'cooking', 'nutrition', 'add-ingredient', 'prep', 'plan'];
