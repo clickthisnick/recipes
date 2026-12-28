@@ -20,4 +20,9 @@ test('main.html keeps iOS Safari zoom, viewport-fit, and a 16px-or-larger search
     assert.match(css, /\.nutrition-trash-btn\s*\{[^}]*color:\s*#ef4444/s);
     assert.match(css, /\.cook-undo\s*\{[^}]*font-size:\s*16px/s);
     assert.match(css, /\.cook-undo\s*\{[^}]*min-block-size:\s*44px/s);
+    assert.match(css, /\.cook-more-btn\s*\{[^}]*width:\s*44px/s);
+    assert.match(css, /\.cook-top-bar \.start-over-btn\.back-top[\s\S]*?min-block-size:\s*44px/);
+    assert.match(css, /\.cook-top-bar \.start-over-btn\.back-top[\s\S]*?font-size:\s*16px/);
+    assert.match(css, /\.cook-log-btn\s*\{[^}]*min-block-size:\s*44px/s);
+    assert.match(css, /\.cook-log-btn\s*\{[^}]*font-size:\s*16px/s);
 });

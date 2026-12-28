@@ -2287,9 +2287,10 @@ function getRecipeURL(recipeId) {
 
 /**
  * @param {string} recipeId
+ * @param {string} [extraClass]
  * @returns {HTMLButtonElement}
  */
-function createCopyButton(recipeId) {
+function createCopyButton(recipeId, extraClass) {
     const recipeName = state.recipes.get(recipeId)?.name ?? recipeId;
     const restingLabel = `Copy link to ${recipeName}`;
     /**
@@ -2307,7 +2308,8 @@ function createCopyButton(recipeId) {
         }, 1500);
     };
     const btn = h('button', {
-        class: 'copy-link-btn', text: 'Copy', attrs: { 'aria-label': restingLabel }, testid: `copy-${recipeId}`,
+        class: extraClass ? `copy-link-btn ${extraClass}` : 'copy-link-btn',
+        text: 'Copy', attrs: { 'aria-label': restingLabel }, testid: `copy-${recipeId}`,
         on: {
             click: (ev) => {
                 ev.stopPropagation();
@@ -3328,6 +3330,27 @@ function formatElapsed(seconds) {
     return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
 }
 
+/**
+ * Compact minute label for the cooking time line, e.g. 8 → "8m", 75 → "1h 15m".
+ * @param {number} totalMinutes
+ * @returns {string}
+ */
+function formatCompactMinutes(totalMinutes) {
+    if (totalMinutes < 60) return `${totalMinutes}m`;
+    const hrs = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    return mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
+}
+
+/**
+ * @param {Recipe} recipe
+ * @returns {string}
+ */
+function cookEstimateLabel(recipe) {
+    const minutes = recipe.estimatedMinutes ?? Math.ceil(recipeCookSeconds(recipe) / 60);
+    return `${formatCompactMinutes(minutes)} est`;
+}
+
 const IDLE_WAIT_SECONDS = 300;
 const COOK_IDLE_MS = 30 * 60 * 1000;
 
@@ -3741,16 +3764,22 @@ function resetCookTimer(stepId) {
 
 function renderCookingScreen() {
     const root = screen('Cooking');
-    prependScreenBackButton(root);
-    root.querySelector('.back-top')?.after(h('button', {
-        class: 'cook-undo', text: 'Undo', testid: 'cook-undo',
-        attrs: cookingUndo.length ? {} : { disabled: '' },
-        on: { click: undoLastCookStep },
-    }));
-
     if (state.cookingStartedAt === null) state.cookingStartedAt = Date.now();
 
     const selected = getSelectedRecipes().filter(r => !r.adhoc);
+    const topBar = h('div', { class: 'cook-top-bar', testid: 'cook-top-bar' },
+        screenBackButton(() => goBack(), 'back-top', 'back-top'),
+        h('div', { class: 'cook-top-actions' },
+            h('button', {
+                class: 'cook-undo', text: 'Undo', testid: 'cook-undo',
+                attrs: cookingUndo.length ? {} : { disabled: '' },
+                on: { click: undoLastCookStep },
+            }),
+            createCookMoreMenu(selected),
+        ),
+    );
+    root.querySelector('h1')?.after(topBar);
+
     state.cookingPlanSteps = buildCookingPlan(selected);
     renderCookControls(root);
     beginCookWakeSession();
@@ -3783,22 +3812,15 @@ function renderCookingScreen() {
                 const servings = getCookServings(recipe.id);
                 const badge = h('span', { class: 'cook-time-badge' });
 
-                const calculatedSecs = recipeCookSeconds(recipe);
-                const calculatedText = formatCookTime(calculatedSecs);
-                const hardcodedText  = recipe.estimatedMinutes ? `${recipe.estimatedMinutes} min` : null;
-
                 const updateBadge = () => {
                     const secs = Math.floor((Date.now() - /** @type {number} */ (state.cookingStartedAt)) / 1000);
-                    const estimateDisplay = hardcodedText
-                        ? `estimated ${hardcodedText} (${calculatedText} calculated)`
-                        : `estimated ${calculatedText}`;
-                    badge.textContent = `${estimateDisplay} · actual ${formatElapsed(secs)}`;
+                    badge.textContent = `${cookEstimateLabel(recipe)} · ${formatElapsed(secs)}`;
                 };
                 updateBadge();
                 badgeUpdaters.push(updateBadge);
 
                 root.appendChild(h('div', { class: 'recipe-title-row' },
-                    h('h2', { text: servings > 1 ? `${recipe.name} ×${servings}` : recipe.name }),
+                    h('h2', { text: recipe.name }),
                     recipe.scalable && h('div', { class: 'nutrition-serving-controls' },
                         h('button', {
                             class: 'nutrition-serving-btn', text: '−', testid: `cook-remove-${recipe.id}`,
@@ -3809,12 +3831,8 @@ function renderCookingScreen() {
                             class: 'nutrition-serving-btn', text: '+', testid: `cook-add-${recipe.id}`,
                             on: { click: () => { addServing(recipe.id); renderCookingScreen(); } },
                         }, srOnly(`Add one serving of ${recipe.name}`)),
-                    ),
-                    badge, createSoundTestPanel(), createCopyButton(recipe.id),
-                    h('button', {
-                        class: 'suggestion-add-btn', testid: `log-recipe-${recipe.id}`, text: 'Log this recipe',
-                        on: { click: (ev) => { ev.stopPropagation(); logRecipeToTracker(recipe.id); } },
-                    })));
+                    )));
+                root.appendChild(badge);
             }
         }
 
@@ -3851,7 +3869,13 @@ function renderCookingScreen() {
     restoreCookingProgress();
     restoreCookingTimers();
     refreshCookChrome();
-    appendScreenBackButton(root);
+    root.appendChild(h('div', { class: 'cook-bottom-bar', testid: 'cook-bottom-bar' },
+        screenBackButton(() => goBack(), 'back-bottom'),
+        ...selected.map((recipe) => h('button', {
+            class: 'cook-log-btn', testid: `log-recipe-${recipe.id}`, text: 'Log this recipe',
+            on: { click: (ev) => { ev.stopPropagation(); logRecipeToTracker(recipe.id); } },
+        })),
+    ));
 }
 
 /**
@@ -4831,6 +4855,61 @@ function createSoundTestPanel() {
     const panel = renderStep(step, () => panel.replaceWith(createSoundTestPanel()));
     panel.classList.add('sound-check-btn');
     return panel;
+}
+
+/**
+ * Close every open Cooking overflow menu.
+ * @param {EventTarget | null} [keep]
+ */
+function closeCookMoreMenus(keep) {
+    for (const menu of document.querySelectorAll('details.cook-more')) {
+        const details = /** @type {HTMLDetailsElement} */ (menu);
+        if (!details.open) continue;
+        if (keep instanceof Node && details.contains(keep)) continue;
+        details.open = false;
+    }
+}
+
+/**
+ * Overflow menu for secondary Cooking actions: Sound Test and Copy.
+ * @param {Recipe[]} recipes
+ * @returns {HTMLDetailsElement}
+ */
+function createCookMoreMenu(recipes) {
+    const details = h('details', { class: 'cook-more', testid: 'cook-more' });
+    const summary = h('summary', {
+        class: 'cook-more-btn',
+        text: '⋯',
+        testid: 'cook-more-actions',
+        attrs: { 'aria-label': 'More actions' },
+    });
+    const sound = createSoundTestPanel();
+    sound.addEventListener('click', () => {
+        details.open = false;
+    });
+    const copies = recipes.map((recipe) => {
+        const btn = createCopyButton(recipe.id, 'cook-more-item');
+        if (recipes.length > 1) btn.textContent = `Copy ${recipe.name}`;
+        btn.addEventListener('click', () => {
+            details.open = false;
+        });
+        return btn;
+    });
+    details.append(summary, h('div', { class: 'cook-more-menu' }, sound, ...copies));
+    return details;
+}
+
+if (typeof document !== 'undefined') {
+    document.addEventListener('click', (ev) => {
+        closeCookMoreMenus(ev.target);
+    });
+    document.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Escape') return;
+        const open = [...document.querySelectorAll('details.cook-more')].find((menu) => /** @type {HTMLDetailsElement} */ (menu).open);
+        if (!open) return;
+        closeCookMoreMenus();
+        open.querySelector('summary')?.focus();
+    });
 }
 
 // URL ROUTING
