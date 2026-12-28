@@ -99,12 +99,10 @@ test('catalog items add into the tracker nutrition totals', () => {
 test('the daily calorie target is 2100 kcal', () => {
     const app = readFileSync(resolve('src/file.js'), 'utf8');
     const redirect = readFileSync(resolve('tracker.html'), 'utf8');
-    assert.match(app, /readTrackerCalorieTarget/);
-    assert.match(app, /Daily calorie target/);
-    assert.match(app, /food-search/);
-    assert.match(app, /clear-tracker/);
-    assert.match(app, /copy-tracker-link/);
-    assert.match(app, /Copy Link/);
+    assert.match(readFileSync(resolve('src/site-logic.js'), 'utf8'), /TRACKER_DEFAULT_CALORIES = 2100/);
+    assert.match(app, /nutrition-main-table/);
+    assert.match(app, /nutrition-recipe-search/);
+    assert.match(app, /Advanced metrics/);
     assert.match(app, /tracker-unknown/);
     assert.match(app, /resolveTrackerLoad/);
     assert.match(app, /open-nutrition/);

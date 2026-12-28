@@ -9,21 +9,14 @@ import {
     localIsoDate,
     mergeTrackerSelections,
     normalizeCookingTimers,
-    parseTrackerQuantity,
-    readTrackerCalorieTarget,
-    readTrackerDay,
     resolveTrackerFood,
     resolveTrackerLoad,
     serializeTrackerItems,
     stepTrackerQuantity,
-    sumSelectedNutrition,
     trackerItemsUrl,
-    trackerMacroShares,
-    trackerShareUrl,
     trackerStorage,
     trackerTotalsForItems,
     trackerUnknownNotice,
-    writeTrackerCalorieTarget,
     writeTrackerDay,
     writeTrackerSelection,
 } from './site-logic.js';
@@ -339,23 +332,16 @@ function setShowHidden(value) {
 
 const APP_STATE_KEY = 'recipe-app-state';
 const nutritionExclusions = /** @type {Map<string, Set<Ingredient>>} */ (new Map());
-// Recipes explicitly deselected from nutrition totals. Absence = counted (selected by default).
-const nutritionRecipeExclusions = /** @type {Set<string>} */ (new Set());
-const nutritionExpanded   = /** @type {Set<string>} */ (new Set());
 let nutritionAddRecipeQuery = '';
+let nutritionAdvancedOpen = false;
 /** @type {Record<string, number>} */
 let trackerSelected = {};
 /** @type {string[]} */
 let trackerUnknown = [];
-let trackerFromUrl = false;
-let trackerQuery = '';
-let trackerCategory = 'all';
 let trackerLoaded = false;
-let trackerDay = readTrackerDay(trackerStorage());
+let trackerDay = localIsoDate();
 /** @type {Record<string, number> | null} */
 let trackerPendingUrl = null;
-/** @type {Record<string, number> | null} */
-let trackerCleared = null;
 /** @type {Set<number>} */
 const cookingDone = new Set();
 /** @type {Set<number>} */
@@ -2116,19 +2102,6 @@ function formatTotals(t, cost) {
 }
 
 /**
- * Nutrition line when any ingredient has data, else just the cost, else a placeholder.
- * @param {number} covered
- * @param {NutritionTotals} totals
- * @param {boolean} hasCost
- * @param {number} cost
- * @returns {string}
- */
-function totalsText(covered, totals, hasCost, cost) {
-    if (covered > 0) return formatTotals(totals, hasCost ? cost : undefined);
-    return hasCost ? `$${cost.toFixed(2)}` : '- no computable data';
-}
-
-/**
  * @param {number} covered
  * @param {number} total
  * @param {number} flagged
@@ -2781,28 +2754,9 @@ function formatTrackerQty(quantity) {
 }
 
 /** @param {number} value */
-function formatTrackerKcal(value) {
-    return String(Math.round(value));
-}
-
-/** @param {number} value */
-function formatTrackerMacro(value) {
+function formatMacro(value) {
     return String(Math.round(value * 10) / 10);
 }
-
-/** @type {{ id: string, label: string, items: Record<string, number> }[]} */
-const TRACKER_PRESETS = [
-    { id: 'morning-longevity', label: 'Morning Longevity Mix', items: { 'product:longevityMix:0': 1, 'product:collagenPowder:0': 1, 'product:creatine:0': 1 } },
-    { id: 'daily-blueprint', label: 'Daily Blueprint', items: {
-        'recipe:blueprint-smoothie': 1,
-        'recipe:blueprint-longevity-drink': 1,
-        'recipe:ing-black-lentils-induction': 1,
-        'recipe:ing-macadamia-bar': 2,
-        'recipe:ing-psyllium-husk': 1,
-        'recipe:protein-nutmix-oliveoil': 1,
-        'recipe:asian-dense-bean-salad': 1,
-    } },
-];
 
 function trackerMenuGroups() {
     const catalog = trackerCatalog();
@@ -2813,48 +2767,14 @@ function trackerMenuGroups() {
     ];
 }
 
-/** @param {string} iso @param {number} days */
-function shiftIsoDate(iso, days) {
-    const [year, month, day] = iso.split('-').map(Number);
-    return localIsoDate(new Date(year, month - 1, day + days));
-}
-
-/** @param {string} day */
-function switchTrackerDay(day) {
-    const today = localIsoDate();
-    trackerDay = day && day <= today ? day : today;
-    writeTrackerDay(trackerStorage(), trackerDay, today);
-    trackerPendingUrl = null;
-    trackerFromUrl = false;
-    trackerUnknown = [];
-    const loaded = resolveTrackerLoad({
-        search: '',
-        storage: trackerStorage(),
-        foods: trackerFoods(),
-        day: trackerDay,
-    });
-    trackerSelected = loaded.selected;
-    trackerLoaded = true;
-    renderNutritionScreen();
-}
-
 /** @param {'merge' | 'replace'} mode */
 function applyPendingTrackerUrl(mode) {
     if (!trackerPendingUrl) return;
     trackerSelected = mode === 'merge' ? mergeTrackerSelections(trackerSelected, trackerPendingUrl) : { ...trackerPendingUrl };
     trackerPendingUrl = null;
-    trackerFromUrl = true;
     persistTrackerSelection();
     announce(mode === 'merge' ? 'Merged link foods into the log.' : 'Replaced the log with link foods.');
     renderNutritionScreen();
-}
-
-/** @param {Record<string, number>} items */
-function applyTrackerPreset(items) {
-    trackerSelected = mergeTrackerSelections(trackerSelected, items);
-    persistTrackerSelection();
-    announce('Added preset foods to the log.');
-    if (state.screen === 'nutrition') renderNutritionScreen();
 }
 
 /** @param {string} recipeId */
@@ -2885,488 +2805,336 @@ function setTrackerFoodQuantity(key, quantity) {
     if (state.screen === 'nutrition') renderNutritionScreen();
 }
 
-/** @param {HTMLElement} root */
-function renderTrackerPanel(root) {
-    loadTrackerSelection();
-    const foods = trackerFoods();
-    const storage = trackerStorage();
-    const target = readTrackerCalorieTarget(storage);
-    const nutrients = TRACKER_NUTRIENTS.map(([key]) => key);
-    const totals = /** @type {Record<string, number>} */ (sumSelectedNutrition(foods, trackerSelected, nutrients));
-    const remaining = target - totals.calories;
-    const shares = trackerMacroShares(totals);
-    const today = localIsoDate();
-    const dayBar = h('div', { class: 'tracker-days', attrs: { role: 'group', 'aria-label': 'Food log day' } },
-        h('button', {
-            class: trackerDay === today ? 'tracker-filter selected' : 'tracker-filter',
-            text: 'Today', testid: 'tracker-day-today',
-            on: { click: () => switchTrackerDay(today) },
-        }),
-        h('button', {
-            class: trackerDay !== today ? 'tracker-filter selected' : 'tracker-filter',
-            text: 'Previous day', testid: 'tracker-day-prev',
-            on: { click: () => switchTrackerDay(shiftIsoDate(trackerDay, -1)) },
-        }),
-        h('input', {
-            type: 'date', class: 'search-input tracker-day-input', testid: 'tracker-day-input',
-            value: trackerDay, max: today,
-            attrs: { 'aria-label': 'Food log date' },
-            on: { change: (ev) => switchTrackerDay((/** @type {HTMLInputElement} */ (ev.target)).value || today) },
-        }),
-    );
-    root.appendChild(dayBar);
-    if (trackerPendingUrl) {
-        root.appendChild(h('div', { class: 'tracker-pending', testid: 'tracker-url-choice' },
-            h('p', { text: 'This link has foods that differ from the current log.' }),
-            h('button', { testid: 'tracker-url-merge', text: 'Merge', on: { click: () => applyPendingTrackerUrl('merge') } }),
-            h('button', { testid: 'tracker-url-replace', text: 'Replace', on: { click: () => applyPendingTrackerUrl('replace') } }),
-        ));
-    }
-    const summary = h('section', { class: 'tracker-summary', attrs: { 'aria-labelledby': 'tracker-summary-title' } },
-        h('h2', { id: 'tracker-summary-title', text: trackerDay === today ? 'Daily nutrition' : `Nutrition for ${trackerDay}` }),
-        h('p', { class: 'tracker-kcal', testid: 'tracker-calories', text: `${Math.round(totals.calories)} kcal eaten` }),
-        h('p', { class: remaining < 0 ? 'tracker-remaining over' : 'tracker-remaining', text: remaining < 0 ? `${Math.round(-remaining)} kcal over` : `${Math.round(remaining)} kcal left` }),
-        h('label', { class: 'search-label', htmlFor: 'tracker-calorie-target', text: 'Daily calorie target' }),
-        h('input', {
-            id: 'tracker-calorie-target', type: 'number', min: '1', step: '1', inputmode: 'numeric',
-            class: 'search-input tracker-target', testid: 'tracker-calorie-target', value: String(target),
-            on: {
-                change: (ev) => {
-                    const value = Number((/** @type {HTMLInputElement} */ (ev.target)).value);
-                    if (value > 0) writeTrackerCalorieTarget(storage, value);
-                    renderNutritionScreen();
-                },
-            },
-        }),
-        h('progress', {
-            class: 'tracker-progress', testid: 'tracker-progress', max: String(target),
-            value: String(Math.min(totals.calories, target)),
-            attrs: { 'aria-label': `Calories ${Math.round(totals.calories)} of ${target}` },
-        }),
-        h('p', { class: 'muted-note', text: `Target ${target.toLocaleString('en-US')} kcal` }),
-    );
-    for (const [key, label] of [['protein', 'Protein'], ['carbs', 'Carbs'], ['total_fat', 'Fat']]) {
-        const grams = totals[key] || 0;
-        const share = key === 'total_fat' ? shares.fat : key === 'protein' ? shares.protein : shares.carbs;
-        summary.append(
-            h('div', { class: 'tracker-macro' },
-                h('span', { text: `${label} ${Math.round(grams * 10) / 10} g · ${share.pct}%` }),
-                h('progress', { max: '100', value: String(share.pct), attrs: { 'aria-label': `${label} ${share.pct} percent of macro calories` } }),
-            ),
-        );
-    }
-    summary.append(h('p', { class: 'tracker-secondary', text: `Fiber ${Math.round(totals.fiber * 10) / 10} g · Sugar ${Math.round(totals.sugar * 10) / 10} g · Sodium ${Math.round(totals.sodium)} mg · Sat fat ${Math.round(totals.saturated_fat * 10) / 10} g` }));
-    if (trackerFromUrl) summary.append(h('p', { class: 'tracker-url-note', testid: 'tracker-from-url', text: 'Loaded from a shared link.' }));
-    if (trackerUnknown.length) summary.append(h('p', { class: 'tracker-notice', testid: 'tracker-unknown', text: trackerUnknownNotice(trackerUnknown) }));
-    const presets = h('div', { class: 'tracker-presets', attrs: { role: 'group', 'aria-label': 'Quick presets' } });
-    for (const preset of TRACKER_PRESETS) {
-        presets.append(h('button', {
-            class: 'tracker-filter', text: preset.label, testid: `tracker-preset-${preset.id}`,
-            on: { click: () => applyTrackerPreset(preset.items) },
-        }));
-    }
-    summary.append(presets);
-    root.appendChild(summary);
-
-    const log = h('section', { class: 'tracker-log', attrs: { 'aria-labelledby': 'tracker-log-title' } },
-        h('h2', { id: 'tracker-log-title', text: 'Food log' }),
-    );
-    const keys = Object.keys(trackerSelected);
-    if (!keys.length) log.append(h('p', { class: 'empty', text: 'No foods logged yet. Search to add one.' }));
-    keys.forEach((key) => {
-        const food = foods[key];
-        if (!food) return;
-        const quantity = trackerSelected[key];
-        const row = h('div', { class: 'tracker-item' },
-            h('div', { class: 'tracker-item-info' },
-                h('span', { class: 'tracker-item-name', text: food.name }),
-                h('span', { class: 'tracker-item-sub', text: `${Math.round(trackerNutrientValue(food, 'calories') * quantity)} kcal · P ${Math.round(trackerNutrientValue(food, 'protein') * quantity * 10) / 10} · C ${Math.round(trackerNutrientValue(food, 'carbs') * quantity * 10) / 10} · F ${Math.round(trackerNutrientValue(food, 'total_fat') * quantity * 10) / 10}` }),
-            ),
-            h('div', { class: 'tracker-qty' },
-                h('button', { class: 'nutrition-serving-btn', text: '−', testid: `tracker-minus-${key}`, on: { click: () => setTrackerFoodQuantity(key, stepTrackerQuantity(quantity, -0.5)) } }, srOnly(`Decrease ${food.name}`)),
-                h('input', {
-                    class: 'tracker-qty-input', type: 'text', value: formatTrackerQty(quantity),
-                    attrs: { inputmode: 'decimal', 'aria-label': `Quantity of ${food.name}` },
-                    on: {
-                        change: (ev) => {
-                            const parsed = parseTrackerQuantity((/** @type {HTMLInputElement} */ (ev.target)).value);
-                            if (parsed === null) {
-                                announce('Enter a quantity like 0.5 or 1.5.');
-                                return renderNutritionScreen();
-                            }
-                            setTrackerFoodQuantity(key, parsed);
-                        },
-                    },
-                }),
-                h('button', { class: 'nutrition-serving-btn', text: '+', testid: `tracker-plus-${key}`, on: { click: () => setTrackerFoodQuantity(key, stepTrackerQuantity(quantity, 0.5)) } }, srOnly(`Increase ${food.name}`)),
-                h('button', { class: 'tracker-remove', text: 'Remove', on: { click: () => setTrackerFoodQuantity(key, 0) } }, srOnly(food.name)),
-            ),
-        );
-        log.append(row);
-    });
-    const clearDialog = h('dialog', { id: 'tracker-clear-dialog', class: 'tracker-dialog', attrs: { 'aria-labelledby': 'tracker-clear-title', closedby: 'any' } },
-        h('h2', { id: 'tracker-clear-title', text: 'Clear the food log?' }),
-        h('p', { text: `This removes every logged food from ${trackerDay === localIsoDate() ? 'today' : trackerDay}.` }),
-        h('form', { attrs: { method: 'dialog' } },
-            h('button', { text: 'Keep log', attrs: { value: 'cancel', autofocus: '' } }),
-            h('button', { class: 'tracker-clear-confirm', text: 'Clear log', attrs: { value: 'clear' } }),
-        ),
-    );
-    clearDialog.addEventListener('close', () => {
-        if (clearDialog.returnValue === 'clear') {
-            trackerCleared = { ...trackerSelected };
-            trackerSelected = {};
-            persistTrackerSelection();
-            announce('Cleared the food log.');
-            renderNutritionScreen();
-        }
-        clearDialog.returnValue = '';
-    });
-    const copyStatus = h('p', { class: 'status', testid: 'copy-link-status', attrs: { role: 'status' } });
-    log.append(
-        h('div', { class: 'tracker-actions' },
-            h('button', {
-                testid: 'clear-tracker', text: 'Clear',
-                on: {
-                    click: () => {
-                        if (!Object.keys(trackerSelected).length) return;
-                        if (typeof clearDialog.showModal === 'function') clearDialog.showModal();
-                        else if (window.confirm('Clear the food log?')) {
-                            trackerCleared = { ...trackerSelected };
-                            trackerSelected = {};
-                            persistTrackerSelection();
-                            renderNutritionScreen();
-                        }
-                    },
-                },
-            }),
-            h('button', {
-                testid: 'copy-tracker-link', text: 'Copy Link',
-                on: {
-                    click: async () => {
-                        try {
-                            await navigator.clipboard.writeText(trackerShareUrl(location.href, trackerSelected));
-                            copyStatus.textContent = 'Copied!';
-                        } catch {
-                            copyStatus.textContent = 'Copy failed';
-                        }
-                    },
-                },
-            }),
-            trackerCleared && h('button', {
-                testid: 'undo-clear-tracker', text: 'Undo clear',
-                on: {
-                    click: () => {
-                        trackerSelected = { ...trackerCleared };
-                        trackerCleared = null;
-                        persistTrackerSelection();
-                        renderNutritionScreen();
-                    },
-                },
-            }),
-        ),
-        copyStatus,
-        clearDialog,
-    );
-    const search = h('search', { class: 'tracker-search' },
-        h('h2', { text: 'Add food' }),
-        ...searchField('food-search', 'Search foods', 'Name, brand, or ingredient', trackerQuery, (value) => {
-            trackerQuery = value;
-            renderTrackerResults();
-        }),
-    );
-    const filters = h('div', { class: 'tracker-filters', attrs: { role: 'group', 'aria-label': 'Food type' } });
-    for (const [id, label] of [['all', 'All'], ['recipe', 'Recipes'], ['product', 'Products'], ['staple', 'Staples']]) {
-        filters.append(h('button', {
-            class: trackerCategory === id ? 'tracker-filter selected' : 'tracker-filter',
-            text: label, testid: `tracker-filter-${id}`,
-            attrs: { 'aria-pressed': trackerCategory === id ? 'true' : 'false' },
-            on: { click: () => { trackerCategory = id; renderNutritionScreen(); } },
-        }));
-    }
-    search.append(filters, h('div', { id: 'tracker-results' }));
-    root.append(search, log);
-    renderTrackerResults();
+/**
+ * @param {any} food
+ * @param {number} quantity
+ * @returns {NutritionTotals}
+ */
+function trackerFoodTotals(food, quantity) {
+    return {
+        calories: trackerNutrientValue(food, 'calories') * quantity,
+        fat: trackerNutrientValue(food, 'total_fat') * quantity,
+        saturatedFat: trackerNutrientValue(food, 'saturated_fat') * quantity,
+        transFat: 0,
+        cholesterol: 0,
+        carbs: trackerNutrientValue(food, 'carbs') * quantity,
+        sodium: trackerNutrientValue(food, 'sodium') * quantity,
+        sugar: trackerNutrientValue(food, 'sugar') * quantity,
+        protein: trackerNutrientValue(food, 'protein') * quantity,
+        fiber: trackerNutrientValue(food, 'fiber') * quantity,
+    };
 }
 
-function renderTrackerResults() {
-    const root = document.getElementById('tracker-results');
-    if (!root) return;
-    clear(root);
-    const foods = trackerFoods();
-    const matched = filterTrackerMenu(trackerMenuGroups(), trackerQuery, trackerCategory).flatMap((/** @type {any} */ group) => group.items);
-    const shown = matched.slice(0, 12);
-    if (!shown.length) {
-        root.append(h('p', { class: 'empty', text: 'No matching foods.' }));
-        return;
-    }
-    shown.forEach((/** @type {any} */ item) => {
-        const food = foods[item.key];
-        const logged = trackerSelected[food.key] || 0;
-        root.append(h('div', { class: 'tracker-result' },
-            h('div', { class: 'tracker-item-info' },
-                h('span', { class: 'tracker-item-name', text: food.name }),
-                h('span', { class: 'tracker-item-sub', text: `${food.serving} · ${formatTrackerKcal(food.calories.value)} kcal · P ${formatTrackerMacro(food.protein.value)} · C ${formatTrackerMacro(food.carbs.value)} · F ${formatTrackerMacro(food.total_fat.value)}${logged ? ` · logged ×${formatTrackerQty(logged)}` : ''}` }),
-            ),
-            h('button', {
-                class: 'suggestion-add-btn', text: logged ? '+1' : '+ Add', testid: `tracker-add-${food.key}`,
-                on: { click: () => addTrackerFood(food.key) },
-            }, srOnly(food.name)),
-        ));
-    });
-    if (matched.length > shown.length) root.append(h('p', { class: 'suggestion-more-hint', text: `+${matched.length - shown.length} more - refine your search` }));
+/** @param {string} recipeId */
+function dropNutritionRecipe(recipeId) {
+    const id = resolveRecipeRef(recipeId).id;
+    state.selectedRecipeIds = state.selectedRecipeIds.filter(selected => selected !== id);
+    delete state.nutritionServings[id];
+    nutritionExclusions.delete(id);
+    if (state.recipes.get(id)?.adhoc) state.recipes.delete(id);
+    saveAppState();
+    renderNutritionScreen();
+}
+
+/**
+ * @param {string} cls
+ * @param {string} text
+ * @param {string} hidden
+ * @param {() => void} onClick
+ * @param {string} [testid]
+ */
+function nutritionControl(cls, text, hidden, onClick, testid) {
+    return h('button', {
+        class: cls, text, testid,
+        on: { click: onClick },
+    }, srOnly(hidden));
+}
+
+/**
+ * @param {NutritionTotals} totals
+ * @returns {HTMLTableCellElement[]}
+ */
+function nutritionMetricCells(totals) {
+    return [
+        h('td', { text: String(Math.round(totals.calories)) }),
+        h('td', { text: formatMacro(totals.protein) }),
+        h('td', { text: formatMacro(totals.carbs) }),
+        h('td', { text: formatMacro(totals.fat) }),
+    ];
 }
 
 // SCREEN: NUTRITION
 function renderNutritionScreen() {
+    loadTrackerSelection();
     const root = screen('Nutrition');
     root.classList.add('nutrition-screen');
     prependScreenBackButton(root);
-    renderTrackerPanel(root);
-    const recipes = getSelectedRecipes();
 
-    if (recipes.length === 0) {
-        root.append(
-            h('h2', { text: 'Add a recipe', class: 'group-heading' }),
-            ...searchField('nutrition-recipe-search', 'Search recipes to add', 'Recipe name', nutritionAddRecipeQuery, (value) => {
-                nutritionAddRecipeQuery = value;
-                renderNutritionAddRecipeList();
-            }),
-            h('div', { id: 'nutrition-add-recipe-list' }),
-        );
-        renderNutritionAddRecipeList();
-        appendAddIngredientButton(root);
-        appendScreenBackButton(root);
-        return;
+    if (trackerPendingUrl) {
+        root.appendChild(h('div', { class: 'nutrition-url-choice', testid: 'tracker-url-choice' },
+            h('p', { text: 'This link has foods that differ from the current list.' }),
+            h('button', { testid: 'tracker-url-merge', text: 'Merge', on: { click: () => applyPendingTrackerUrl('merge') } }),
+            h('button', { testid: 'tracker-url-replace', text: 'Replace', on: { click: () => applyPendingTrackerUrl('replace') } }),
+        ));
+    }
+    if (trackerUnknown.length) {
+        root.appendChild(h('p', { class: 'nutrition-unknown', testid: 'tracker-unknown', text: trackerUnknownNotice(trackerUnknown) }));
     }
 
-    const perRecipe = recipes.map(r => ({
-        recipe:    r,
-        servings:  getNutritionServings(r.id),
-        nutrition: recipeNutrition(r),
+    const recipes = getSelectedRecipes();
+    const selectedIds = new Set(recipes.map(recipe => recipe.id));
+    const foods = trackerFoods();
+    const logged = Object.keys(trackerSelected).flatMap((key) => {
+        const food = foods[key];
+        if (!food) return [];
+        if (food.kind === 'recipe' && selectedIds.has(key.slice('recipe:'.length))) return [];
+        return [{ key, food, quantity: trackerSelected[key] }];
+    });
+
+    const recipeRows = recipes.map((recipe) => {
+        const servings = getNutritionServings(recipe.id);
+        const nutrition = recipeNutrition(recipe);
+        const excluded = getNutritionExcluded(recipe.id);
+        const totals = scaleTotals(nutrition.breakdown.reduce(
+            (acc, row) => excluded.has(row.ing) || row.result.status !== 'ok' ? acc : addTotals(acc, row.result.totals),
+            emptyTotals(),
+        ), servings);
+        const cost = nutrition.breakdown.reduce(
+            (acc, row) => excluded.has(row.ing) || row.costResult.status !== 'ok' ? acc : acc + row.costResult.cost,
+            0,
+        ) * servings;
+        return { recipe, servings, nutrition, excluded, totals, cost };
+    });
+
+    const foodRows = logged.map(({ key, food, quantity }) => ({
+        key, food, quantity, totals: trackerFoodTotals(food, quantity),
     }));
 
-    // Pre-compute effective totals per recipe, zeroing out excluded ingredients
-    const perRecipeEff = perRecipe.map(({ recipe, servings, nutrition }) => {
-        const excluded = getNutritionExcluded(recipe.id);
-        const effTotals = nutrition.breakdown.reduce(
-            (acc, b) => excluded.has(b.ing) || b.result.status !== 'ok' ? acc : addTotals(acc, b.result.totals),
-            emptyTotals()
-        );
-        const effCost = nutrition.breakdown.reduce(
-            (acc, b) => excluded.has(b.ing) || b.costResult.status !== 'ok' ? acc : acc + b.costResult.cost,
-            0
-        );
-        return { recipe, servings, nutrition, excluded, effTotals, effCost };
-    });
+    const grand = [...recipeRows, ...foodRows].reduce((acc, row) => addTotals(acc, row.totals), emptyTotals());
+    const gCovered = recipeRows.reduce((sum, row) => sum + row.nutrition.covered, 0);
+    const gFlagged = recipeRows.reduce((sum, row) => sum + row.nutrition.missing + row.nutrition.uncomputable, 0);
+    const gTotal = recipeRows.reduce((sum, row) => sum + row.nutrition.total, 0);
+    const gCostMissing = recipeRows.reduce((sum, row) => sum + row.nutrition.costMissing, 0);
+    const grandCost = recipeRows.reduce((sum, row) => sum + row.cost, 0);
+    const hasCostData = gTotal > gCostMissing;
 
-    // ── Grand total ──────────────────────────────────────────
-    // Deselected recipes (nutritionRecipeExclusions) contribute nothing to the grand total.
-    const grand         = perRecipeEff.reduce((acc, p) => nutritionRecipeExclusions.has(p.recipe.id) ? acc : addTotals(acc, scaleTotals(p.effTotals, p.servings)), emptyTotals());
-    const grandCost     = perRecipeEff.reduce((acc, p) => nutritionRecipeExclusions.has(p.recipe.id) ? acc : acc + p.effCost * p.servings, 0);
-    const gCovered      = perRecipe.reduce((a, p) => a + p.nutrition.covered, 0);
-    const gFlagged      = perRecipe.reduce((a, p) => a + p.nutrition.missing + p.nutrition.uncomputable, 0);
-    const gTotal        = perRecipe.reduce((a, p) => a + p.nutrition.total, 0);
-    const gCostMissing  = perRecipe.reduce((a, p) => a + p.nutrition.costMissing, 0);
-    const grandServings = perRecipe.reduce((a, p) => a + p.servings, 0);
-    const hasCostData   = gTotal > gCostMissing;
-
-    const totalTitle = recipes.length > 1
-        ? `All selected recipes (${grandServings} serving${grandServings === 1 ? '' : 's'})`
-        : perRecipe[0].servings === 1 ? recipes[0].name : `${recipes[0].name} ×${perRecipe[0].servings}`;
-    root.appendChild(h('div', { class: 'panel nutrition-total' },
-        h('div', { class: 'nutrition-total-title', text: totalTitle }),
-        h('div', { class: 'nutrition-values', text: totalsText(gCovered, grand, hasCostData, grandCost) }),
-        // 30-day cost projection
-        hasCostData && h('div', { class: 'nutrition-monthly-cost', text: `$${(grandCost * 30).toFixed(2)} / 30 days` }),
-        gCostMissing > 0 && hasCostData && h('div', {
-            class: 'nutrition-cost-note',
-            text: `⚠ cost is partial - ${gCostMissing} ingredient${gCostMissing === 1 ? '' : 's'} missing price data`,
-        }),
-        h('div', {
-            class: 'nutrition-coverage' + (gFlagged > 0 ? ' flagged' : ''),
-            text: (gFlagged > 0 ? '⚠ ' : '') + coverageLabel(gCovered, gTotal, gFlagged),
-        }),
-    ));
-    root.appendChild(h('div', { class: 'panel' },
-        h('div', { class: 'nutrition-total-title', text: 'Log selected recipes' }),
-        ...recipes.map((recipe) => h('button', {
-            class: 'suggestion-add-btn', testid: `log-recipe-${recipe.id}`,
-            text: 'Log recipe',
-            on: { click: () => logRecipeToTracker(recipe.id) },
-        }, srOnly(recipe.name))),
+    const table = h('table', { class: 'nutrition-main-table', testid: 'nutrition-main-table' },
+        h('caption', { id: 'nutrition-main-caption', text: 'Main nutrition' }),
+        h('thead', {}, h('tr', {},
+            h('th', { attrs: { scope: 'col' }, text: 'Item' }),
+            h('th', { attrs: { scope: 'col' }, text: 'Calories' }),
+            h('th', { attrs: { scope: 'col' }, text: 'Protein' }),
+            h('th', { attrs: { scope: 'col' }, text: 'Carbs' }),
+            h('th', { attrs: { scope: 'col' }, text: 'Fat' }),
+        )),
+    );
+    const body = h('tbody');
+    body.appendChild(h('tr', { class: 'nutrition-total-row', testid: 'nutrition-total-row' },
+        h('th', { attrs: { scope: 'row' }, text: 'Total' }),
+        ...nutritionMetricCells(grand),
     ));
 
-    /**
-     * ── Bulk select/unselect ─────────────────────────────────
-     * @param {string} text
-     * @param {(id: string) => void} apply
-     */
-    const bulkButton = (text, apply) => h('button', {
-        class: 'nutrition-bulk-btn', text,
-        on: { click: () => { recipes.forEach(r => apply(r.id)); renderNutritionScreen(); } },
-    });
-    root.appendChild(h('div', { class: 'nutrition-bulk-actions' },
-        bulkButton('Select All', id => nutritionRecipeExclusions.delete(id)),
-        bulkButton('Unselect All', id => nutritionRecipeExclusions.add(id)),
-    ));
-
-    /**
-     * Header buttons re-render the screen; stopPropagation keeps the header from toggling first.
-     * @param {string} cls
-     * @param {string} text
-     * @param {string} hidden
-     * @param {() => void} onClick
-     * @param {string} [testid]
-     */
-    const headerButton = (cls, text, hidden, onClick, testid) => h('button', {
-        class: cls, text, testid,
-        on: { click: (ev) => { ev.stopPropagation(); onClick(); renderNutritionScreen(); } },
-    }, srOnly(hidden));
-
-    // ── Per recipe (expandable) ──────────────────────────────
-    perRecipeEff.forEach(({ recipe, servings, nutrition, excluded, effTotals, effCost }) => {
-        const isRecipeExcluded  = nutritionRecipeExclusions.has(recipe.id);
-        const flaggedCount      = nutrition.missing + nutrition.uncomputable;
-        const sectionTotals     = scaleTotals(effTotals, servings);
-        const sectionCost       = effCost * servings;
-        const recipeHasCostData = nutrition.total > nutrition.costMissing;
-        const isExpanded        = nutritionExpanded.has(recipe.id);
-
-        const caret = h('span', { class: 'nutrition-caret', text: isExpanded ? '▾' : '▸' });
-        const header = h('div', { class: 'nutrition-recipe-header' },
-            caret,
-            h('span', { class: 'nutrition-recipe-name', text: servings === 1 ? recipe.name : `${recipe.name} ×${servings}` }),
-            h('div', { class: 'nutrition-serving-controls' },
-                headerButton('nutrition-serving-btn', '−', `Remove half a serving of ${recipe.name}`, () => setNutritionServings(recipe.id, servings - 0.5), `nutrition-remove-${recipe.id}`),
-                h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `nutrition-servings-${recipe.id}` }),
-                headerButton('nutrition-serving-btn', '+', `Add half a serving of ${recipe.name}`, () => setNutritionServings(recipe.id, servings + 0.5), `nutrition-add-${recipe.id}`),
+    recipeRows.forEach(({ recipe, servings, totals }) => {
+        body.appendChild(h('tr', { class: 'nutrition-item-row', testid: `nutrition-row-${recipe.id}` },
+            h('th', { attrs: { scope: 'row' }, text: recipe.name }),
+            ...nutritionMetricCells(totals),
+        ));
+        body.appendChild(h('tr', { class: 'nutrition-controls-row' },
+            h('td', { colSpan: 5 },
+                h('div', { class: 'nutrition-serving-controls' },
+                    nutritionControl('nutrition-serving-btn', '−', `Remove half a serving of ${recipe.name}`, () => {
+                        setNutritionServings(recipe.id, servings - 0.5);
+                        renderNutritionScreen();
+                    }, `nutrition-remove-${recipe.id}`),
+                    h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `nutrition-servings-${recipe.id}` }),
+                    nutritionControl('nutrition-serving-btn', '+', `Add half a serving of ${recipe.name}`, () => {
+                        setNutritionServings(recipe.id, servings + 0.5);
+                        renderNutritionScreen();
+                    }, `nutrition-add-${recipe.id}`),
+                    nutritionControl('nutrition-drop-btn', 'Remove', `Remove ${recipe.name}`, () => dropNutritionRecipe(recipe.id), `nutrition-drop-${recipe.id}`),
+                ),
             ),
-            headerButton('nutrition-eaten-btn', isRecipeExcluded ? '○' : '✓',
-                isRecipeExcluded ? `Include ${recipe.name} in totals` : `Exclude ${recipe.name} from totals`,
-                () => {
-                    if (isRecipeExcluded) nutritionRecipeExclusions.delete(recipe.id);
-                    else nutritionRecipeExclusions.add(recipe.id);
-                }),
-            h('span', { class: 'nutrition-recipe-sub', text: totalsText(nutrition.covered, sectionTotals, recipeHasCostData, sectionCost) }),
-        );
-
-        const costNote = nutrition.costMissing > 0 ? ` · ⚠ ${nutrition.costMissing} missing price` : '';
-
-        // Per-ingredient breakdown
-        const list = h('div', { class: 'nutrition-ingredients' + (isExpanded ? '' : ' collapsed') },
-            ...nutrition.breakdown.map(({ ing, result, costResult }) => {
-                const isExcluded = excluded.has(ing);
-                const scaledIng  = { ...ing, quantity: (ing.quantity ?? 0) * servings };
-                const flagged    = !isExcluded && result.status !== 'ok';
-                const detail = isExcluded
-                    ? h('span', { class: 'nutrition-ingredient-value', text: '- excluded' })
-                    : result.status === 'ok'
-                        ? h('span', {
-                            class: 'nutrition-ingredient-value',
-                            text: formatTotals(scaleTotals(result.totals, servings)) +
-                                (costResult.status === 'ok' ? ` · $${(costResult.cost * servings).toFixed(2)}` : ''),
-                        })
-                        : result.status === 'missing'
-                            ? h('span', { class: 'nutrition-flag', text: '⚠ no nutrition data' })
-                            : h('span', { class: 'nutrition-flag', text: "⚠ can't compute", title: result.reason });
-                const product = selectedProduct(ing);
-                return h('div', { class: 'nutrition-ingredient-row' + (isExcluded ? ' nutrition-ingredient-excluded' : flagged ? ' flagged' : '') },
-                    h('button', {
-                        class: 'nutrition-ingredient-toggle', text: isExcluded ? '+' : '−',
-                        on: {
-                            click: () => {
-                                if (isExcluded) excluded.delete(ing); else excluded.add(ing);
-                                renderNutritionScreen();
-                            },
-                        },
-                    }, srOnly(isExcluded ? `Include ${ing.name} in totals` : `Exclude ${ing.name} from totals`)),
-                    h('span', { class: 'nutrition-ingredient-name', text: formatIngredient(/** @type {Ingredient} */ (scaledIng)) }),
-                    detail,
-                    !isExcluded && result.status === 'uncomputable' && h('div', { class: 'nutrition-flag-reason', text: result.reason }),
-                    !isExcluded && result.status === 'ok' && costResult.status !== 'ok' && h('div', {
-                        class: 'nutrition-cost-flag',
-                        text: costResult.status === 'missing'
-                            ? '⚠ no price data'
-                            : `⚠ cost can't compute - ${(/** @type {{ reason: string }} */ (costResult)).reason}`,
-                    }),
-                    !isExcluded && result.status === 'ok' && result.brand && h('div', {
-                        class: 'nutrition-provenance',
-                        text: `via ${result.brand}${product?.variant ? ` · ${product.variant}` : ''}`,
-                    }),
-                );
-            }),
-        );
-
-        header.addEventListener('click', (ev) => {
-            if ((/** @type {HTMLElement} */ (ev.target)).closest('.nutrition-serving-controls')) return;
-            if ((/** @type {HTMLElement} */ (ev.target)).closest('.nutrition-eaten-btn')) return;
-            const collapsed = list.classList.toggle('collapsed');
-            caret.textContent = collapsed ? '▸' : '▾';
-            if (collapsed) nutritionExpanded.delete(recipe.id);
-            else nutritionExpanded.add(recipe.id);
-        });
-
-        root.appendChild(h('div', { class: 'panel nutrition-recipe ' + (isRecipeExcluded ? 'nutrition-recipe-excluded' : 'nutrition-recipe-eaten') },
-            header,
-            h('div', {
-                class: 'nutrition-coverage' + (flaggedCount > 0 ? ' flagged' : ''),
-                text: (flaggedCount > 0 ? '⚠ ' : '') + coverageLabel(nutrition.covered, nutrition.total, flaggedCount) + costNote,
-            }),
-            list,
         ));
     });
 
-    // ── Add more, without leaving this screen ──────────────────
-    root.append(
-        h('h2', { text: 'Add more', class: 'group-heading' }),
-        ...searchField('nutrition-recipe-search', 'Search recipes to add', 'Recipe name', nutritionAddRecipeQuery, (value) => {
-            nutritionAddRecipeQuery = value;
-            renderNutritionAddRecipeList();
-        }),
-        h('div', { id: 'nutrition-add-recipe-list' }),
-    );
-    renderNutritionAddRecipeList();
+    foodRows.forEach(({ key, food, quantity, totals }) => {
+        body.appendChild(h('tr', { class: 'nutrition-item-row', testid: `nutrition-row-${key}` },
+            h('th', { attrs: { scope: 'row' }, text: food.name }),
+            ...nutritionMetricCells(totals),
+        ));
+        body.appendChild(h('tr', { class: 'nutrition-controls-row' },
+            h('td', { colSpan: 5 },
+                h('div', { class: 'nutrition-serving-controls' },
+                    nutritionControl('nutrition-serving-btn', '−', `Decrease ${food.name}`, () => {
+                        setTrackerFoodQuantity(key, stepTrackerQuantity(quantity, -0.5));
+                    }, `tracker-minus-${key}`),
+                    h('span', { class: 'nutrition-serving-count', text: `×${formatTrackerQty(quantity)}`, testid: `tracker-qty-${key}` }),
+                    nutritionControl('nutrition-serving-btn', '+', `Increase ${food.name}`, () => {
+                        setTrackerFoodQuantity(key, stepTrackerQuantity(quantity, 0.5));
+                    }, `tracker-plus-${key}`),
+                    nutritionControl('nutrition-drop-btn', 'Remove', `Remove ${food.name}`, () => setTrackerFoodQuantity(key, 0), `tracker-remove-${key}`),
+                ),
+            ),
+        ));
+    });
+    table.appendChild(body);
+    root.appendChild(h('div', {
+        class: 'nutrition-table-wrap',
+        attrs: { tabindex: '0', role: 'region', 'aria-labelledby': 'nutrition-main-caption' },
+    }, table));
 
-    appendAddIngredientButton(root);
+    const daily = { fat: 78, saturatedFat: 20, cholesterol: 300, sodium: 2300, carbs: 275, fiber: 28, protein: 50, sugar: 50 };
+    /** @param {number} value @param {string} unit @param {number} [dv] */
+    const metricLine = (value, unit, dv) => {
+        const amount = `${formatMacro(value)} ${unit}`;
+        return dv ? `${amount} · ${Math.round((value / dv) * 100)}% DV` : amount;
+    };
+    const advanced = h('details', { class: 'nutrition-advanced', testid: 'nutrition-advanced' },
+        h('summary', { text: 'Advanced metrics' }),
+        h('table', { class: 'nutrition-advanced-table', testid: 'nutrition-advanced-table' },
+            h('caption', { text: 'Expanded nutrition' }),
+            h('tbody', {},
+                h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Fiber' }), h('td', { text: metricLine(grand.fiber, 'g', daily.fiber) })),
+                h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Sugar' }), h('td', { text: metricLine(grand.sugar, 'g', daily.sugar) })),
+                h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Sodium' }), h('td', { text: metricLine(grand.sodium, 'mg', daily.sodium) })),
+                h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Saturated fat' }), h('td', { text: metricLine(grand.saturatedFat, 'g', daily.saturatedFat) })),
+                h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Cholesterol' }), h('td', { text: metricLine(grand.cholesterol, 'mg', daily.cholesterol) })),
+                h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Trans fat' }), h('td', { text: `${formatMacro(grand.transFat)} g` })),
+                h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Protein % DV' }), h('td', { text: metricLine(grand.protein, 'g', daily.protein) })),
+                h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Carbs % DV' }), h('td', { text: metricLine(grand.carbs, 'g', daily.carbs) })),
+                h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Fat % DV' }), h('td', { text: metricLine(grand.fat, 'g', daily.fat) })),
+            ),
+        ),
+        hasCostData && h('p', { class: 'nutrition-cost-note', text: `Cost $${grandCost.toFixed(2)} · $${(grandCost * 30).toFixed(2)} / 30 days` }),
+        gTotal > 0 && h('p', {
+            class: 'nutrition-coverage' + (gFlagged > 0 ? ' flagged' : ''),
+            text: coverageLabel(gCovered, gTotal, gFlagged) + (gCostMissing > 0 && hasCostData ? ` · ${gCostMissing} missing price` : ''),
+        }),
+    );
+
+    recipeRows.forEach(({ recipe, servings, nutrition, excluded }) => {
+        const block = h('div', { class: 'nutrition-recipe', testid: `nutrition-recipe-${recipe.id}` },
+            h('h2', { text: recipe.name }),
+        );
+        nutrition.breakdown.forEach(({ ing, result, costResult }) => {
+            const isExcluded = excluded.has(ing);
+            const scaledIng = { ...ing, quantity: (ing.quantity ?? 0) * servings };
+            const flagged = !isExcluded && result.status !== 'ok';
+            const detail = isExcluded
+                ? h('span', { class: 'nutrition-ingredient-value', text: '- excluded' })
+                : result.status === 'ok'
+                    ? h('span', { class: 'nutrition-ingredient-value', text: formatTotals(scaleTotals(result.totals, servings)) })
+                    : result.status === 'missing'
+                        ? h('span', { class: 'nutrition-flag', text: '⚠ no nutrition data' })
+                        : h('span', { class: 'nutrition-flag', text: "⚠ can't compute", title: result.reason });
+            const product = selectedProduct(ing);
+            block.appendChild(h('div', { class: 'nutrition-ingredient-row' + (isExcluded ? ' nutrition-ingredient-excluded' : flagged ? ' flagged' : '') },
+                h('button', {
+                    class: 'nutrition-ingredient-toggle', text: isExcluded ? '+' : '−',
+                    on: {
+                        click: () => {
+                            if (isExcluded) excluded.delete(ing); else excluded.add(ing);
+                            renderNutritionScreen();
+                        },
+                    },
+                }, srOnly(isExcluded ? `Include ${ing.name} in totals` : `Exclude ${ing.name} from totals`)),
+                h('span', { class: 'nutrition-ingredient-name', text: formatIngredient(/** @type {Ingredient} */ (scaledIng)) }),
+                detail,
+                !isExcluded && result.status === 'uncomputable' && h('div', { class: 'nutrition-flag-reason', text: result.reason }),
+                !isExcluded && result.status === 'ok' && costResult.status !== 'ok' && h('div', {
+                    class: 'nutrition-cost-flag',
+                    text: costResult.status === 'missing' ? '⚠ no price data' : `⚠ cost can't compute - ${(/** @type {{ reason: string }} */ (costResult)).reason}`,
+                }),
+                !isExcluded && result.status === 'ok' && result.brand && h('div', {
+                    class: 'nutrition-provenance',
+                    text: `via ${result.brand}${product?.variant ? ` · ${product.variant}` : ''}`,
+                }),
+            ));
+        });
+        advanced.appendChild(block);
+    });
+
+    foodRows.forEach(({ food, quantity, totals }) => {
+        advanced.appendChild(h('p', {
+            class: 'nutrition-food-advanced',
+            text: `${food.name} ×${formatTrackerQty(quantity)} · ${formatTotals(totals)}`,
+        }));
+    });
+
+    advanced.open = nutritionAdvancedOpen;
+    advanced.addEventListener('toggle', () => { nutritionAdvancedOpen = advanced.open; });
+    root.appendChild(advanced);
+
+    root.append(
+        h('search', { class: 'nutrition-add' },
+            h('h2', { text: 'Add ingredient / recipe' }),
+            ...searchField('nutrition-recipe-search', 'Recipe or ingredient name', 'Recipe or ingredient', nutritionAddRecipeQuery, (value) => {
+                nutritionAddRecipeQuery = value;
+                renderNutritionAddList();
+            }),
+            h('div', { id: 'nutrition-add-recipe-list' }),
+        ),
+    );
+    renderNutritionAddList();
     appendScreenBackButton(root);
 }
 
-/**
- * A recipe with an "+ Add" button that adds a serving and re-renders Nutrition.
- * @param {Recipe} recipe
- * @param {HTMLElement} [stats]
- * @param {string} [testid]
- * @returns {HTMLDivElement}
- */
-function suggestionRow(recipe, stats, testid) {
-    return h('div', { class: 'suggestion-row' },
-        h('div', { class: 'suggestion-info' }, h('span', { class: 'suggestion-name', text: recipe.name }), stats),
-        h('button', {
-            class: 'suggestion-add-btn', text: '+ Add', testid,
-            on: {
-                click: () => {
-                    addServing(recipe.id);
-                    renderNutritionScreen();
-                },
-            },
-        }, srOnly(recipe.name)),
-    );
-}
-
-function renderNutritionAddRecipeList() {
+function renderNutritionAddList() {
     const root = getElement('nutrition-add-recipe-list');
     clear(root);
+    const query = nutritionAddRecipeQuery.trim();
+    if (!query) {
+        root.appendChild(h('p', { class: 'empty', text: 'Type a recipe or ingredient name.' }));
+        return;
+    }
+    const recipes = getNutritionAddableRecipes(query).slice(0, 8);
+    const foods = filterTrackerMenu(trackerMenuGroups(), query, 'all').flatMap((/** @type {any} */ group) => group.items)
+        .filter((/** @type {any} */ item) => item.kind !== 'recipe')
+        .slice(0, 8);
+    const ingredients = getAdhocCatalog().filter(item => item.name.toLowerCase().includes(query.toLowerCase())).slice(0, 8);
 
-    const matched   = getNutritionAddableRecipes(nutritionAddRecipeQuery);
-    const MAX_SHOWN = 8;
-    const shown     = matched.slice(0, MAX_SHOWN);
-
-    root.append(...shown.map(recipe => suggestionRow(recipe)));
-    if (matched.length > shown.length) {
-        root.appendChild(h('div', { class: 'suggestion-more-hint', text: `+${matched.length - shown.length} more - refine your search` }));
-    } else if (matched.length === 0) {
-        root.appendChild(h('p', { class: 'empty', text: 'No matching recipes.' }));
+    recipes.forEach((recipe) => {
+        root.appendChild(h('div', { class: 'suggestion-row' },
+            h('div', { class: 'suggestion-info' }, h('span', { class: 'suggestion-name', text: recipe.name })),
+            h('button', {
+                class: 'suggestion-add-btn', text: '+ Add', testid: `nutrition-add-recipe-${recipe.id}`,
+                on: { click: () => { addServing(recipe.id); renderNutritionScreen(); } },
+            }, srOnly(recipe.name)),
+        ));
+    });
+    foods.forEach((/** @type {any} */ item) => {
+        const food = trackerFoods()[item.key];
+        if (!food) return;
+        root.appendChild(h('div', { class: 'suggestion-row' },
+            h('div', { class: 'suggestion-info' },
+                h('span', { class: 'suggestion-name', text: food.name }),
+                h('span', { class: 'suggestion-stats', text: `${Math.round(food.calories.value)} cal` }),
+            ),
+            h('button', {
+                class: 'suggestion-add-btn', text: '+ Add', testid: `tracker-add-${food.key}`,
+                on: { click: () => addTrackerFood(food.key) },
+            }, srOnly(food.name)),
+        ));
+    });
+    ingredients.forEach(({ key, name, sample }) => {
+        root.appendChild(h('div', { class: 'suggestion-row' },
+            h('div', { class: 'suggestion-info' }, h('span', { class: 'suggestion-name', text: name })),
+            h('button', {
+                class: 'suggestion-add-btn', text: '+ Add', testid: `nutrition-add-ingredient-${key}`,
+                on: {
+                    click: () => {
+                        const factory = /** @type {(q?: number, u?: Unit) => Ingredient} */ ((/** @type {any} */ (i))[key]);
+                        const recipe = createAdhocRecipe(factory(1, pickDefaultUnit(sample)));
+                        registerRecipe(recipe);
+                        addServing(recipe.id);
+                        renderNutritionScreen();
+                    },
+                },
+            }, srOnly(name)),
+        ));
+    });
+    if (!recipes.length && !foods.length && !ingredients.length) {
+        root.appendChild(h('p', { class: 'empty', text: 'No matching recipes or ingredients.' }));
     }
 }
 
@@ -4545,7 +4313,6 @@ function loadTrackerSelection() {
     });
     trackerSelected = loaded.selected;
     trackerUnknown = loaded.unknown;
-    trackerFromUrl = loaded.fromUrl;
     trackerPendingUrl = loaded.pendingUrl;
     if (loaded.fromUrl) writeTrackerSelection(trackerStorage(), trackerSelected, trackerDay);
 }
@@ -5333,7 +5100,7 @@ function bootstrap() {
     });
 
     loadAppState();
-    trackerDay = readTrackerDay(trackerStorage());
+    trackerDay = localIsoDate();
     loadTrackerSelection();
     const recipeIdFromURL = getRecipeIdFromURL();
     if (recipeIdFromURL && state.recipes.has(resolveRecipeRef(recipeIdFromURL).id)) {

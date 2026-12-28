@@ -67,8 +67,21 @@ test('blueprint flavor recipes keep separate nutrition totals', async () => {
         assert.match(button.textContent, new RegExp(query, 'i'));
         button.click();
         document.querySelector('[data-testid="open-nutrition"]').click();
-        const panel = document.querySelector('.nutrition-recipe');
+        const table = document.querySelector('[data-testid="nutrition-main-table"]');
+        assert.ok(table);
+        return table;
+    };
+
+    const recipeRow = (table, id) => {
+        const row = table.querySelector(`[data-testid="nutrition-row-${id}"]`);
+        assert.ok(row, id);
+        return [...row.querySelectorAll('td')].map((cell) => cell.textContent);
+    };
+
+    const advanced = () => {
+        const panel = document.querySelector('[data-testid="nutrition-advanced"]');
         assert.ok(panel);
+        panel.open = true;
         return panel;
     };
 
@@ -85,46 +98,49 @@ test('blueprint flavor recipes keep separate nutrition totals', async () => {
     };
 
     const blood = openNutrition('blueprint-longevity-drink', 'Blood Orange');
-    const bloodSub = blood.querySelector('.nutrition-recipe-sub').textContent;
-    const bloodMix = row(blood, 'Longevity Mix');
-    const bloodWater = row(blood, 'Water');
-    assert.match(bloodSub, /152 cal/);
-    assert.match(bloodSub, /· 18 g carbs/);
+    const bloodMacros = recipeRow(blood, 'blueprint-longevity-drink');
+    const bloodPanel = advanced();
+    const bloodMix = row(bloodPanel, 'Longevity Mix');
+    const bloodWater = row(bloodPanel, 'Water');
+    assert.equal(bloodMacros[0], '152');
+    assert.equal(bloodMacros[2], '18');
     assert.match(bloodMix.value, /10 cal/);
     assert.match(bloodMix.value, /· 3 g carbs/);
     assert.match(bloodMix.via, /Blood Orange/);
     assert.match(bloodWater.name, /9 fl oz Water/);
-    assert.match(row(blood, 'Orange').value, /62 cal/);
+    assert.match(row(bloodPanel, 'Orange').value, /62 cal/);
 
     startOver();
     const raspberry = openNutrition('blueprint-longevity-drink-raspberry', 'Raspberry');
-    const raspberrySub = raspberry.querySelector('.nutrition-recipe-sub').textContent;
-    const raspberryMix = row(raspberry, 'Longevity Mix');
-    assert.match(raspberrySub, /152 cal/);
-    assert.match(raspberrySub, /· 15 g carbs/);
-    assert.equal(raspberrySub === bloodSub, false);
+    const raspberryMacros = recipeRow(raspberry, 'blueprint-longevity-drink-raspberry');
+    const raspberryPanel = advanced();
+    const raspberryMix = row(raspberryPanel, 'Longevity Mix');
+    assert.equal(raspberryMacros[0], '152');
+    assert.equal(raspberryMacros[2], '15');
+    assert.notDeepEqual(raspberryMacros, bloodMacros);
     assert.match(raspberryMix.value, /10 cal/);
     assert.match(raspberryMix.value, /· 0 g carbs/);
     assert.equal(raspberryMix.value === bloodMix.value, false);
     assert.match(raspberryMix.via, /Raspberry/);
-    assert.match(row(raspberry, 'Water').name, /9 fl oz Water/);
+    assert.match(row(raspberryPanel, 'Water').name, /9 fl oz Water/);
 
     startOver();
     const pudding = openNutrition('protein-nutmix-oliveoil', 'Nut Mix & Olive Oil');
-    const puddingSub = pudding.querySelector('.nutrition-recipe-sub').textContent;
-    assert.match(puddingSub, /750 cal/);
-    assert.match(puddingSub, /· 21 g carbs/);
+    const puddingMacros = recipeRow(pudding, 'protein-nutmix-oliveoil');
+    assert.equal(puddingMacros[0], '750');
+    assert.equal(puddingMacros[2], '21');
     assert.equal(pudding.textContent.includes('Super Shrooms'), false);
 
     startOver();
     const shrooms = openNutrition('protein-nutmix-oliveoil-super-shrooms', 'Super Shrooms');
-    const shroomsSub = shrooms.querySelector('.nutrition-recipe-sub').textContent;
-    const shroomRow = row(shrooms, 'Super Shrooms');
-    assert.match(shroomsSub, /765 cal/);
-    assert.match(shroomsSub, /· 25 g carbs/);
-    assert.match(shroomsSub, /· 250 mg sodium/);
-    assert.match(shroomsSub, /· 5 g fiber/);
-    assert.equal(shroomsSub === puddingSub, false);
+    const shroomsMacros = recipeRow(shrooms, 'protein-nutmix-oliveoil-super-shrooms');
+    const shroomsPanel = advanced();
+    const shroomRow = row(shroomsPanel, 'Super Shrooms');
+    assert.equal(shroomsMacros[0], '765');
+    assert.equal(shroomsMacros[2], '25');
+    assert.match(shroomsPanel.textContent, /250 mg/);
+    assert.match(shroomsPanel.textContent, /5 g/);
+    assert.notDeepEqual(shroomsMacros, puddingMacros);
     assert.match(shroomRow.value, /15 cal/);
     assert.match(shroomRow.value, /· 4 g carbs/);
     assert.match(shroomRow.via, /Mushroom coffee/);

@@ -953,291 +953,80 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     text-align: center;
 }
 
-/* ── Nutrition tracker ── */
+/* ── Nutrition screen ── */
 
 #app.nutrition-screen {
     max-inline-size: 46rem;
     margin-inline: auto;
 }
 
-.tracker-days,
-.tracker-pending,
-.tracker-presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-}
-.tracker-pending {
-    background: #1a1a1a;
-    border: 1px solid #7c3aed;
-    border-radius: 12px;
-    padding: 12px;
-}
-.tracker-day-input {
-    min-inline-size: 10rem;
+.nutrition-table-wrap {
+    overflow-x: auto;
+    max-inline-size: 100%;
+    margin: 0 0 16px;
 }
 
-.tracker-summary,
-.tracker-log,
-.tracker-search {
-    background: #1a1a1a;
-    border: 1px solid #333;
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 16px;
-    max-inline-size: 46rem;
-}
-
-.tracker-summary h2,
-.tracker-log h2,
-.tracker-search h2 {
-    margin: 0 0 8px;
-    font-size: 18px;
-}
-
-.tracker-kcal {
-    font-size: 28px;
-    margin: 0;
-    letter-spacing: -0.02em;
-}
-
-.tracker-remaining {
-    margin: 4px 0 12px;
-    color: var(--ok);
-}
-
-.tracker-remaining.over,
-.tracker-notice {
-    color: #f59e0b;
-}
-
-.tracker-target {
-    margin-bottom: 12px;
-}
-
-.tracker-progress,
-.tracker-macro progress {
-    display: block;
+.nutrition-main-table,
+.nutrition-advanced-table {
     inline-size: 100%;
-    block-size: 12px;
-    appearance: none;
-    border: 0 solid;
-    overflow: clip;
-    border-radius: 999px;
-    background: #2a2a2a;
-    margin-top: 6px;
+    border-collapse: collapse;
+    table-layout: fixed;
 }
 
-.tracker-progress::-webkit-progress-value,
-.tracker-macro progress::-webkit-progress-value {
-    background: #7c3aed;
-    border-radius: 999px;
-}
-
-.tracker-progress::-moz-progress-bar,
-.tracker-macro progress::-moz-progress-bar {
-    background: #7c3aed;
-    border-radius: 999px;
-}
-
-.tracker-macro {
-    margin-top: 10px;
-}
-
-.tracker-secondary {
-    margin: 12px 0 0;
-    color: var(--muted);
+.nutrition-main-table caption,
+.nutrition-advanced-table caption {
+    text-align: left;
     font-size: 14px;
-}
-
-.tracker-filters {
-    margin: 12px 0;
-}
-
-.tracker-qty-input,
-.tracker-filter,
-.suggestion-add-btn,
-.tracker-result .suggestion-add-btn {
-    font-size: 16px;
-}
-
-.tracker-result .suggestion-add-btn {
-    min-block-size: 44px;
-    min-inline-size: 44px;
-}
-
-.tracker-item-name,
-.tracker-item-sub {
-    overflow-wrap: anywhere;
-}
-
-.tracker-item,
-.tracker-result {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: space-between;
-    align-items: center;
-    padding: 10px 0;
-    border-bottom: 1px solid #2a2a2a;
-}
-
-.tracker-item-info {
-    flex: 1 1 12rem;
-    min-inline-size: 0;
-}
-
-.tracker-item-name {
-    display: block;
-}
-
-.tracker-item-sub,
-.tracker-url-note,
-.muted-note {
     color: var(--muted);
-    font-size: 14px;
-}
-
-.tracker-qty,
-.tracker-actions,
-.tracker-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-}
-
-.tracker-qty-input {
-    inline-size: 4.5rem;
-    min-block-size: 44px;
-    text-align: center;
-    background: #252525;
-    color: var(--fg);
-    border: 1px solid #555;
-    border-radius: 8px;
-}
-
-.tracker-remove,
-.tracker-filter,
-.tracker-actions button,
-.tracker-dialog button {
-    min-block-size: 44px;
-    min-inline-size: 44px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    border: 1px solid #555;
-    background: #2a2a2a;
-    color: var(--fg);
-}
-
-.tracker-filter.selected {
-    border-color: #7c3aed;
-    background: #3b1d73;
-}
-
-.tracker-dialog {
-    border: 1px solid #555;
-    border-radius: 12px;
-    background: #1a1a1a;
-    color: var(--fg);
-    padding: 16px;
-}
-
-.tracker-dialog form {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-dialog:modal {
-    overscroll-behavior: contain;
-}
-
-dialog::backdrop {
-    overflow: hidden;
-    overscroll-behavior: contain;
-    background: rgb(0 0 0 / 0.55);
-}
-
-/* ── Nutrition screen ── */
-
-.panel.nutrition-total {
-    cursor: default;
-    border-color: #555;
-    background: #1a1a1a;
-}
-
-.nutrition-total-title {
-    font-size: 16px;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     margin-bottom: 8px;
 }
 
-.nutrition-values {
-    font-size: 20px;
-    color: var(--fg);
+.nutrition-main-table th,
+.nutrition-main-table td,
+.nutrition-advanced-table th,
+.nutrition-advanced-table td {
+    padding: 8px 4px;
+    text-align: right;
+    vertical-align: top;
+    overflow-wrap: break-word;
 }
 
-.nutrition-coverage {
-    font-size: 14px;
+.nutrition-main-table th:first-child,
+.nutrition-main-table td:first-child,
+.nutrition-advanced-table th {
+    text-align: left;
+}
+
+.nutrition-main-table thead th {
+    font-size: 12px;
     color: var(--muted);
-    margin-top: 8px;
-}
-.nutrition-coverage.flagged {
-    color: #f59e0b;
+    font-weight: 600;
 }
 
-/* 30-day cost projection */
-.nutrition-monthly-cost {
-    font-size: 15px;
-    color: #6b9fcf;
-    margin-top: 6px;
+.nutrition-main-table th:first-child {
+    inline-size: 34%;
 }
 
-/* Partial-cost note - shown when some but not all ingredients have price data */
-.nutrition-cost-note {
-    font-size: 13px;
-    color: #f59e0b;
-    margin-top: 4px;
-    font-style: italic;
+.nutrition-total-row {
+    font-weight: 700;
+    border-bottom: 2px solid #555;
 }
 
-.panel.nutrition-recipe {
-    cursor: default;
-    padding: 0;
-}
-.nutrition-recipe-header {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 16px 20px 6px;
-    cursor: pointer;
-}
-.nutrition-caret {
-    color: var(--muted);
+.nutrition-item-row th {
+    font-weight: 600;
     font-size: 16px;
 }
-.nutrition-recipe-name {
-    font-size: 22px;
-    flex: 1;
-}
-.nutrition-recipe-sub {
-    font-size: 14px;
-    color: var(--muted);
-    text-align: right;
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-.panel.nutrition-recipe .nutrition-coverage {
-    padding: 0 20px 14px;
-    margin-top: 0;
+
+.nutrition-controls-row td {
+    text-align: left;
+    padding-top: 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #2a2a2a;
 }
 
 .nutrition-serving-controls {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
 }
@@ -1262,63 +1051,72 @@ dialog::backdrop {
     min-width: 36px;
     text-align: center;
 }
-
-.nutrition-bulk-actions {
-    display: flex;
-    gap: 8px;
-    margin: 0 0 14px;
-}
-.nutrition-bulk-btn {
-    font-size: 13px;
-    padding: 6px 12px;
+.nutrition-drop-btn {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    margin-inline-start: 4px;
+    padding: 8px 12px;
     border-radius: 8px;
     border: 1px solid #555;
     background: #2a2a2a;
-    color: #aaa;
-}
-.nutrition-bulk-btn:hover {
-    background: #3a3a3a;
-    border-color: var(--muted);
     color: var(--fg);
+    font-size: 14px;
 }
 
-/* ── Bundles ── */
-.bundle-row {
-    margin: 6px 0;
-}
-.bundle-btn {
-    width: 100%;
-    text-align: left;
-    font-size: 20px;
-    padding: 16px 20px;
+.nutrition-advanced {
+    margin: 0 0 16px;
+    border: 1px solid #333;
     border-radius: 12px;
-    border: 2px solid #2d5a8a;
-    background: #0f2a45;
-    color: var(--fg);
+    padding: 8px 12px 12px;
+    background: #1a1a1a;
+}
+.nutrition-advanced summary {
+    cursor: pointer;
+    min-block-size: 44px;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
+    font-size: 18px;
 }
-.bundle-btn:hover {
-    background: #163556;
-    border-color: #4a8ac4;
+.nutrition-advanced-table {
+    margin-top: 8px;
 }
-.bundle-sub {
-    font-size: 13px;
-    color: #6b9fcf;
-    font-weight: normal;
+.nutrition-food-advanced,
+.nutrition-cost-note,
+.nutrition-coverage,
+.nutrition-unknown {
+    font-size: 14px;
+    color: var(--muted);
+    margin: 8px 0 0;
+}
+.nutrition-coverage.flagged,
+.nutrition-unknown {
+    color: #f59e0b;
+}
+.nutrition-url-choice {
+    background: #1a1a1a;
+    border: 1px solid #7c3aed;
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+.nutrition-url-choice button {
+    min-block-size: 44px;
+    margin-inline-end: 8px;
+    padding: 8px 12px;
 }
 
-.nutrition-ingredients {
-    border-top: 1px solid #333;
-    padding: 6px 20px 14px;
-    display: flex;
-    flex-direction: column;
-}
-.nutrition-ingredients.collapsed {
-    display: none;
+.nutrition-add h2 {
+    font-size: 20px;
+    margin: 8px 0;
 }
 
+.nutrition-recipe {
+    margin-top: 12px;
+}
+.nutrition-recipe h2 {
+    font-size: 16px;
+    margin: 0 0 6px;
+}
 .nutrition-ingredient-row {
     display: flex;
     flex-wrap: wrap;
@@ -1329,9 +1127,6 @@ dialog::backdrop {
     padding: 8px 0;
     border-bottom: 1px solid #222;
 }
-.nutrition-ingredient-row:last-child {
-    border-bottom: none;
-}
 .nutrition-ingredient-name {
     color: var(--fg);
 }
@@ -1339,88 +1134,27 @@ dialog::backdrop {
     color: var(--muted);
     text-align: right;
 }
-
 .nutrition-flag {
     color: #f59e0b;
     font-size: 13px;
-    background: rgb(245, 158, 11, 0.12);
-    border: 1px solid rgb(245, 158, 11, 0.3);
-    border-radius: 16px;
-    padding: 2px 10px;
-    white-space: nowrap;
 }
-
-.nutrition-flag-reason {
-    flex-basis: 100%;
-    font-size: 13px;
-    color: #d97706;
-    font-style: italic;
-    margin-top: 2px;
-}
-
-/* Cost flag - shown on a row where nutrition is ok but price is missing/uncomputable */
-.nutrition-cost-flag {
-    flex-basis: 100%;
-    font-size: 12px;
-    color: #f59e0b;
-    font-style: italic;
-    margin-top: 1px;
-    opacity: 0.8;
-}
-
+.nutrition-flag-reason,
+.nutrition-cost-flag,
 .nutrition-provenance {
     flex-basis: 100%;
     font-size: 12px;
-    color: #666;
-    font-style: italic;
-    margin-top: 2px;
-}
-.nutrition-recipe-eaten {
-    border-color: var(--ok);
-}
-.nutrition-recipe-eaten .nutrition-recipe-name {
-    color: var(--ok);
-}
-.nutrition-recipe-excluded {
-    opacity: 0.5;
-}
-.nutrition-eaten-btn {
-    background: none;
-    border: 1px solid #555;
-    color: var(--muted);
-    border-radius: 50%;
-    width: 26px;
-    height: 26px;
-    font-size: 13px;
-    flex-shrink: 0;
-    padding: 0;
-    line-height: 1;
-}
-.nutrition-eaten-btn:hover {
-    border-color: var(--ok);
-    color: var(--ok);
-}
-.nutrition-recipe-eaten .nutrition-eaten-btn {
-    background: var(--ok);
-    border-color: var(--ok);
-    color: white;
+    color: #888;
 }
 .nutrition-ingredient-toggle {
     background: none;
     border: 1px solid #444;
     color: #666;
     border-radius: 4px;
-    width: 20px;
-    height: 20px;
-    font-size: 13px;
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
     flex-shrink: 0;
     padding: 0;
-    line-height: 1;
-    margin-right: 6px;
-}
-.nutrition-ingredient-toggle:hover {
-    border-color: #aaa;
-    color: var(--fg);
 }
 .nutrition-ingredient-excluded {
     opacity: 0.4;
@@ -1510,20 +1244,6 @@ dialog::backdrop {
     .inventory-have-label,
     .inventory-needed {
         font-size: 13px;
-    }
-
-    /* Nutrition header: allow sub to wrap below the name row */
-    .nutrition-recipe-header {
-        flex-wrap: wrap;
-    }
-    .nutrition-recipe-sub {
-        white-space: normal;
-        flex-basis: 100%;
-        text-align: left;
-        padding-left: 26px;
-    }
-    .nutrition-recipe-name {
-        font-size: 18px;
     }
 
     .panel {

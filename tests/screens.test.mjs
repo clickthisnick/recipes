@@ -69,7 +69,8 @@ test('the recipe screens render from the select list through cooking', async () 
     startOver();
     document.querySelector('[data-testid="open-nutrition"]').click();
     assert.match(heading(), /Nutrition/);
-    assert.ok(document.querySelector('[data-testid="food-search"]'));
+    assert.ok(document.querySelector('[data-testid="nutrition-recipe-search"]'));
+    assert.ok(document.querySelector('[data-testid="nutrition-main-table"]'));
     startOver();
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
 
