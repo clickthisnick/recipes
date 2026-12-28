@@ -47,7 +47,7 @@ test('nutrition shows a four-metric table, collapsed advanced metrics, and add/s
     assert.deepEqual(totalCells(document), eggs);
 
     document.querySelector('[data-testid="nutrition-add-scrambled-eggs"]').click();
-    assert.equal(document.querySelector('[data-testid="nutrition-servings-scrambled-eggs"]').textContent, '×1.5');
+    assert.equal(document.querySelector('[data-testid="nutrition-servings-scrambled-eggs"]').textContent, '×2');
     const scaled = [...document.querySelector('[data-testid="nutrition-row-scrambled-eggs"]').querySelectorAll('td')].map(
         (cell) => Number(cell.textContent),
     );
@@ -61,12 +61,13 @@ test('nutrition shows a four-metric table, collapsed advanced metrics, and add/s
     const withAlmond = totalCells(document).map(Number);
     assert.ok(withAlmond[0] > scaled[0]);
 
-    document.querySelector('[data-testid="tracker-minus-product:almond"]').click();
     document.querySelector('[data-testid="tracker-plus-product:almond"]').click();
-    document.querySelector('[data-testid="tracker-remove-product:almond"]').click();
+    document.querySelector('[data-testid="tracker-minus-product:almond"]').click();
+    document.querySelector('[data-testid="tracker-minus-product:almond"]').click();
     assert.equal(document.querySelector('[data-testid="nutrition-row-product:almond"]'), null);
 
-    document.querySelector('[data-testid="nutrition-drop-scrambled-eggs"]').click();
+    document.querySelector('[data-testid="nutrition-remove-scrambled-eggs"]').click();
+    document.querySelector('[data-testid="nutrition-remove-scrambled-eggs"]').click();
     assert.equal(document.querySelector('[data-testid="nutrition-row-scrambled-eggs"]'), null);
     assert.deepEqual(totalCells(document), ['0', '0', '0', '0']);
     assert.equal(document.querySelector('[data-testid="nutrition-advanced"]').open, true);

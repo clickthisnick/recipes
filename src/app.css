@@ -1034,16 +1034,36 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     font-size: 18px;
     width: 44px;
     height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     border-radius: 8px;
     border: 1px solid #555;
     background: #2a2a2a;
     color: var(--fg);
     line-height: 1;
     padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 .nutrition-serving-btn:hover {
     background: #3a3a3a;
     border-color: var(--muted);
+}
+.nutrition-serving-btn svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+}
+.nutrition-trash-btn {
+    color: #ef4444;
+    border-color: #ef4444;
+}
+.nutrition-trash-btn:hover {
+    background: #3a1f1f;
+    border-color: #f87171;
+    color: #f87171;
 }
 .nutrition-serving-count {
     font-size: 14px;
@@ -1051,18 +1071,6 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     min-width: 36px;
     text-align: center;
 }
-.nutrition-drop-btn {
-    min-block-size: 44px;
-    min-inline-size: 44px;
-    margin-inline-start: 4px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    border: 1px solid #555;
-    background: #2a2a2a;
-    color: var(--fg);
-    font-size: 14px;
-}
-
 .nutrition-advanced {
     margin: 0 0 16px;
     border: 1px solid #333;
