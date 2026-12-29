@@ -179,18 +179,20 @@ test('cooking screen covers wash, uncheck, servings, timers, wake lock, and wait
     );
     assert.ok(timer);
     timer.click();
-    const bar = document.getElementById('cook-timer-bar');
-    assert.equal(bar.hidden, false);
-    assert.match(bar.textContent, /Pause/);
-    bar.querySelector('.cook-timer-pause').click();
-    assert.match(document.getElementById('cook-timer-bar').textContent, /Resume/);
+    assert.equal(document.getElementById('cook-timer-bar'), null);
+    assert.equal(timer.closest('.cook-section'), document.querySelector('[data-testid="cook-section-timers"]'));
+    assert.equal(timer.querySelectorAll('button').length, 0);
     const saved = JSON.parse(localStorage.getItem('recipe-app-state'));
     assert.equal(
-        Object.values(saved.cookingTimers).some((record) => record.status === 'paused'),
+        Object.values(saved.cookingTimers).some((record) => record.status === 'running'),
         true,
     );
-    document.getElementById('cook-timer-bar').querySelector('.cook-timer-reset').click();
-    assert.equal(document.getElementById('cook-timer-bar').hidden, true);
+    const originalTimeout = window.setTimeout;
+    window.setTimeout = () => 1;
+    for (let n = 0; n < 3; n++) timer.click();
+    window.setTimeout = originalTimeout;
+    assert.equal(timer.classList.contains('skipped'), true);
+    assert.equal(timer.hidden, true);
 
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     document.dispatchEvent(new window.Event('visibilitychange'));

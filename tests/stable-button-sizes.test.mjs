@@ -68,7 +68,7 @@ test('other swapping controls reserve a consistent size', () => {
         .join(';')
         .match(new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+)`))?.[1].trim();
     assert.equal(declarations('.show-hidden-toggle', 'width'), '210px');
-    assert.equal(declarations('.cook-timer-pause,\n.cook-timer-reset', 'width'), '92px');
+    assert.equal(declarations('.cook-restart-btn', 'min-height'), '44px');
     assert.equal(declarations(':is(.info-step-caret, .prep-info-caret),\n.pantry-staples > summary::before', 'width'), '12px');
 });
 
