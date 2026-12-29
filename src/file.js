@@ -186,7 +186,7 @@ export function cheapestListing(product) {
  * @property {number} [prepMinutes] advance prep/cook time (can be done ahead of eating)
  * @property {number} [perishableDays] days the prepped item keeps in the fridge
  * @property {number} [sortOrder] overrides alphabetical sort among recipes that both define it
- * @property {boolean} [hidden] excluded from the default recipe list; still reachable by search or "Show hidden"
+ * @property {boolean} [hidden] excluded from the default recipe list and search results unless "Show hidden" is on
  * @property {boolean} [scalable] cooking, shopping, and prep multiply with servings; default false
  * @property {number[]} [allowedScales] discrete cook scales; the stepper visits only these values
  * @property {number} [defaultScale] servings selected on the first Select tap; defaults to 1
@@ -1707,9 +1707,8 @@ function setNutritionServings(recipeId, value) {
 
 /**
  * Recipes matching a name query, in catalog order.
- * An empty query lists the catalog and hides hidden recipes unless "Show hidden"
- * is on. A non-empty query also matches hidden recipes by name, same as the
- * Select search box. Ad-hoc recipes are included unless includeAdhoc is false.
+ * Hidden recipes are excluded from both the catalog and search results unless
+ * "Show hidden" is on. Ad-hoc recipes are included unless includeAdhoc is false.
  * @param {string} query
  * @param {{ includeAdhoc?: boolean }} [opts]
  * @returns {Recipe[]}
@@ -1719,15 +1718,23 @@ function searchRecipes(query, opts = {}) {
     const q = query.toLowerCase();
     return [...state.recipes.values()].filter((recipe) => {
         if (!includeAdhoc && recipe.adhoc) return false;
-        if (q) return recipe.name.toLowerCase().includes(q);
-        return !recipe.hidden || state.showHidden;
+        if (recipe.hidden && !state.showHidden) return false;
+        return q ? recipe.name.toLowerCase().includes(q) : true;
     });
+}
+
+/** @returns {string} */
+function showHiddenToggleLabel() {
+    if (state.showHidden) return 'Hide hidden recipes';
+    const q = state.searchQuery.toLowerCase();
+    const count = q ? [...state.recipes.values()].filter(recipe => recipe.hidden && recipe.name.toLowerCase().includes(q)).length : 0;
+    return count > 0 ? `Show hidden recipes (${count})` : 'Show hidden recipes';
 }
 
 /** @returns {Recipe[]} */
 function getFilteredRecipes() {
-    // Hidden recipes are excluded from the unfiltered list, but still turn up
-    // when the user searches by name, or once "Show hidden" has been toggled on.
+    // Hidden recipes are excluded from both the list and search results until
+    // "Show hidden" has been toggled on.
     return searchRecipes(state.searchQuery).sort((a, b) => {
         const aAdhoc = a.adhoc ? 0 : 1;
         const bAdhoc = b.adhoc ? 0 : 1;
@@ -2478,14 +2485,12 @@ function renderSelectScreen() {
     })));
 
     if ([...state.recipes.values()].some(r => r.hidden)) {
-        const toggleLabel = () => state.showHidden ? 'Hide hidden recipes' : 'Show hidden recipes';
         const toggleBtn = h('button', {
-            class: 'show-hidden-toggle', text: toggleLabel(),
+            class: 'show-hidden-toggle', text: showHiddenToggleLabel(),
             on: {
                 click: () => {
                     setShowHidden(!state.showHidden);
                     renderRecipeList();
-                    toggleBtn.textContent = toggleLabel();
                 },
             },
         });
@@ -2499,6 +2504,8 @@ function renderSelectScreen() {
 function renderRecipeList() {
     const root = getElement('recipe-list');
     clear(root);
+    const toggle = root.ownerDocument.querySelector('.show-hidden-toggle');
+    if (toggle) toggle.textContent = showHiddenToggleLabel();
 
     const recipes = getFilteredRecipes();
 
