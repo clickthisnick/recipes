@@ -161,8 +161,17 @@ h2 {
 }
 
 .count-minus-btn {
+    box-sizing: border-box;
+    flex: 0 0 52px;
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    min-height: 52px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font-size: 28px;
-    padding: 10px 16px;
+    padding: 0;
     background: #2a2a2a;
     border: 2px solid #444;
     border-radius: 12px;
@@ -171,13 +180,12 @@ h2 {
 }
 
 .select-trash-btn {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 10px;
     color: #ef4444;
 }
 .select-trash-btn svg {
     display: block;
+    width: 24px;
+    height: 24px;
     margin: auto;
 }
 
@@ -1361,6 +1369,8 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    box-sizing: border-box;
+    inline-size: min(20rem, calc(100vw - 24px));
     min-inline-size: 11rem;
     padding: 8px;
     background: #1a1a1a;
@@ -1513,4 +1523,66 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
 }
 .panel.cook-jump-highlight {
     outline: 3px solid #ca8a04;
+}
+
+/* Keep swapping controls the same size in every state. */
+.nutrition-serving-btn {
+    box-sizing: border-box;
+    flex: 0 0 44px;
+}
+.nutrition-ingredient-toggle {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.show-hidden-toggle {
+    box-sizing: border-box;
+    width: 210px;
+    max-width: 100%;
+    min-height: 44px;
+    text-align: center;
+}
+.copy-link-btn:not(.cook-more-item) {
+    box-sizing: border-box;
+    flex: 0 0 84px;
+    width: 84px;
+    height: 52px;
+    padding: 4px;
+    font-size: 16px;
+    line-height: 1.1;
+    text-align: center;
+}
+.copy-link-btn.cook-more-item {
+    box-sizing: border-box;
+}
+.cook-timer-pause,
+.cook-timer-reset {
+    box-sizing: border-box;
+    width: 92px;
+    height: 36px;
+    padding: 4px 6px;
+    white-space: nowrap;
+    text-align: center;
+}
+@media (pointer: coarse) {
+    .cook-timer-pause,
+    .cook-timer-reset {
+        height: 44px;
+    }
+}
+:is(.info-step-caret, .prep-info-caret),
+.pantry-staples > summary::before {
+    display: inline-block;
+    flex: none;
+    width: 12px;
+    text-align: center;
+}
+
+/* One body size for all Cook-mode content and controls; headings keep their hierarchy. */
+#app.cook-screen,
+#app.cook-screen *:not(h1, h2),
+#app.cook-screen *::before,
+#app.cook-screen *::after {
+    font-size: 18px;
 }

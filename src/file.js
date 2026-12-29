@@ -2445,7 +2445,7 @@ function createCopyButton(recipeId, extraClass) {
         btn.setAttribute('aria-label', label);
         announce(label);
         setTimeout(() => {
-            btn.textContent = 'Copy';
+            btn.textContent = btn.dataset.copyLabel ?? 'Copy';
             btn.setAttribute('aria-label', restingLabel);
         }, 1500);
     };
@@ -3952,6 +3952,7 @@ function resetCookTimer(stepId) {
 
 function renderCookingScreen() {
     const root = screen('Cooking');
+    root.classList.add('cook-screen');
     if (state.cookingStartedAt === null) state.cookingStartedAt = Date.now();
 
     const selected = getSelectedRecipes().filter(r => !r.adhoc);
@@ -5079,7 +5080,10 @@ function createCookMoreMenu(recipes) {
     });
     const copies = recipes.map((recipe) => {
         const btn = createCopyButton(recipe.id, 'cook-more-item');
-        if (recipes.length > 1) btn.textContent = `Copy ${recipe.name}`;
+        if (recipes.length > 1) {
+            btn.textContent = `Copy ${recipe.name}`;
+            btn.dataset.copyLabel = btn.textContent;
+        }
         btn.addEventListener('click', () => {
             details.open = false;
         });
