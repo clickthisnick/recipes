@@ -35,7 +35,7 @@ const PRECACHE = [
 ];
 
 self.addEventListener('install', (event) => {
-    event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
+    event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE.map((path) => new Request(path, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -44,11 +44,16 @@ self.addEventListener('activate', (event) => {
     );
 });
 
+self.addEventListener('message', (event) => {
+    if (event.data === 'skipWaiting') event.waitUntil(self.skipWaiting());
+});
+
 self.addEventListener('fetch', (event) => {
     const request = event.request;
     if (request.method !== 'GET') return;
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return;
+    if (request.cache === 'no-store') return;
     event.respondWith(networkFirst(request));
 });
 
@@ -60,7 +65,9 @@ self.addEventListener('fetch', (event) => {
 async function networkFirst(request) {
     const cache = await caches.open(CACHE);
     try {
-        const fresh = await fetch(request);
+        const fresh = request.mode === 'navigate'
+            ? await fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
+            : await fetch(request, { cache: 'no-cache' });
         if (fresh.ok) cache.put(request, fresh.clone());
         return fresh;
     } catch {

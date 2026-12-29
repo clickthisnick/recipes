@@ -94,7 +94,8 @@ test("lentil labels wait for portioning, timers appear once, and Cook mode can r
     assert.equal(document.querySelectorAll("#" + cook.id).length, 1);
     assert.equal(document.getElementById("cook-timer-bar"), null);
     assert.equal(cook.querySelectorAll("button").length, 0);
-    assert.match(cook.textContent, /\d\d:\d\d Cook lentils/);
+    assert.match(cook.querySelector('[data-testid="timer-left"]').textContent, /^\d+:\d{2}$/);
+    assert.match(cook.querySelector('.timer-card-text').textContent, /^Cook lentils/);
     assert.equal(
         [...document.querySelectorAll("#app *")].filter((p) =>
             [...p.childNodes].some(

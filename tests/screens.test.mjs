@@ -81,7 +81,8 @@ test('the recipe screens render from the select list through cooking', async () 
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
 
     open('start-cooking');
-    assert.match(heading(), /Cooking/);
+    assert.equal(document.querySelector('#app h1'), null);
+    assert.equal(document.title, 'Cooking | Recipes');
     assert.ok(document.querySelectorAll('.panel').length > 1);
     const eggPreheat = [...document.querySelectorAll('.panel')].find((panel) =>
         panel.textContent.includes('Preheat Nuwave pan to 300°'),
@@ -108,7 +109,8 @@ test('the recipe screens render from the select list through cooking', async () 
     assert.match(heading(), /Recipes/);
     document.querySelector('[data-testid="recipe-goodles-noodles"]').click();
     open('start-cooking');
-    assert.match(heading(), /Cooking/);
+    assert.equal(document.querySelector('#app h1'), null);
+    assert.equal(document.title, 'Cooking | Recipes');
     const cooking = document.body.textContent;
     assert.match(cooking, /32 ounces Water/);
     assert.match(cooking, /Bring water to a boil in pot \(575°\) Estimated ~10 min 40 sec/);

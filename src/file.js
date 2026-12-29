@@ -351,7 +351,7 @@ const cookingDone = new Set();
 const cookingSkipped = new Set();
 /** @type {number[]} */
 let cookingUndo = [];
-/** @type {Map<number, { status: 'running', endAt: number, gateRetry?: boolean } | { status: 'paused', remainingMs: number, gateRetry?: boolean } | { status: 'completed' }>} */
+/** @type {Map<number, { status: 'running', endAt: number, startedAt?: number, gateRetry?: boolean } | { status: 'paused', remainingMs: number, startedAt?: number, gateRetry?: boolean } | { status: 'completed' }>} */
 const cookingTimers = new Map();
 let historyReady = false;
 /**
@@ -3736,6 +3736,12 @@ function refreshCookChrome() {
     if (typeof document === 'undefined' || state.screen !== 'cooking') return;
     hideFinishedCookSteps();
     syncCookScaleControls();
+    const started = cookingDone.size > 0 || cookingSkipped.size > 0 || cookingTimers.size > 0 ||
+        [...state.timers.keys()].some((id) => !!document.getElementById(`step-${id}`)?.closest('.cook-sections')) ||
+        state.ringingAlarms.size > 0;
+    for (const note of document.querySelectorAll('#app.cook-screen .info-step')) {
+        /** @type {HTMLElement} */ (note).hidden = started;
+    }
     arrangeCookSections();
 }
 
@@ -3960,7 +3966,8 @@ function renderCookingScreen() {
             createCookMoreMenu(selected),
         ),
     );
-    root.querySelector('h1')?.after(topBar);
+    root.querySelector('h1')?.remove();
+    root.appendChild(topBar);
 
     state.cookingPlanSteps = buildCookingPlan(selected);
     beginCookWakeSession();
@@ -3999,7 +4006,7 @@ function renderCookingScreen() {
                 badgeUpdaters.push(updateBadge);
 
                 root.appendChild(h('div', { class: 'recipe-title-row', attrs: { 'data-recipe-id': recipe.id } },
-                    h('h2', { text: recipe.name }),
+                    h('h2', { text: recipe.name, title: recipe.name }),
                     cookScaleControls(recipe)));
                 root.appendChild(badge);
             }
@@ -4193,10 +4200,10 @@ function restoreCookingTimers() {
  */
 function showPausedTimer(step, panel, remainingMs) {
     const remaining = Math.max(0, Math.round(remainingMs / 1000));
-    const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
-    const ss = String(remaining % 60).padStart(2, '0');
     panel.classList.add('timer');
-    panel.textContent = `${mm}:${ss} ${scaledStepText(step)} - paused - tap to resume`;
+    const startedAt = timerStartTime(step, Date.now() + remainingMs);
+    const card = renderTimerCard(panel, startedAt, null, `${scaledStepText(step)} - paused - tap to resume`);
+    card.left.textContent = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
     refreshCookChrome();
 }
 
@@ -4627,11 +4634,47 @@ function formatClockTime(ms) {
     return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+/** @param {number} ms */
+function timerClock(ms) {
+    const date = new Date(ms);
+    return `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * @param {Step} step
+ * @param {number} endAt
+ */
+function timerStartTime(step, endAt) {
+    const saved = cookingTimers.get(step.id);
+    return saved && saved.status !== 'completed' && saved.startedAt !== undefined
+        ? saved.startedAt : endAt - (step.durationSeconds ?? 0) * 1000;
+}
+
+/**
+ * @param {HTMLElement} panel
+ * @param {number} startedAt
+ * @param {number | null} endAt
+ * @param {string} text
+ */
+function renderTimerCard(panel, startedAt, endAt, text) {
+    const left = h('strong', { class: 'timer-time-value', testid: 'timer-left' });
+    /** @param {string} label @param {HTMLElement} value */
+    const column = (label, value) => h('div', { class: 'timer-time-column' },
+        h('span', { class: 'timer-time-label', text: label }), value);
+    const description = h('div', { class: 'timer-card-text', text });
+    panel.replaceChildren(
+        h('div', { class: 'timer-times' },
+            column('Started', h('strong', { class: 'timer-time-value', testid: 'timer-started', text: timerClock(startedAt) })),
+            column('Left', left),
+            column('Ends', h('strong', { class: 'timer-time-value', testid: 'timer-ends', text: endAt === null ? 'Paused' : timerClock(endAt) }))),
+        description);
+    return { left, description };
+}
+
 /**
  * @param {Step} step
  * @param {HTMLElement} panel
  * @param {number} durationSeconds
- * @param {(mm: string, ss: string, dueAtLabel: string) => string} formatLabel
  * @param {(dueAt: number) => void} onComplete
  * @param {{ endAt?: number, gateRetry?: boolean }} [opts]
  */
@@ -4639,21 +4682,23 @@ function runCountdown(
     step,
     panel,
     durationSeconds,
-    formatLabel,
     onComplete,
     opts = {}
 ) {
-    const endAt = Number.isFinite(opts.endAt) ? /** @type {number} */ (opts.endAt) : Date.now() + durationSeconds * 1000;
-    const dueAtLabel = formatClockTime(endAt);
+    const restoring = Number.isFinite(opts.endAt);
+    const endAt = restoring ? /** @type {number} */ (opts.endAt) : Date.now() + durationSeconds * 1000;
+    const startedAt = restoring ? timerStartTime(step, endAt) : endAt - durationSeconds * 1000;
     panel.classList.add('timer');
     acquireWakeLock();
-    cookingTimers.set(step.id, { status: 'running', endAt, gateRetry: opts.gateRetry === true });
+    cookingTimers.set(step.id, { status: 'running', endAt, startedAt, gateRetry: opts.gateRetry === true });
     saveAppState();
+    const text = opts.gateRetry ? 'Cooking more' : scaledStepText(step);
+    const card = renderTimerCard(panel, startedAt, endAt, text);
     const tick = () => {
         const remaining = Math.max(0, Math.round((endAt - Date.now()) / 1000));
-        const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
-        const ss = String(remaining % 60).padStart(2, '0');
-        panel.textContent = formatLabel(mm, ss, dueAtLabel);
+        card.left.textContent = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
+        const description = opts.gateRetry ? 'Cooking more' : scaledStepText(step);
+        if (card.description.textContent !== description) card.description.textContent = description;
         refreshCookChrome();
         if (Date.now() >= endAt) {
             stopCountdown(step, panel);
@@ -4681,7 +4726,6 @@ function resumeCountdown(step, panel, endAt, gateRetry, onDone) {
     if (gateRetry) {
         runCountdown(
             step, panel, step.durationSeconds ?? 0,
-            (mm, ss, dueAtLabel) => `${mm}:${ss} cooking more - up at ${dueAtLabel}`,
             (dueAt) => {
                 startAlarm(step, panel, dueAt, () => renderGateQuestion(step, panel, onDone));
             },
@@ -4691,7 +4735,6 @@ function resumeCountdown(step, panel, endAt, gateRetry, onDone) {
     }
     runCountdown(
         step, panel, step.durationSeconds ?? 0,
-        (mm, ss, dueAtLabel) => `${mm}:${ss} ${scaledStepText(step)} - up at ${dueAtLabel}`,
         (dueAt) => {
             if (panel.classList.contains('sound-check-btn')) {
                 playSound(panel);
@@ -4722,7 +4765,6 @@ function startTimer(step, panel, onDone) {
     }
     runCountdown(
         step, panel, step.durationSeconds,
-        (mm, ss, dueAtLabel) => `${mm}:${ss} ${scaledStepText(step)} - up at ${dueAtLabel}`,
         (dueAt) => {
             if (panel.classList.contains('sound-check-btn')) {
                 // Quick sound test button - beep once and reset immediately, no alarm loop.
@@ -4793,7 +4835,6 @@ function startGateRetryTimer(step, panel, onDone) {
     panel.textContent = '';
     runCountdown(
         step, panel, step.durationSeconds,
-        (mm, ss, dueAtLabel) => `${mm}:${ss} cooking more - up at ${dueAtLabel}`,
         (dueAt) => {
             startAlarm(step, panel, dueAt, () => renderGateQuestion(step, panel, onDone));
         },
@@ -5161,7 +5202,9 @@ function renderPrepScreen() {
 }
 
 // RENDER
+let applyPendingUpdate = () => {};
 function render() {
+    queueMicrotask(() => applyPendingUpdate());
     switch (state.screen) {
         case 'select':         return renderSelectScreen();
         case 'shopping':       return renderShoppingScreen();
@@ -5447,7 +5490,11 @@ function bootstrap() {
     }
     navigateTo(screenFromLocation() || (recipeIdFromURL ? 'cooking' : state.screen), { push: false });
     registerRecipeAgentTools();
-    registerOffline();
+    applyPendingUpdate = registerOffline({
+        safe: () => state.screen !== 'cooking' && state.timers.size === 0 && state.ringingAlarms.size === 0 &&
+            ![...cookingTimers.values()].some((timer) => timer.status === 'running' || timer.status === 'paused'),
+        save: saveAppState,
+    }) || (() => {});
 }
 
 function registerRecipeAgentTools() {

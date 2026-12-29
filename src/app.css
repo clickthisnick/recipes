@@ -345,6 +345,20 @@ h2 {
     background: #b45309;
     color: white;
 }
+.actions .action-btn[data-testid="start-cooking"] {
+    background: #facc15;
+    color: #111111;
+    border: none;
+    font-size: 18px;
+    min-height: 44px;
+    min-width: 44px;
+    -webkit-appearance: none;
+    appearance: none;
+}
+.actions .action-btn[data-testid="start-cooking"]:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 3px;
+}
 .actions .action-btn-plan {
     background: #0e7490;
     color: white;
@@ -1489,3 +1503,14 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
 .cook-all-done .cook-section-empty { color: #fff; }
 .cook-screen .recipe-title-row { min-height: 44px; }
 .cook-screen .recipe-title-row > :is(.nutrition-serving-controls, .cook-scale-badge, .cook-scale-space) { flex: 0 0 136px; text-align: right; }
+#app.cook-screen .recipe-title-row > h2 { font-size: 18px; font-weight: bold; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#app.cook-screen .info-step[hidden] { display: none; }
+.timer-times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 8px 4px; margin-bottom: 10px; border-radius: 8px; background: #111; color: #fff; text-align: center; font-variant-numeric: tabular-nums; }
+.timer-time-column { display: flex; flex-direction: column; min-width: 0; }
+.timer-time-column + .timer-time-column { border-left: 1px solid #555; }
+#app.cook-screen .timer-time-label { font-size: 13px; line-height: 16px; color: #ddd; font-weight: 400; }
+#app.cook-screen .timer-time-value { font-size: 28px; line-height: 34px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#app.cook-screen [data-testid="timer-left"] { color: #facc15; }
+#app.cook-screen .timer-card-text { font-size: 18px; font-weight: 400; overflow-wrap: anywhere; }
+#app.cook-screen .panel.timer { padding: 12px; }
+@media (max-width: 340px) { #app.cook-screen .timer-time-value { font-size: 22px; } }

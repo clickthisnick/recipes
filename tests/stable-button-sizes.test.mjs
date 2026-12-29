@@ -87,7 +87,7 @@ test('Cook mode uses one body font size for steps, notes, timers, and controls',
     for (const el of root.querySelectorAll('.panel, .container-header, .info-step-header, .info-step-note, .timer-duration-badge, .waiting-pill, button, .cook-time-badge')) {
         assert.equal(el.matches('#app.cook-screen *:not(h1, h2)'), true, el.outerHTML);
     }
-    assert.equal(root.querySelector('h1').matches('#app.cook-screen *:not(h1, h2)'), false);
+    assert.equal(root.querySelector('h1'), null);
 
     document.querySelector('[data-testid="back-top"]').click();
     assert.equal(root.classList.contains('cook-screen'), false);

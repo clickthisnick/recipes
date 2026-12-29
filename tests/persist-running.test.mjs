@@ -33,7 +33,7 @@ test('a running cooking timer resumes after reload with the saved deadline', asy
     const panel = document.getElementById(`step-${timer.id}`);
     assert.ok(panel, `missing timer panel ${timer.id}`);
     assert.equal(panel.classList.contains('timer'), true);
-    assert.match(panel.textContent, /^\d{2}:\d{2} /);
+    assert.match(panel.querySelector('[data-testid="timer-left"]').textContent, /^\d+:\d{2}$/);
     const saved = JSON.parse(storage.getItem('recipe-app-state'));
     assert.equal(saved.cookingTimers[timer.id].status, 'running');
     assert.equal(saved.cookingTimers[timer.id].endAt, endAt);

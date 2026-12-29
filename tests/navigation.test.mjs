@@ -41,7 +41,8 @@ test('in-app navigation writes the screen into the URL and Back/Forward restore 
     document.querySelector('[data-testid="back-top"]').click();
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
     document.querySelector('[data-testid="start-cooking"]').click();
-    assert.match(heading(document), /Cooking/);
+    assert.equal(document.querySelector('#app h1'), null);
+    assert.equal(document.title, 'Cooking | Recipes');
     assert.equal(window.location.hash, '#cooking');
 
     document.querySelector('[data-testid="back-top"]').click();
