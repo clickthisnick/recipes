@@ -73,10 +73,7 @@ const {
     instruction,
     matchStepTools,
     safeToWashTools,
-    scaledStepIngredientLabels,
     timerStep,
-    i,
-    u,
 } = await import('../src/file.js');
 
 document.dispatchEvent(new window.Event('DOMContentLoaded'));
@@ -144,20 +141,8 @@ test('cooking screen covers wash, uncheck, servings, timers, wake lock, and wait
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
     document.querySelector('[data-testid="start-cooking"]').click();
-    const labels = scaledStepIngredientLabels({
-        id: 1,
-        type: 'instruction',
-        text: 'Add macadamia nut milk',
-        recipeId: 'blueprint-smoothie',
-        ingredients: [],
-        waitFor() {
-            return this;
-        },
-        startWhen() {
-            return this;
-        },
-    });
-    assert.ok(labels.some((label) => /3½ cups Macadamia Nut Milk/.test(label)));
+    assert.match(document.getElementById('app').textContent, /3½ cups Macadamia Nut Milk/);
+    assert.equal(document.querySelectorAll('.step-ings, .step-ing-pill, .step-ing-more').length, 0);
 
     startOver();
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
@@ -211,62 +196,22 @@ test('cooking screen covers wash, uncheck, servings, timers, wake lock, and wait
     document.dispatchEvent(new window.Event('visibilitychange'));
 });
 
-test('cook-mode pills skip substring false matches and mix-action leftovers', () => {
+test('scaled cook-mode steps show ingredient amounts in text without pills', () => {
     startOver();
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
     document.querySelector('[data-testid="start-cooking"]').click();
-
     const stepText = (panel) => panel.childNodes[0]?.textContent ?? '';
     const milk = [...document.querySelectorAll('.panel')].find((panel) =>
         /3½ cups Macadamia Nut Milk/.test(stepText(panel)),
     );
     assert.ok(milk, 'Blueprint Smoothie should show the scaled macadamia milk add step');
-    assert.equal(milk.querySelectorAll('.step-ing-pill').length, 0);
-    assert.equal(
-        [...milk.querySelectorAll('.step-ing-pill')].some((pill) => /Macadamia Nut$/.test(pill.textContent)),
-        false,
-    );
+    assert.equal(milk.textContent.trim(), '3½ cups Macadamia Nut Milk');
 
     const mixes = [...document.querySelectorAll('.panel')].filter((panel) => stepText(panel) === 'Mix bullet mixer');
     assert.ok(mixes.length >= 2, 'Blueprint Smoothie should keep both mix steps');
-    for (const mix of mixes) assert.equal(mix.querySelectorAll('.step-ing-pill').length, 0);
-
-    const milkLabels = scaledStepIngredientLabels({
-        id: 1,
-        type: 'instruction',
-        text: '3½ cups Macadamia Nut Milk',
-        recipeId: 'blueprint-smoothie',
-        ingredients: [],
-        waitFor() {
-            return this;
-        },
-        startWhen() {
-            return this;
-        },
-    });
-    assert.ok(milkLabels.some((label) => /Macadamia Nut Milk/.test(label)));
-    assert.equal(
-        milkLabels.some((label) => /Macadamia Nut/.test(label) && !/Milk/.test(label)),
-        false,
-    );
-
-    assert.deepEqual(
-        scaledStepIngredientLabels({
-            id: 2,
-            type: 'instruction',
-            text: 'Mix bullet mixer',
-            recipeId: 'blueprint-smoothie',
-            ingredients: [i.macadamiaNutMilk(1.75, u.cup), i.macadamiaNut(0.25, u.cup)],
-            waitFor() {
-                return this;
-            },
-            startWhen() {
-                return this;
-            },
-        }),
-        [],
-    );
+    for (const mix of mixes) assert.equal(stepText(mix), 'Mix bullet mixer');
+    assert.equal(document.querySelectorAll('.step-ings, .step-ing-pill, .step-ing-more').length, 0);
 });
 
 test('cook mode hides finished steps and groups, and Undo restores the last one', () => {

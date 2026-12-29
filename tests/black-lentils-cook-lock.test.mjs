@@ -40,18 +40,40 @@ test('Black Lentils at default 3× hides the cook stepper after a step starts an
     assert.equal(document.querySelector('[data-testid="cook-servings-ing-black-lentils-induction"]').textContent, '×3');
 });
 
-test('Black Lentils scaled to 1× before starting hides the stepper with no extra badge', () => {
-    document.querySelector('[data-testid="back-top"]')?.click();
+test('Black Lentils scaled down to 1× explicitly shows ×1 on Select and in Cook mode', () => {
+    const click = (id) => document.querySelector(`[data-testid="${id}"]`).click();
+    const id = 'ing-black-lentils-induction';
+    click('back-top');
     document.querySelector('[data-testid="clear-selection"]')?.click();
-    document.querySelector('[data-testid="recipe-ing-black-lentils-induction"]').click();
-    document.querySelector('[data-testid="start-cooking"]').click();
-    document.querySelector('[data-testid="cook-remove-ing-black-lentils-induction"]').click();
-    assert.equal(document.querySelector('[data-testid="cook-servings-ing-black-lentils-induction"]').textContent, '×1');
+
+    click(`recipe-${id}`);
+    click(`remove-serving-${id}`);
+    assert.equal(document.querySelector(`[data-testid="recipe-${id}"] .count-badge`)?.textContent, '×1');
+    click('start-cooking');
+    assert.equal(titleRow().querySelector('.nutrition-serving-count')?.textContent, '×1');
+    click(`cook-add-${id}`);
+    assert.equal(titleRow().querySelector('.nutrition-serving-count')?.textContent, '×3');
+    click(`cook-remove-${id}`);
+    assert.equal(titleRow().querySelector('.nutrition-serving-count')?.textContent, '×1');
 
     firstOpenStep().click();
-    const row = titleRow();
+    let row = titleRow();
     assert.equal(row.querySelector('.nutrition-serving-controls'), null);
+    assert.equal(row.querySelector('.cook-scale-badge')?.textContent, '×1');
+
+    click('cook-undo');
+    assert.equal(titleRow().querySelector('.nutrition-serving-count')?.textContent, '×1');
+    assert.equal(titleRow().querySelector('.cook-scale-badge'), null);
+
+    click('back-top');
+    document.querySelector('[data-testid="clear-selection"]')?.click();
+    assert.equal(document.querySelector(`[data-testid="recipe-${id}"] .count-badge`), null);
+
+    click('recipe-blueprint-smoothie');
+    assert.equal(document.querySelector('[data-testid="recipe-blueprint-smoothie"] .count-badge'), null);
+    click('start-cooking');
+    assert.equal(document.querySelector('[data-testid="cook-servings-blueprint-smoothie"]').textContent, '×1');
+    firstOpenStep().click();
+    row = document.querySelector('.recipe-title-row[data-recipe-id="blueprint-smoothie"]');
     assert.equal(row.querySelector('.cook-scale-badge'), null);
-    assert.equal(document.querySelector('[data-testid="cook-servings-ing-black-lentils-induction"]'), null);
-    assert.equal(row.querySelector('[data-testid="cook-add-ing-black-lentils-induction"]'), null);
 });

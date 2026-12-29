@@ -56,7 +56,7 @@ test('unified induction black lentils keep the original 1× and 3× batches', as
     assert.match(text(), /Set induction stovetop to 215°/);
     assert.equal([...document.querySelectorAll('.timer-duration-badge')].some((badge) => badge.textContent === '21m'), true);
     assert.equal([...document.querySelectorAll('.timer-duration-badge')].some((badge) => badge.textContent === '24m'), false);
-    assert.equal(document.querySelector('[data-testid="cook-remove-ing-black-lentils-induction"]').getAttribute('aria-disabled'), 'true');
+    assert.equal(document.querySelector('[data-testid="cook-remove-ing-black-lentils-induction"]').getAttribute('aria-label'), 'Remove Black Lentils (Induction Stovetop)');
     assert.equal(/2×/.test(document.querySelector('[data-testid="cook-servings-ing-black-lentils-induction"]').textContent), false);
 
     click('cook-add-ing-black-lentils-induction');
