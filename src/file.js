@@ -351,6 +351,9 @@ const cookingDone = new Set();
 const cookingSkipped = new Set();
 /** @type {number[]} */
 let cookingUndo = [];
+/** @typedef {{ kind: 'start' } | { kind: 'end', previous?: import('./site-logic.js').CookingTimerRecord }} CookUndoDetail */
+/** @type {(CookUndoDetail | null)[]} */
+let cookingUndoDetails = [];
 /** @type {Map<number, { status: 'running', endAt: number, startedAt?: number, gateRetry?: boolean } | { status: 'paused', remainingMs: number, startedAt?: number, gateRetry?: boolean } | { status: 'completed' }>} */
 const cookingTimers = new Map();
 let historyReady = false;
@@ -1796,18 +1799,6 @@ function recipeCookSeconds(recipe) {
     return totalTime;
 }
 
-/**
- * @param {number} seconds
- * @returns {string}
- */
-function formatCookTime(seconds) {
-    const totalMinutes = Math.ceil(seconds / 60);
-    if (totalMinutes < 60) return `${totalMinutes} min`;
-    const hrs  = Math.floor(totalMinutes / 60);
-    const mins = totalMinutes % 60;
-    return mins === 0 ? `${hrs} hr` : `${hrs} hr ${mins} min`;
-}
-
 // COOKING PLAN
 /**
  * @param {Recipe[]} recipes
@@ -1897,6 +1888,14 @@ function addCookCleanupSteps(steps) {
                 const step = Object.assign(cleanup(tool), { id: --generatedId, recipeId });
                 step.waitFor(last);
                 result.splice(result.indexOf(recipeSteps[recipeSteps.length - 1]) + 1, 0, step);
+            }
+        }
+        const cooldown = recipeSteps.find((step) => step.type === 'timer' && step.text === 'Let lentils cool before portioning');
+        if (cooldown) {
+            for (const step of result) {
+                if (step.recipeId !== recipeId || !isCookCleanup(step)) continue;
+                if (!matchStepTools(step).some((tool) => tool === 'pot' || tool === 'strainer')) continue;
+                if (!(step.waitForIds ?? []).includes(cooldown.id)) step.waitFor(cooldown);
             }
         }
     }
@@ -3508,36 +3507,43 @@ function renderAdhocDetail() {
 }
 
 // SCREEN: COOKING
-/**
- * @param {number} seconds
- * @returns {string}
- */
+function cookingHasStarted() {
+    return cookingDone.size > 0 || cookingSkipped.size > 0 || cookingTimers.size > 0 ||
+        [...state.timers.keys()].some((id) => !!document.getElementById(`step-${id}`)?.closest('.cook-sections')) ||
+        state.ringingAlarms.size > 0;
+}
+
+let cookingElapsedActive = false;
+/** @type {(() => void)[]} */
+let cookTimeUpdaters = [];
+
+function syncCookElapsedStart() {
+    const started = typeof document !== 'undefined' && cookingHasStarted();
+    if (started && !cookingElapsedActive) state.cookingStartedAt = Date.now();
+    cookingElapsedActive = started;
+}
+
+/** @param {number} seconds */
 function formatElapsed(seconds) {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
+    const secs = Math.max(0, seconds);
+    return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 }
 
-/**
- * Compact minute label for the cooking time line, e.g. 8 → "8m", 75 → "1h 15m".
- * @param {number} totalMinutes
- * @returns {string}
- */
-function formatCompactMinutes(totalMinutes) {
-    if (totalMinutes < 60) return `${totalMinutes}m`;
-    const hrs = Math.floor(totalMinutes / 60);
-    const mins = totalMinutes % 60;
-    return mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
+/** Fit Cook-mode recipe titles synchronously, before the browser paints. */
+function fitCookTitles() {
+    for (const el of document.querySelectorAll('#app.cook-screen .recipe-title-row > h2')) {
+        const title = /** @type {HTMLElement} */ (el);
+        if (!title.clientWidth) continue;
+        title.style.fontSize = '18px';
+        for (let size = 18; size > 14; size -= 0.5) {
+            const lineHeight = parseFloat(window.getComputedStyle(title).lineHeight);
+            if (title.getBoundingClientRect().height <= lineHeight * 2 + 1) break;
+            title.style.fontSize = `${size - 0.5}px`;
+        }
+    }
 }
 
-/**
- * @param {Recipe} recipe
- * @returns {string}
- */
-function cookEstimateLabel(recipe) {
-    const minutes = recipe.estimatedMinutes ?? Math.ceil(recipeCookSeconds(recipe) / 60);
-    return `${formatCompactMinutes(minutes)} est`;
-}
+if (typeof window !== 'undefined') window.addEventListener('resize', fitCookTitles);
 
 const COOK_IDLE_MS = 30 * 60 * 1000;
 
@@ -3687,21 +3693,56 @@ function hideFinishedCookSteps() {
     if (undo) /** @type {HTMLButtonElement} */ (undo).disabled = cookingUndo.length === 0;
 }
 
+/** @param {number} id @param {CookUndoDetail | null} [detail] */
+function rememberCookUndo(id, detail = null) {
+    if (!cookingUndo.length) cookingUndoDetails = [];
+    if (detail || !cookingUndo.includes(id)) {
+        while (cookingUndoDetails.length < cookingUndo.length) cookingUndoDetails.push(null);
+        cookingUndo.push(id);
+        cookingUndoDetails.push(detail);
+    }
+}
+
 /** @param {number} id */
-function rememberCookUndo(id) {
-    if (!cookingUndo.includes(id)) cookingUndo.push(id);
+function removeCookUndo(id) {
+    cookingUndoDetails = cookingUndoDetails.filter((_, index) => cookingUndo[index] !== id);
+    cookingUndo = cookingUndo.filter((entry) => entry !== id);
 }
 
 function undoLastCookStep() {
     const id = cookingUndo.pop();
+    const detail = cookingUndoDetails.pop();
     if (id === undefined) return;
+    const interval = state.timers.get(id);
+    if (interval !== undefined) {
+        window.clearInterval(interval);
+        state.timers.delete(id);
+    }
+    if (state.ringingAlarms.has(id)) stopAlarm(id);
     cookingDone.delete(id);
     cookingSkipped.delete(id);
     cookingTimers.delete(id);
+    if (detail?.kind === 'end' && detail.previous) {
+        const previous = detail.previous;
+        if (previous.status === 'paused' || (previous.status === 'running' && previous.endAt > Date.now())) {
+            cookingTimers.set(id, previous);
+        } else {
+            // An expired timer returns to unstarted, so discard its now-obsolete start action.
+            for (let index = cookingUndo.length - 1; index >= 0; index--) {
+                if (cookingUndo[index] !== id) continue;
+                if (cookingUndoDetails[index]?.kind === 'start') {
+                    cookingUndo.splice(index, 1);
+                    cookingUndoDetails.splice(index, 1);
+                }
+                break;
+            }
+        }
+    }
     for (const step of state.cookingPlanSteps) {
         if (step.children?.some((child) => child.id === id)) cookingDone.delete(step.id);
     }
     undoDependentCleanup(id);
+    releaseWakeLockIfIdle();
     saveAppState();
     renderCookingScreen();
 }
@@ -3724,7 +3765,7 @@ function undoDependentCleanup(id) {
                 cookingDone.delete(step.id);
                 cookingSkipped.delete(step.id);
                 cookingTimers.delete(step.id);
-                cookingUndo = cookingUndo.filter((entry) => entry !== step.id);
+                removeCookUndo(step.id);
                 removed.add(step.id);
                 changed = true;
             }
@@ -3736,9 +3777,9 @@ function refreshCookChrome() {
     if (typeof document === 'undefined' || state.screen !== 'cooking') return;
     hideFinishedCookSteps();
     syncCookScaleControls();
-    const started = cookingDone.size > 0 || cookingSkipped.size > 0 || cookingTimers.size > 0 ||
-        [...state.timers.keys()].some((id) => !!document.getElementById(`step-${id}`)?.closest('.cook-sections')) ||
-        state.ringingAlarms.size > 0;
+    syncCookElapsedStart();
+    const started = cookingElapsedActive;
+    cookTimeUpdaters.forEach((update) => update());
     for (const note of document.querySelectorAll('#app.cook-screen .info-step')) {
         /** @type {HTMLElement} */ (note).hidden = started;
     }
@@ -3833,6 +3874,29 @@ let cookSectionEntries = [];
 /** @type {Map<string, { section: HTMLElement, empty: HTMLElement, groups: Map<string, HTMLElement> }>} */
 let cookSections = new Map();
 
+const cookSectionExpanded = { future: false, completed: false };
+
+/** @param {'future' | 'completed'} key @param {HTMLElement} section */
+function syncCookSectionExpanded(key, section) {
+    const expanded = cookSectionExpanded[key];
+    section.classList.toggle('is-collapsed', !expanded);
+    section.querySelector('.cook-section-toggle')?.setAttribute('aria-expanded', String(expanded));
+}
+
+/** @param {'future' | 'completed'} key @param {string} title */
+function cookSectionToggle(key, title) {
+    const button = h('button', { class: 'cook-section-toggle', testid: `cook-toggle-${key}`, attrs: {
+        'aria-expanded': String(cookSectionExpanded[key]), 'aria-controls': `cook-section-${key}`,
+    } }, h('span', { class: 'cook-section-count', text: `${title} (0)` }), h('span', { class: 'cook-section-caret', attrs: { 'aria-hidden': 'true' } }));
+    button.addEventListener('click', () => {
+        cookSectionExpanded[key] = !cookSectionExpanded[key];
+        const section = button.closest('.cook-section');
+        if (section) syncCookSectionExpanded(key, /** @type {HTMLElement} */ (section));
+        saveAppState();
+    });
+    return h('h2', {}, button);
+}
+
 /** @param {HTMLElement} root @param {Recipe[]} recipes */
 function createCookSections(root, recipes) {
     cookSections = new Map();
@@ -3841,10 +3905,13 @@ function createCookSections(root, recipes) {
         ['next', 'Next steps', 'No steps available right now.'],
         ['timers', 'Timers', 'No active timers.'],
         ['future', 'Future steps', 'No future steps.'],
+        ['completed', 'Completed', 'No completed steps.'],
     ]) {
         const empty = h('p', { class: 'cook-section-empty', text: emptyText });
-        const section = h('section', { class: `cook-section cook-section-${key}`, testid: `cook-section-${key}`, attrs: { 'aria-label': title } },
-            h('h2', { text: title }));
+        const collapsible = key === 'future' || key === 'completed';
+        const section = h('section', { class: `cook-section cook-section-${key}${collapsible ? ' cook-collapsible' : ''}`, id: `cook-section-${key}`, testid: `cook-section-${key}`, attrs: { 'aria-label': title } },
+            collapsible ? cookSectionToggle(/** @type {'future' | 'completed'} */ (key), title) : h('h2', { text: title }));
+        if (collapsible) syncCookSectionExpanded(/** @type {'future' | 'completed'} */ (key), section);
         if (key === 'timers') section.appendChild(h('p', { class: 'cook-timers-hint', testid: 'cook-timers-hint', text: 'Tap a timer 3× to skip' }));
         section.appendChild(empty);
         /** @type {Map<string, HTMLElement>} */
@@ -3856,10 +3923,11 @@ function createCookSections(root, recipes) {
             groups.set(id, group);
             section.appendChild(group);
         }
-        if (key === 'future') {
+        if (collapsible) {
             for (const type of ['click', 'keydown']) {
                 section.addEventListener(type, (ev) => {
                     const event = /** @type {KeyboardEvent} */ (ev);
+                    if (/** @type {Element | null} */ (event.target)?.closest?.('.cook-section-toggle')) return;
                     if (type === 'click' || event.key === 'Enter' || event.key === ' ') {
                         ev.preventDefault();
                         ev.stopPropagation();
@@ -3923,6 +3991,37 @@ function arrangeCookSections() {
         }
         empty.hidden = count !== 0;
     }
+    const futureSection = /** @type {{ section: HTMLElement }} */ (cookSections.get('future')).section;
+    const futureCount = [...futureSection.querySelectorAll('.panel[id^="step-"]')]
+        .filter((panel) => !panel.classList.contains('container-step') && !/** @type {HTMLElement} */ (panel).hidden).length;
+    const completed = [];
+    for (const { step } of cookSectionEntries) {
+        for (const child of walkSteps([step])) {
+            const panel = document.getElementById(`step-${child.id}`);
+            if (!panel || child.children?.length || !panel.matches('.completed, .skipped, .done-child')) continue;
+            const text = panel.textContent || scaledStepText(child);
+            completed.push({ id: child.id, recipeId: child.recipeId ?? step.recipeId ?? '',
+                text: /^[✓⏭]/.test(text) ? text : `${panel.classList.contains('skipped') ? '⏭' : '✓'} ${text}` });
+        }
+    }
+    const completedSection = /** @type {{ section: HTMLElement, empty: HTMLElement, groups: Map<string, HTMLElement> }} */ (cookSections.get('completed'));
+    const signature = JSON.stringify(completed);
+    if (completedSection.section.getAttribute('data-completed') !== signature) {
+        completedSection.section.setAttribute('data-completed', signature);
+        for (const [id, group] of completedSection.groups) {
+            const items = completed.filter((item) => (completedSection.groups.has(item.recipeId) ? item.recipeId : '') === id);
+            group.replaceChildren(
+                ...[...group.children].filter((child) => child.classList.contains('cook-section-recipe')),
+                ...items.map((item) => h('div', { class: 'panel cook-completed-step', text: item.text,
+                    attrs: { 'aria-readonly': 'true', 'data-completed-step': String(item.id) } })));
+            group.hidden = items.length === 0;
+        }
+        completedSection.empty.hidden = completed.length !== 0;
+    }
+    for (const [key, text] of [['future', `Future steps (${futureCount})`], ['completed', `Completed (${completed.length})`]]) {
+        const label = cookSections.get(key)?.section.querySelector('.cook-section-count');
+        if (label && label.textContent !== text) label.textContent = text;
+    }
     const next = /** @type {{ section: HTMLElement, empty: HTMLElement }} */ (cookSections.get('next'));
     const done = cookSectionEntries.every(({ panel }) => panel.matches('.completed, .skipped'));
     next.section.classList.toggle('cook-all-done', done);
@@ -3950,6 +4049,14 @@ function fillStepBody(panel, step) {
 }
 
 function renderCookingScreen() {
+    // Reattach active countdowns and alarms to the newly rendered panels.
+    for (const step of walkSteps(state.cookingPlanSteps)) {
+        const interval = state.timers.get(step.id);
+        if (interval !== undefined && cookingTimers.has(step.id)) {
+            window.clearInterval(interval);
+            state.timers.delete(step.id);
+        }
+    }
     const root = screen('Cooking');
     root.classList.add('cook-screen');
     if (state.cookingStartedAt === null) state.cookingStartedAt = Date.now();
@@ -3972,17 +4079,6 @@ function renderCookingScreen() {
     state.cookingPlanSteps = buildCookingPlan(selected);
     beginCookWakeSession();
 
-    if (selected.length > 1) {
-        const totalSecs      = selected.reduce((s, r) => s + recipeCookSeconds(r), 0);
-        const hardcodedTotal = selected.reduce((s, r) => s + (r.estimatedMinutes ? r.estimatedMinutes * 60 : 0), 0);
-        root.appendChild(h('div', {
-            class: 'cook-time-banner',
-            text: hardcodedTotal > 0
-                ? `Total: ${formatCookTime(hardcodedTotal)} goal (${formatCookTime(totalSecs)} calculated)`
-                : `Total cook time: ${formatCookTime(totalSecs)}`,
-        }));
-    }
-
     /** @type {string | undefined} */
     let lastRecipeId;
     /** @type {(() => void)[]} */
@@ -3999,8 +4095,14 @@ function renderCookingScreen() {
                 const badge = h('span', { class: 'cook-time-badge' });
 
                 const updateBadge = () => {
-                    const secs = Math.floor((Date.now() - /** @type {number} */ (state.cookingStartedAt)) / 1000);
-                    badge.textContent = `${cookEstimateLabel(recipe)} · ${formatElapsed(secs)}`;
+                    const minutes = recipe.estimatedMinutes ?? Math.ceil(recipeCookSeconds(recipe) / 60);
+                    let text = `~${minutes} min`;
+                    if (cookingElapsedActive) {
+                        const start = /** @type {number} */ (state.cookingStartedAt);
+                        const secs = Math.floor((Date.now() - start) / 1000);
+                        text += ` · ${formatElapsed(secs)} in · done ~${timerClock(start + minutes * 60000)}`;
+                    }
+                    if (badge.textContent !== text) badge.textContent = text;
                 };
                 updateBadge();
                 badgeUpdaters.push(updateBadge);
@@ -4047,7 +4149,9 @@ function renderCookingScreen() {
 
     restoreCookingProgress();
     restoreCookingTimers();
+    cookTimeUpdaters = badgeUpdaters;
     refreshCookChrome();
+    fitCookTitles();
     root.appendChild(h('div', { class: 'cook-bottom-bar', testid: 'cook-bottom-bar' },
         screenBackButton(() => goBack(), 'back-bottom'),
         ...selected.map((recipe) => h('button', {
@@ -4157,6 +4261,7 @@ function restoreCookingProgress() {
         const panel = document.getElementById(`step-${id}`);
         const step = steps.get(id);
         if (!panel || !step) continue;
+        panel.classList.remove('step-locked');
         if (step.type === 'timer' || step.type === 'gate') {
             panel.classList.add(cookingSkipped.has(id) ? 'skipped' : 'completed');
             panel.textContent = cookingSkipped.has(id)
@@ -4178,9 +4283,27 @@ function restoreCookingTimers() {
         const panel = document.getElementById(`step-${id}`);
         const step = steps.get(id);
         if (!panel || !step) continue;
+        const onDone = cookStepCallbacks.get(id);
+        if (record.status !== 'completed') {
+            panel.classList.remove('step-locked');
+            panel.querySelector(':scope > .waiting-pill')?.remove();
+        }
+        const alarm = activeAlarms.get(id);
+        if (alarm && alarm.panel !== panel) {
+            alarm.panel.classList.remove('ringing');
+            const oldPanel = alarm.panel;
+            panel.classList.add('ringing');
+            panel.classList.remove('step-locked');
+            panel.replaceChildren(...oldPanel.childNodes);
+            alarm.panel = panel;
+            alarm.onAcknowledge = alarm.gateRetry
+                ? () => renderGateQuestion(step, panel, onDone)
+                : () => completeTimer(step, panel, onDone, alarm.dueAt);
+            continue;
+        }
         const restored = cookingTimerRestore(record, now);
         if (restored.action === 'complete') {
-            completeTimer(step, panel, undefined, restored.dueAt);
+            completeTimer(step, panel, onDone, restored.dueAt);
             continue;
         }
         if (restored.action === 'paused') {
@@ -4188,7 +4311,7 @@ function restoreCookingTimers() {
             continue;
         }
         if (restored.action === 'resume') {
-            resumeCountdown(step, panel, restored.endAt, restored.gateRetry);
+            resumeCountdown(step, panel, restored.endAt, restored.gateRetry, onDone);
         }
     }
 }
@@ -4213,8 +4336,14 @@ function showPausedTimer(step, panel, remainingMs) {
  * @returns {HTMLElement}
  */
 
+/** @type {Map<number, () => void>} */
+const cookStepCallbacks = new Map();
+
+/** @param {Step} step @param {() => void} [onDone] @returns {HTMLElement} */
 function renderStep(step, onDone) {
     const panel = h('div', { class: 'panel', id: `step-${step.id}` });
+    if (onDone) cookStepCallbacks.set(step.id, onDone);
+    else cookStepCallbacks.delete(step.id);
 
     if (step.children && step.children.length > 0) {
         panel.classList.add('container-step');
@@ -4279,7 +4408,7 @@ function renderStep(step, onDone) {
         if (panel.classList.contains('completed')) {
             panel.classList.remove('completed', 'done-child');
             cookingDone.delete(step.id);
-            cookingUndo = cookingUndo.filter((id) => id !== step.id);
+            removeCookUndo(step.id);
             const parent = panel.closest('.container-step');
             if (parent) {
                 parent.classList.remove('completed');
@@ -4313,6 +4442,7 @@ function renderStep(step, onDone) {
  * @param {number} [dueAt]
  */
 function completeTimer(step, panel, onDone, dueAt) {
+    const previous = cookingTimers.get(step.id);
     panel.classList.remove('timer');
     panel.classList.add('completed');
     const completedAtMs = Date.now();
@@ -4324,7 +4454,11 @@ function completeTimer(step, panel, onDone, dueAt) {
         : '';
     panel.textContent = `✓ ${scaledStepText(step)} - completed at ${completedAt}${overdueSuffix}${checkedSuffix}`;
     cookingDone.add(step.id);
-    rememberCookUndo(step.id);
+    if ((step.type === 'timer' || step.type === 'gate') && !panel.classList.contains('sound-check-btn')) {
+        if (previous?.status !== 'completed') rememberCookUndo(step.id, { kind: 'end', previous });
+    } else if (!panel.classList.contains('sound-check-btn')) {
+        rememberCookUndo(step.id);
+    }
     cookingTimers.set(step.id, { status: 'completed' });
     saveAppState();
     refreshCookChrome();
@@ -4371,12 +4505,13 @@ function stopCountdown(step, panel) {
  * @param {() => void} [onDone]
  */
 function skipTimer(step, panel, onDone) {
+    const previous = cookingTimers.get(step.id);
     stopCountdown(step, panel);
     panel.classList.add('skipped');
     panel.textContent = `⏭ ${scaledStepText(step)} - skipped at ${formatClockTime(Date.now())}`;
     cookingDone.add(step.id);
     cookingSkipped.add(step.id);
-    rememberCookUndo(step.id);
+    rememberCookUndo(step.id, { kind: 'end', previous });
     cookingTimers.set(step.id, { status: 'completed' });
     saveAppState();
     refreshCookChrome();
@@ -4384,6 +4519,7 @@ function skipTimer(step, panel, onDone) {
 }
 
 function saveAppState() {
+    if (state.screen === 'cooking') syncCookElapsedStart();
     storageSet(APP_STATE_KEY, JSON.stringify({
         selectedRecipeIds: state.selectedRecipeIds,
         nutritionServings: state.nutritionServings,
@@ -4391,6 +4527,8 @@ function saveAppState() {
         cookingDone: [...cookingDone],
         cookingSkipped: [...cookingSkipped],
         cookingUndo: [...cookingUndo],
+        cookSectionExpanded: { ...cookSectionExpanded },
+        cookingUndoDetails: cookingUndo.map((_, index) => cookingUndoDetails[index] ?? null),
         cookingStartedAt: state.cookingStartedAt,
         cookingTimers: Object.fromEntries(cookingTimers),
     }));
@@ -4416,11 +4554,29 @@ function loadAppState() {
         if (Array.isArray(parsed.cookingDone)) parsed.cookingDone.forEach(/** @param {number} id */ (id) => cookingDone.add(id));
         if (Array.isArray(parsed.cookingSkipped)) parsed.cookingSkipped.forEach(/** @param {number} id */ (id) => cookingSkipped.add(id));
         cookingUndo = Array.isArray(parsed.cookingUndo) ? parsed.cookingUndo.map(Number).filter(Number.isFinite) : [...cookingDone];
+        cookingUndoDetails = cookingUndo.map((_, index) => {
+            const detail = Array.isArray(parsed.cookingUndoDetails) ? parsed.cookingUndoDetails[index] : null;
+            if (detail?.kind === 'start') return { kind: 'start' };
+            if (detail?.kind === 'end') {
+                const previous = normalizeCookingTimers({ 0: detail.previous })['0'];
+                return previous ? { kind: 'end', previous } : { kind: 'end' };
+            }
+            return null;
+        });
         cookingTimers.clear();
         for (const [id, record] of Object.entries(normalizeCookingTimers(parsed.cookingTimers))) {
             cookingTimers.set(Number(id), record);
         }
+        cookSectionExpanded.future = parsed.cookSectionExpanded?.future === true;
+        cookSectionExpanded.completed = parsed.cookSectionExpanded?.completed === true;
         if (Number.isFinite(parsed.cookingStartedAt)) state.cookingStartedAt = parsed.cookingStartedAt;
+        if (!Array.isArray(parsed.cookingUndoDetails)) {
+            // Older sessions did not record starting a timer as an undoable action.
+            for (const [id, record] of cookingTimers) {
+                if (record.status !== 'completed') rememberCookUndo(id, { kind: 'start' });
+            }
+        }
+        cookingElapsedActive = cookingDone.size > 0 || cookingSkipped.size > 0 || cookingTimers.size > 0;
         if (['select', 'shopping', 'cooking', 'nutrition', 'add-ingredient', 'prep', 'plan'].includes(parsed.screen)) {
             state.screen = parsed.screen;
         }
@@ -4434,6 +4590,7 @@ function goBack() {
 }
 
 function clearRecipeSelection() {
+    resetCookSectionExpansion();
     state.selectedRecipeIds = [];
     state.nutritionServings = {};
     cookingDone.clear();
@@ -4690,6 +4847,7 @@ function runCountdown(
     const startedAt = restoring ? timerStartTime(step, endAt) : endAt - durationSeconds * 1000;
     panel.classList.add('timer');
     acquireWakeLock();
+    if (!restoring && !panel.classList.contains('sound-check-btn')) rememberCookUndo(step.id, { kind: 'start' });
     cookingTimers.set(step.id, { status: 'running', endAt, startedAt, gateRetry: opts.gateRetry === true });
     saveAppState();
     const text = opts.gateRetry ? 'Cooking more' : scaledStepText(step);
@@ -4702,6 +4860,9 @@ function runCountdown(
         refreshCookChrome();
         if (Date.now() >= endAt) {
             stopCountdown(step, panel);
+            if (!panel.classList.contains('sound-check-btn')) {
+                rememberCookUndo(step.id, { kind: 'end', previous: { status: 'running', endAt, startedAt, gateRetry: opts.gateRetry === true } });
+            }
             cookingTimers.set(step.id, { status: 'completed' });
             saveAppState();
             onComplete(endAt);
@@ -4921,7 +5082,7 @@ const ALARM_WARNING_SECONDS = 30;
 
 // Steps whose alarm is currently ringing (countdown or continuous phase),
 // keyed by step id, so a click anywhere on the page can dismiss them.
-const activeAlarms = /** @type {Map<number, { panel: HTMLElement; onAcknowledge: () => void }>} */ (new Map());
+const activeAlarms = /** @type {Map<number, { panel: HTMLElement; onAcknowledge: () => void; dueAt?: number; gateRetry?: boolean }>} */ (new Map());
 // Steps currently in the continuous-loop phase - the shared `audio` element only
 // truly stops once none of them are ringing anymore.
 const continuousRingSteps = /** @type {Set<number>} */ (new Set());
@@ -4962,7 +5123,7 @@ function startAlarm(step, panel, dueAt, onAcknowledge) {
         }),
     );
 
-    activeAlarms.set(step.id, { panel, onAcknowledge });
+    activeAlarms.set(step.id, { panel, onAcknowledge, dueAt, gateRetry: step.type === 'gate' });
 
     let remaining = ALARM_WARNING_SECONDS;
     let ringingContinuously = false;
@@ -5069,7 +5230,14 @@ function closeCookMoreMenus(keep) {
     }
 }
 
+function resetCookSectionExpansion() {
+    cookSectionExpanded.future = false;
+    cookSectionExpanded.completed = false;
+    cookingUndoDetails = [];
+}
+
 function restartCooking() {
+    resetCookSectionExpansion();
     for (const id of state.timers.values()) window.clearInterval(id);
     state.timers.clear();
     for (const id of [...state.ringingAlarms.keys()]) stopAlarm(id);
@@ -5081,6 +5249,7 @@ function restartCooking() {
     cookingUndo = [];
     state.gateRunCounts.clear();
     state.cookingStartedAt = Date.now();
+    cookingElapsedActive = false;
     saveAppState();
     renderCookingScreen();
     window.scrollTo?.({ top: 0 });
@@ -9302,7 +9471,9 @@ function blackLentilsInductionSteps(scale) {
     s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
     const portionStep = instruction(batch.portion, { ingredients: [LENTILS] });
     s(portionStep);
-    s(useByLabel(3).waitFor(portionStep));
+    const portionCoolStep = Timer.set(10, 'm', 'Let portioned lentils cool before refrigerating', { ingredients: [LENTILS] }).waitFor(portionStep);
+    s(portionCoolStep);
+    s(useByLabel(3).waitFor(portionStep, portionCoolStep));
     s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
     return steps;
 }
@@ -9346,7 +9517,9 @@ registerGroup('Lentils', [
         s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
         const portionStep = instruction('Portion cooked lentils in half (~165g each) into two stainless steel containers', { ingredients: [LENTILS] });
         s(portionStep);
-        s(useByLabel(3).waitFor(portionStep));
+        const portionCoolStep = Timer.set(10, 'm', 'Let portioned lentils cool before refrigerating', { ingredients: [LENTILS] }).waitFor(portionStep);
+        s(portionCoolStep);
+        s(useByLabel(3).waitFor(portionStep, portionCoolStep));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
         return steps;
     })()), { planMinutes: 3, portable: true, prepMinutes: 24, perishableDays: 3, sortOrder: 1, hidden: true }),
@@ -9368,7 +9541,9 @@ registerGroup('Lentils', [
         s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
         const portionStep = instruction('Portion 65g cooked lentils into stainless steel container', { ingredients: [LENTILS] });
         s(portionStep);
-        s(useByLabel(3).waitFor(portionStep));
+        const portionCoolStep = Timer.set(10, 'm', 'Let portioned lentils cool before refrigerating', { ingredients: [LENTILS] }).waitFor(portionStep);
+        s(portionCoolStep);
+        s(useByLabel(3).waitFor(portionStep, portionCoolStep));
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
         return steps;
     })()), { planMinutes: 3, portable: true, prepMinutes: 21, perishableDays: 3, sortOrder: 3, hidden: true }),
