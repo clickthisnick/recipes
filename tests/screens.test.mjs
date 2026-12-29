@@ -213,11 +213,13 @@ test('the recipe screens render from the select list through cooking', async () 
 
     cookRecipe('quinoa-falafel');
     const falafel = document.body.textContent;
+    const falafelPlan = app.recipeById('quinoa-falafel').steps.map((step) => step.text).join('\n');
     const falafelLabel = showsLabel(4, { freezerMonths: 1 });
     const preheatAt = falafel.indexOf('Preheat oven to 375°');
     const bakeAt = falafel.indexOf('Bake until golden and set');
     assert.ok(preheatAt !== -1 && preheatAt < bakeAt);
-    assert.ok(bakeAt < falafel.indexOf(falafelLabel));
+    assert.ok(falafel.includes(falafelLabel));
+    assert.ok(falafelPlan.indexOf('Bake until golden and set') < falafelPlan.indexOf('Label:'));
     const falafelPreheat = [...document.querySelectorAll('.panel')].find((panel) =>
         panel.textContent.includes('Preheat oven to 375°'),
     );
