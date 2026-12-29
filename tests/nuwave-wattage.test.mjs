@@ -59,6 +59,12 @@ test('NuWave pan rejects wattages outside 700, 900, and 1500', () => {
 test('every NuWave pan recipe states its wattage, with 1500 W for the spaghetti boil and ribeye sear', () => {
     const src = readFileSync(join(root, 'src/file.js'), 'utf8');
     const calls = [...src.matchAll(/\b(?:pan|nuwave)\.(preheat|setTemp|cook)\(([^\n]*?)\);/g)];
+    const periodicCalls = [...src.matchAll(/^\s*s\(\.\.\.(?:pan|nuwave)\.cookWithPeriodicStirs\(([^\n]*)\);$/gm)];
+    for (const call of periodicCalls) {
+        const heat = call[1].match(/, (700|900|1500)(?:,|\))/);
+        assert.ok(heat, call[0]);
+        calls.push(Object.assign([call[0], 'cookWithPeriodicStirs', `, ${heat[1]}`], { index: call.index }));
+    }
     assert.ok(calls.length >= 29, `expected the pan heat calls, found ${calls.length}`);
     for (const call of calls) assert.match(call[2], /, (700|900|1500)\)?$/, call[0]);
 
@@ -66,7 +72,7 @@ test('every NuWave pan recipe states its wattage, with 1500 W for the spaghetti 
     const spaghetti = src.slice(start, src.indexOf('return steps;', start));
     assert.match(spaghetti, /pan\.setTemp\(575, 1500\)/);
     assert.match(spaghetti, /Timer\.set\(10, 'm', 'Bring the water to a boil with the lid on'/);
-    assert.match(spaghetti, /time\.minutes\(13\), 575, 1500\)/);
+    assert.match(spaghetti, /time\.minutes\(13\), 4, 575, 1500, e\.tongs\(\)\)/);
     assert.match(spaghetti, /pan\.setTemp\(300, 700\)/);
     assert.match(spaghetti, /pan\.cook\('Simmer the sauce', time\.minutes\(3\), 300, 700\)/);
     assert.match(src.slice(start, start + 6000), /\}\)\(\), undefined, 30\)/);
@@ -105,7 +111,13 @@ test('the validator rejects a missing or invalid NuWave wattage', () => {
         assert.equal(missingResult.status, 1);
         assert.match(missingResult.stderr, /pan\.preheat\(\.\.\.\) is missing its NuWave wattage/);
 
-        const missingCook = original.replace('time.minutes(13), 575, 1500));', 'time.minutes(13), 575));');
+        const missingPeriodic = original.replace('time.minutes(13), 4, 575, 1500, e.tongs()', 'time.minutes(13), 4, 575');
+        assert.notEqual(missingPeriodic, original);
+        const missingPeriodicResult = run(missingPeriodic);
+        assert.equal(missingPeriodicResult.status, 1);
+        assert.match(missingPeriodicResult.stderr, /pan\.cookWithPeriodicStirs\(\.\.\.\) is missing its NuWave wattage/);
+
+        const missingCook = original.replace("s(pan.cook('Simmer the sauce', time.minutes(3), 300, 700));", "s(pan.cook('Simmer the sauce', time.minutes(3), 300));");
         assert.notEqual(missingCook, original);
         const missingCookResult = run(missingCook);
         assert.equal(missingCookResult.status, 1);
