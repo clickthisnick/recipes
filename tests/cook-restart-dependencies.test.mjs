@@ -67,7 +67,9 @@ test("lentil labels wait for portioning, timers appear once, and Cook mode can r
                     )
                 )
                     continue;
-                p.click();
+                if (p.classList.contains("cook-feedback")) {
+                    for (const group of p.querySelectorAll(".cook-feedback-options")) group.querySelector("button").click();
+                } else p.click();
                 if (p.classList.contains("timer")) skipTimer(p);
                 await settle();
                 progressed = true;
@@ -85,7 +87,7 @@ test("lentil labels wait for portioning, timers appear once, and Cook mode can r
 
     assert.deepEqual(
         [...document.querySelectorAll(".cook-section > h2")].map((heading) => heading.textContent),
-        ["Next steps", "Timers", "Future steps (10)", "Completed (0)"],
+        ["Next steps", "Timers", "Future steps (11)", "Completed (0)"],
     );
     assert.ok(el("cook-section-future").contains(label));
     assert.equal(label.getAttribute("aria-disabled"), "true");

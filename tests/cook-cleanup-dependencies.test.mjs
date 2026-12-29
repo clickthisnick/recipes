@@ -56,7 +56,7 @@ test('utensil cleanup across recipes follows its last use and respects Undo', as
     assertBlocked();
     // Undo while another timer is running preserves that timer.
     const other = [...el('cook-section-next').querySelectorAll('.panel[id^="step-"]')]
-        .find((p) => !p.hidden && !p.matches('.container-step, .completed, .skipped'));
+        .find((p) => !p.hidden && !p.matches('.container-step, .completed, .skipped, .cook-feedback'));
     if (other) {
         other.click();
         el('cook-undo').click();
