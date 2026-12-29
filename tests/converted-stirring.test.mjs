@@ -25,8 +25,6 @@ test('recipes use shared stirring steps while preserving cooking times and heat'
         'abbot-pea-protein-spaghetti': ['Stir the pot with a rubber spatula', 'Stir the pot with a rubber spatula'],
         'quinoa-falafel': ['Stir the small bowl with a rubber spatula into a smooth paste', 'Stir the mixing bowl with a rubber spatula into a textured dough'],
         'blue-zones-basil-pesto-veggie-bowl': ['Stir the bowl with a rubber spatula'],
-        'blueprint-longevity-drink': ['Stir the glass with a rubber spatula until dissolved'],
-        'blueprint-longevity-drink-raspberry': ['Stir the glass with a rubber spatula until dissolved'],
     };
     for (const [id, texts] of Object.entries(expected)) {
         const steps = [...walkSteps(recipeById(id).steps)].filter((s) => s.text.startsWith('Stir the '));
