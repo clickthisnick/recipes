@@ -1516,3 +1516,13 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
 .cook-collapsible.is-collapsed > :not(h2) { display: none; }
 .cook-collapsible > :not(h2):nth-child(2) { margin-top: 10px; }
 #app.cook-screen .cook-section-completed .panel { cursor: default; }
+
+.cook-feedback { cursor: default; }
+#app.cook-screen .cook-feedback-group + .cook-feedback-group { margin-top: 12px; }
+.cook-feedback-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 6px; }
+#app.cook-screen .cook-feedback-option { box-sizing: border-box; width: 100%; min-height: 48px; padding: 6px 2px; border: 2px solid #666; border-radius: 10px; background: #222; color: #fff; font-size: 18px; cursor: pointer; }
+#app.cook-screen .cook-feedback-option[aria-pressed="true"] { background: #facc15; border-color: #facc15; color: #111; }
+.info-step-header:has(.cook-feedback-last) { flex-wrap: wrap; }
+#app.cook-screen .cook-feedback-last { flex: 0 0 100%; font-size: 14px; text-transform: none; letter-spacing: normal; color: #a3a3a3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app.cook-screen .cook-feedback-title { font-weight: bold; margin-bottom: 8px; }
+#app.cook-screen .panel.cook-feedback { padding-inline: 8px; }

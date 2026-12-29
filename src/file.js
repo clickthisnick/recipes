@@ -25,7 +25,7 @@ import {
 // Single-file architecture optimized for readability and AI context
 
 // TYPES
-/** @typedef {'instruction' | 'timer' | 'cleanup' | 'info' | 'gate'} StepType */
+/** @typedef {'instruction' | 'timer' | 'cleanup' | 'info' | 'gate' | 'feedback'} StepType */
 /** @typedef {'select' | 'shopping' | 'cooking' | 'nutrition' | 'add-ingredient' | 'prep' | 'plan'} Screen */
 
 /**
@@ -146,6 +146,8 @@ export function cheapestListing(product) {
  * @property {number} [shimmerAt] Pan temp at which this fat reaches its shimmer point. Refined/high-smoke-point
  *     oils (e.g. avocado) shimmer hotter; delicate ones (e.g. extra-virgin olive oil) shimmer
  *     cooler. Heat steps read this to time how long the oil needs in a hot pan.
+ * @property {boolean} [estimate] amount is an estimate to check during cooking
+ * @property {Step} [checkAfter] step that reveals whether this estimate was right
  * @property {(newName: string) => void} rename
  */
 
@@ -165,6 +167,10 @@ export function cheapestListing(product) {
  * @property {boolean} [prepOnly]
  * @property {string[]} [tools] optional washable tools; otherwise inferred from text and equipment
  * @property {string} [linkRecipeId] info steps only: renders a clickable link to another recipe
+ * @property {boolean} [estimate] duration is an estimate to check during cooking
+ * @property {Step} [checkAfter] step that reveals whether this estimate was right
+ * @property {EstimateQuestion[]} [estimateQuestions] generated feedback questions
+ * @property {number} [feedbackIndex] order of this generated check within its recipe
  * @property {string} [doneness] gate only: a key of donenessTemps. The question marks where the target goes.
  * @property {string} [href] page linked from the step. Doneness gates point at meatTemp.html.
  * @property {number} [temperature] NuWave pan heat steps: the temperature (°F) or heat level set
@@ -351,7 +357,9 @@ const cookingDone = new Set();
 const cookingSkipped = new Set();
 /** @type {number[]} */
 let cookingUndo = [];
-/** @typedef {{ kind: 'start' } | { kind: 'end', previous?: import('./site-logic.js').CookingTimerRecord }} CookUndoDetail */
+/** @typedef {{ id: string, kind: 'ingredient' | 'timer', name: string, question: string, options: string[] }} EstimateQuestion */
+/** @typedef {{ answers: { id: string, answer: string, summary: string }[], date: string }} CookFeedback */
+/** @typedef {{ kind: 'start' } | { kind: 'end', previous?: import('./site-logic.js').CookingTimerRecord } | { kind: 'feedback', key: string, previous: CookFeedback | null }} CookUndoDetail */
 /** @type {(CookUndoDetail | null)[]} */
 let cookingUndoDetails = [];
 /** @type {Map<number, { status: 'running', endAt: number, startedAt?: number, gateRetry?: boolean } | { status: 'paused', remainingMs: number, startedAt?: number, gateRetry?: boolean } | { status: 'completed' }>} */
@@ -1351,6 +1359,55 @@ function findLastStepIndexForIngredient(steps, targetIng) {
 }
 
 /**
+ * Insert one check after each step referenced by estimated ingredients or timers.
+ * @param {Step[]} steps
+ * @param {string} recipeId
+ */
+function insertEstimateChecks(steps, recipeId) {
+    /** @type {Map<Step, { target: Step, questions: EstimateQuestion[] }>} */
+    const checks = new Map();
+    for (let index = 0; index < steps.length; index++) {
+        const top = steps[index];
+        if (top.type === 'feedback') continue;
+        for (const step of walkSteps([top])) {
+            for (const ing of step.ingredients ?? []) {
+                if (!ing.estimate || !ing.checkAfter) continue;
+                const target = steps.find((candidate) => [...walkSteps([candidate])].includes(/** @type {Step} */ (ing.checkAfter)));
+                if (!target) throw new Error(`Estimate check step not found in recipe ${recipeId}`);
+                const item = checks.get(target) ?? { target, questions: [] };
+                const id = `ingredient:${ing.name}`;
+                if (!item.questions.some((q) => q.id === id)) {
+                    item.questions.push({ id, kind: 'ingredient', name: ing.name,
+                        question: `Check: leftover ${ing.name.toLowerCase()}?`, options: ['None', 'A little', 'A lot'] });
+                }
+                checks.set(target, item);
+            }
+            if (step.estimate && step.checkAfter) {
+                const target = steps.find((candidate) => [...walkSteps([candidate])].includes(/** @type {Step} */ (step.checkAfter)));
+                if (!target) throw new Error(`Estimate check step not found in recipe ${recipeId}`);
+                const item = checks.get(target) ?? { target, questions: [] };
+                const food = step.text.replace(/^(Cook|Bake|Simmer|Boil|Roast|Steam|Heat|Fry)\s+/i, '');
+                const name = food.charAt(0).toUpperCase() + food.slice(1);
+                item.questions.push({ id: `timer:${item.questions.filter((q) => q.kind === 'timer').length}`,
+                    kind: 'timer', name, question: `${name} done?`, options: ['Undercooked', 'Just right', 'Mushy'] });
+                checks.set(target, item);
+            }
+        }
+    }
+    let feedbackIndex = 0;
+    for (const target of steps.filter((step) => checks.has(step))) {
+        const item = /** @type {{ target: Step, questions: EstimateQuestion[] }} */ (checks.get(target));
+        const existing = steps.find((step) => step.type === 'feedback' && step.waitForIds?.includes(target.id));
+        if (!existing) {
+            const check = createStep({ type: 'feedback', text: 'Check estimates', recipeId,
+                estimateQuestions: item.questions, feedbackIndex: feedbackIndex }).waitFor(target);
+            steps.splice(steps.indexOf(target) + 1, 0, check);
+        }
+        feedbackIndex++;
+    }
+}
+
+/**
  * @param {string} id
  * @param {string} name
  * @param {Step[]} steps
@@ -1381,6 +1438,7 @@ export function createRecipe(
     }
     stepsToInsert.sort((a, b) => b.index - a.index);
     for (const { index, step } of stepsToInsert) steps.splice(index + 1, 0, step);
+    insertEstimateChecks(steps, id);
     return { id, name, steps, group, estimatedMinutes };
 }
 
@@ -3738,6 +3796,13 @@ function undoLastCookStep() {
             }
         }
     }
+    if (detail?.kind === 'feedback') {
+        const all = readCookFeedback();
+        if (detail.previous) all[detail.key] = detail.previous;
+        else delete all[detail.key];
+        storageSet('recipe-cook-feedback', JSON.stringify(all));
+        partialCookFeedback.delete(id);
+    }
     for (const step of state.cookingPlanSteps) {
         if (step.children?.some((child) => child.id === id)) cookingDone.delete(step.id);
     }
@@ -4133,6 +4198,7 @@ function renderCookingScreen() {
         root.appendChild(panel);
         cookSectionEntries.push({ step, panel });
     }
+    addCookFeedbackNotes(root);
     createCookSections(root, selected);
 
     // One ticker keeps every recipe's "actual" elapsed time current until no step is left.
@@ -4192,6 +4258,117 @@ function notesBox(kind, steps, inline = false) {
 }
 
 // STEP LOCKING
+/** @returns {Record<string, CookFeedback>} */
+function readCookFeedback() {
+    try {
+        const data = JSON.parse(storageGet('recipe-cook-feedback') || '{}');
+        return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    } catch {
+        return {};
+    }
+}
+
+/** @param {Step} step */
+function cookFeedbackKey(step) {
+    const id = step.recipeId ?? '';
+    return `${id}:${getCookServings(id) || 1}${step.feedbackIndex ? `:check-${step.feedbackIndex}` : ''}`;
+}
+
+/** @param {unknown} value @returns {value is CookFeedback} */
+function validCookFeedback(value) {
+    if (!value || typeof value !== 'object') return false;
+    const v = /** @type {CookFeedback} */ (value);
+    return Array.isArray(v.answers) && v.answers.length > 0 &&
+        v.answers.every((a) => a && typeof a.id === 'string' && typeof a.answer === 'string' && typeof a.summary === 'string') &&
+        typeof v.date === 'string';
+}
+
+/** @param {CookFeedback} feedback */
+function cookFeedbackSummary(feedback) {
+    return feedback.answers.map((a) => a.summary).join(', ');
+}
+
+/** @type {Map<number, Record<string, string>>} */
+const partialCookFeedback = new Map();
+
+/** @param {HTMLElement} panel @param {Step} step @param {() => void} [onDone] */
+function renderCookFeedback(panel, step, onDone) {
+    panel.textContent = '';
+    panel.classList.add('cook-feedback');
+    const partial = partialCookFeedback.get(step.id) ?? {};
+    partialCookFeedback.set(step.id, partial);
+    const questions = step.estimateQuestions ?? [];
+    panel.appendChild(h('div', { class: 'cook-feedback-title', text: step.text }));
+    for (const question of questions) {
+        const row = h('div', { class: 'cook-feedback-options', attrs: { role: 'group', 'aria-label': question.question } });
+        for (const option of question.options) {
+            const button = h('button', { class: 'cook-feedback-option', text: option,
+                attrs: { type: 'button', 'aria-pressed': String(partial[question.id] === option) } });
+            button.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                if (panel.matches('.step-locked, .completed') || panel.closest('.cook-section-future')) return;
+                partial[question.id] = option;
+                for (const b of row.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === button));
+                if (!questions.every((q) => partial[q.id])) return;
+                const key = cookFeedbackKey(step);
+                const all = readCookFeedback();
+                const previous = validCookFeedback(all[key]) ? all[key] : null;
+                const answers = questions.map((q) => {
+                    const answer = partial[q.id];
+                    const name = q.name.toLowerCase();
+                    const summary = q.kind === 'timer' ? answer.toLowerCase()
+                        : answer === 'None' ? `no leftover ${name}` : `${answer.toLowerCase()} of leftover ${name}`;
+                    return { id: q.id, answer, summary };
+                });
+                const feedback = { answers, date: new Date().toISOString() };
+                all[key] = feedback;
+                storageSet('recipe-cook-feedback', JSON.stringify(all));
+                partialCookFeedback.delete(step.id);
+                panel.classList.add('completed', 'done-child');
+                panel.textContent = `✓ Check: ${cookFeedbackSummary(feedback)}`;
+                cookingDone.add(step.id);
+                rememberCookUndo(step.id, { kind: 'feedback', key, previous });
+                saveAppState();
+                refreshCookChrome();
+                onDone?.();
+            });
+            row.appendChild(button);
+        }
+        panel.appendChild(h('div', { class: 'cook-feedback-group' }, h('div', { text: question.question }), row));
+    }
+}
+
+/** @param {HTMLElement} root */
+function addCookFeedbackNotes(root) {
+    const seen = new Set();
+    for (const step of state.cookingPlanSteps) {
+        if (step.type !== 'feedback' || !step.recipeId || seen.has(step.recipeId)) continue;
+        seen.add(step.recipeId);
+        const feedback = readCookFeedback()[cookFeedbackKey(step)];
+        if (!validCookFeedback(feedback)) continue;
+        const title = [...root.querySelectorAll('.recipe-title-row')].find((e) => e.getAttribute('data-recipe-id') === step.recipeId);
+        if (!title) continue;
+        /** @type {Element | null} */
+        let sibling = title.nextElementSibling;
+        /** @type {HTMLElement | null} */
+        let notes = null;
+        while (sibling && !sibling.matches('.recipe-title-row, .cook-sections')) {
+            if (sibling.matches('.info-step')) { notes = /** @type {HTMLElement} */ (sibling); break; }
+            sibling = sibling.nextElementSibling;
+        }
+        if (!notes) {
+            const newNotes = h('details', { class: 'panel info-step' },
+                h('summary', { class: 'info-step-header' }, h('span', { class: 'info-step-caret' }), h('span', { class: 'info-step-label', text: 'Notes' })));
+            notes = newNotes;
+            title.nextElementSibling?.after(newNotes);
+        }
+        const date = new Date(feedback.date);
+        const label = `Last time: ${cookFeedbackSummary(feedback)}`;
+        notes.querySelector('summary')?.appendChild(h('span', { class: 'cook-feedback-last', testid: 'cook-feedback-last',
+            text: label, attrs: { title: Number.isNaN(date.getTime()) ? label : `${label} (${date.toLocaleDateString()})` } }));
+    }
+}
+
 /**
  * @param {HTMLElement} panel
  * @param {Step} step
@@ -4242,6 +4419,22 @@ function applyLock(panel, step) {
 // STEP RENDERING
 /** @param {Step} step */
 function scaledStepText(step) {
+    let text = baseScaledStepText(step);
+    const recipe = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
+    const servings = step.recipeId ? getCookServings(step.recipeId) : 1;
+    for (const ing of step.ingredients ?? []) {
+        if (!ing.estimate) continue;
+        const displayed = recipe && !recipeHasExplicitScales(recipe) && servings > 1
+            ? formatIngredient(/** @type {Ingredient} */ ({ ...ing, quantity: ing.quantity * servings }))
+            : formatIngredient(ing);
+        text = text.replace(displayed, `~${displayed}`);
+    }
+    if (step.estimate) text += ' (est.)';
+    return text;
+}
+
+/** @param {Step} step @returns {string} */
+function baseScaledStepText(step) {
     const recipe = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
     if (recipe && recipeHasExplicitScales(recipe)) return step.text;
     const servings = step.recipeId ? getCookServings(step.recipeId) : 1;
@@ -4269,6 +4462,10 @@ function restoreCookingProgress() {
                 : `✓ ${scaledStepText(step)} - completed`;
         } else if (step.children?.length) {
             panel.classList.add('completed');
+        } else if (step.type === 'feedback') {
+            panel.classList.add('completed', 'done-child');
+            const feedback = readCookFeedback()[cookFeedbackKey(step)];
+            panel.textContent = validCookFeedback(feedback) ? `✓ Check: ${cookFeedbackSummary(feedback)}` : '✓ Check completed';
         } else {
             panel.classList.add('completed', 'done-child');
         }
@@ -4394,6 +4591,12 @@ function renderStep(step, onDone) {
         }, () => skipGateRetryTimer(step, panel, onDone));
         applyLock(panel, step);
         renderGateQuestion(step, panel, onDone);
+        return panel;
+    }
+
+    if (step.type === 'feedback') {
+        renderCookFeedback(panel, step, onDone);
+        applyLock(panel, step);
         return panel;
     }
 
@@ -4557,6 +4760,9 @@ function loadAppState() {
         cookingUndoDetails = cookingUndo.map((_, index) => {
             const detail = Array.isArray(parsed.cookingUndoDetails) ? parsed.cookingUndoDetails[index] : null;
             if (detail?.kind === 'start') return { kind: 'start' };
+            if (detail?.kind === 'feedback' && typeof detail.key === 'string') {
+                return { kind: 'feedback', key: detail.key, previous: validCookFeedback(detail.previous) ? detail.previous : null };
+            }
             if (detail?.kind === 'end') {
                 const previous = normalizeCookingTimers({ 0: detail.previous })['0'];
                 return previous ? { kind: 'end', previous } : { kind: 'end' };
@@ -5924,9 +6130,9 @@ export const stores = {
  * @param {IngredientDefaults} [defaults]
  */
 function ingredientFactory(name, defaults = {}) {
-    return /** @param {number} quantity @param {Unit} unit @returns {Ingredient} */ (quantity, unit) => {
+    return /** @param {number} quantity @param {Unit} unit @param {{ estimate?: boolean, checkAfter?: Step }} [opts] @returns {Ingredient} */ (quantity, unit, opts = {}) => {
         /** @type {any} */
-        const ing = { name, quantity, unit, ...defaults };
+        const ing = { name, quantity, unit, ...defaults, ...opts };
         ing.rename = /** @param {string} newName */ (newName) => { ing.name = newName; };
         return /** @type {Ingredient} */ (/** @type {unknown} */ (ing));
     };
@@ -9464,10 +9670,14 @@ function blackLentilsInductionSteps(scale) {
     const colander = e.colander();
     s(info(batch.yieldNote));
     s(pot.add([LENTILS, WATER]));
-    s(instruction('Place lid fully on pot', { equipment: [pot.name] }));
+    s(instruction("Place the lid on the pot, slid slightly to one side so there's a small gap (about a finger's width) at the edge for steam to escape.", { equipment: [pot.name] }));
     s(instruction(`Set induction stovetop to ${batch.heat}°`, { equipment: [pot.name] }));
-    s(Timer.set(batch.cookMinutes, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
-    s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
+    const cookTimer = Timer.set(batch.cookMinutes, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] });
+    s(cookTimer);
+    const strainStep = instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] });
+    Object.assign(WATER, { estimate: true, checkAfter: strainStep });
+    Object.assign(cookTimer, { estimate: true, checkAfter: strainStep });
+    s(strainStep);
     s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
     const portionStep = instruction(batch.portion, { ingredients: [LENTILS] });
     s(portionStep);
@@ -9510,10 +9720,14 @@ registerGroup('Lentils', [
         s(info('130g dry lentils → ~330g cooked. Keeps in the fridge for 3 days.'));
         s(info('Tip: you can cook 3 days worth in one batch instead.', { linkRecipeId: 'ing-black-lentils-induction' }));
         s(pot.add([LENTILS, WATER]));
-        s(instruction('Place lid fully on pot', { equipment: [pot.name] }));
+        s(instruction("Place the lid on the pot, slid slightly to one side so there's a small gap (about a finger's width) at the edge for steam to escape.", { equipment: [pot.name] }));
         s(instruction('Set induction stovetop to 215°', { equipment: [pot.name] }));
-        s(Timer.set(24, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
-        s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
+        const cookTimer = Timer.set(24, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] });
+        s(cookTimer);
+        const strainStep = instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] });
+        Object.assign(WATER, { estimate: true, checkAfter: strainStep });
+        Object.assign(cookTimer, { estimate: true, checkAfter: strainStep });
+        s(strainStep);
         s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
         const portionStep = instruction('Portion cooked lentils in half (~165g each) into two stainless steel containers', { ingredients: [LENTILS] });
         s(portionStep);
@@ -9536,8 +9750,12 @@ registerGroup('Lentils', [
         s(info('Tip: you can cook 3 days worth in one batch instead.', { linkRecipeId: 'ing-black-lentils-induction' }));
         s(pot.add([LENTILS]));
         s(instruction(`Add ${formatIngredient(WATER)} to pot`, { equipment: [pot.name], ingredients: [WATER] }));
-        s(Timer.set(21, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
-        s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
+        const cookTimer = Timer.set(21, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] });
+        s(cookTimer);
+        const strainStep = instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] });
+        Object.assign(WATER, { estimate: true, checkAfter: strainStep });
+        Object.assign(cookTimer, { estimate: true, checkAfter: strainStep });
+        s(strainStep);
         s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
         const portionStep = instruction('Portion 65g cooked lentils into stainless steel container', { ingredients: [LENTILS] });
         s(portionStep);
