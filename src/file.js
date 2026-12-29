@@ -2068,6 +2068,7 @@ function addCookCleanupSteps(steps) {
                 for (const tool of matchStepTools(child)) lastUses.set(tool, step);
             }
         }
+        if (recipeId === 'steakhouse-roasted-vegetables') lastUses.delete('skillet');
         for (const [tool, last] of lastUses) {
             const existing = recipeSteps.find((step) => isCookCleanup(step) && matchStepTools(step).includes(tool));
             if (existing) {
@@ -9222,7 +9223,8 @@ registerGroup('Dinner', [
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
 
-        s(oven.preheat(450));
+        const preheat = oven.preheat(450);
+        s(preheat);
         s(instruction('Place sheet pan in oven while it preheats', { equipment: ['oven', 'sheet pan'] }));
         s(bowl.add([
             [CARROTS, 'peeled, cut lengthwise or into thick diagonals'],
@@ -9234,14 +9236,19 @@ registerGroup('Dinner', [
             i.thyme(2, u.tsp),
         ]));
         s(bowl.mix());
-        s(instruction(`Carefully spread ${formatIngredient(CARROTS)}, ${formatIngredient(BELLA_MUSHROOMS)}, and ${formatIngredient(YELLOW_ONION)} onto the hot sheet pan in a single layer, leaving space between pieces`, {
+        const spread = instruction(`Carefully spread ${formatIngredient(CARROTS)}, ${formatIngredient(BELLA_MUSHROOMS)}, and ${formatIngredient(YELLOW_ONION)} onto the hot sheet pan in a single layer, leaving space between pieces`, {
             equipment: ['sheet pan'],
             ingredients: [CARROTS, BELLA_MUSHROOMS, YELLOW_ONION],
-        }));
-        s(Timer.set(20, 'm', 'Roast - do not move'));
-        s(instruction(`Flip ${formatIngredient(CARROTS)}, ${formatIngredient(BELLA_MUSHROOMS)}, and ${formatIngredient(YELLOW_ONION)} on the sheet pan`, { equipment: ['sheet pan'], ingredients: [CARROTS, BELLA_MUSHROOMS, YELLOW_ONION] }));
-        s(Timer.set(17, 'm', 'Roast until carrots are caramelized, mushrooms deeply browned, onions soft with crispy tips', { equipment: ['sheet pan'], ingredients: [CARROTS, BELLA_MUSHROOMS, YELLOW_ONION] }));
-        s(Timer.set(5, 'm', 'Rest vegetables before serving'));
+        });
+        s(spread);
+        const firstRoast = Timer.set(20, 'm', 'Roast - do not move').waitFor(preheat, spread);
+        s(firstRoast);
+        s(instruction(`Flip ${formatIngredient(CARROTS)}, ${formatIngredient(BELLA_MUSHROOMS)}, and ${formatIngredient(YELLOW_ONION)} on the sheet pan`, { equipment: ['sheet pan'], ingredients: [CARROTS, BELLA_MUSHROOMS, YELLOW_ONION] }).waitFor(firstRoast));
+        const finalRoast = Timer.set(17, 'm', 'Roast until carrots are caramelized, mushrooms deeply browned, onions soft with crispy tips', { equipment: ['sheet pan'], ingredients: [CARROTS, BELLA_MUSHROOMS, YELLOW_ONION] }).waitFor(firstRoast);
+        s(finalRoast);
+        const rest = Timer.set(5, 'm', 'Rest vegetables before serving').waitFor(finalRoast);
+        s(rest);
+        s(createStep({ type: 'cleanup', text: 'Clean and put away the sheet pan', equipment: ['sheet pan'] }).waitFor(rest));
 
         return steps;
     })(), undefined, 45),
