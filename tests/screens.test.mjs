@@ -133,6 +133,8 @@ test('the recipe screens render from the select list through cooking', async () 
     const cookRecipe = (id, query) => {
         startOver();
         if (query) {
+            const toggle = document.querySelector('.show-hidden-toggle');
+            if (toggle?.textContent.startsWith('Show hidden recipes')) toggle.click();
             const search = document.querySelector('#recipe-search');
             search.value = query;
             search.dispatchEvent(new window.Event('input', { bubbles: true }));
