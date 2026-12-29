@@ -30,5 +30,7 @@ test('a paused cooking timer keeps remaining time after reload', async () => {
     const { document } = await loadApp(storage);
     const panel = document.getElementById(`step-${timer.id}`);
     assert.ok(panel);
-    assert.match(panel.textContent, /01:15 .*paused/);
+    assert.equal(panel.querySelector('[data-testid="timer-left"]').textContent, '1:15');
+    assert.equal(panel.querySelector('[data-testid="timer-ends"]').textContent, 'Paused');
+    assert.match(panel.querySelector('.timer-card-text').textContent, /paused/);
 });

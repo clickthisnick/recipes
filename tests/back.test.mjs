@@ -17,18 +17,20 @@ function assertRecipeBacks(document) {
     assert.match(bottom.textContent, /Back/);
     const buttons = [...document.querySelectorAll('button')];
     assert.ok(buttons.indexOf(top) < buttons.indexOf(bottom));
-    assert.equal(document.querySelector('#app').firstElementChild, document.querySelector('#app h1'));
-    const heading = document.querySelector('#app h1');
-    if (/Cooking/.test(heading.textContent)) {
+    const app = document.querySelector('#app');
+    if (app.classList.contains('cook-screen')) {
         const topBar = document.querySelector('[data-testid="cook-top-bar"]');
         const bottomBar = document.querySelector('[data-testid="cook-bottom-bar"]');
-        assert.equal(heading.nextElementSibling, topBar);
+        assert.equal(app.querySelector('h1'), null);
+        assert.equal(app.firstElementChild, topBar);
         assert.equal(topBar.contains(top), true);
-        assert.equal(document.querySelector('#app').lastElementChild, bottomBar);
+        assert.equal(app.lastElementChild, bottomBar);
         assert.equal(bottomBar.contains(bottom), true);
     } else {
+        const heading = app.querySelector('h1');
+        assert.equal(app.firstElementChild, heading);
         assert.equal(heading.nextElementSibling, top);
-        assert.equal(document.querySelector('#app').lastElementChild, bottom);
+        assert.equal(app.lastElementChild, bottom);
     }
 }
 
@@ -37,7 +39,8 @@ test('recipe views keep a working Back button at the top and the bottom', async 
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
 
     document.querySelector('[data-testid="start-cooking"]').click();
-    assert.match(document.querySelector('h1').textContent, /Cooking/);
+    assert.equal(document.querySelector('#app h1'), null);
+    assert.equal(document.title, 'Cooking | Recipes');
     assertRecipeBacks(document);
     document.querySelector('[data-testid="back-top"]').click();
     assert.match(document.querySelector('h1').textContent, /Recipes/);

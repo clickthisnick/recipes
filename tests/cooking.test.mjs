@@ -147,7 +147,8 @@ test('cooking screen covers wash, uncheck, servings, timers, wake lock, and wait
     startOver();
     document.querySelector('[data-testid="recipe-scrambled-eggs"]').click();
     document.querySelector('[data-testid="start-cooking"]').click();
-    assert.match(document.querySelector('h1').textContent, /Cooking/);
+    assert.equal(document.querySelector('#app h1'), null);
+    assert.equal(document.title, 'Cooking | Recipes');
 
     assert.equal(
         [...document.querySelectorAll('button')].some((btn) => btn.textContent === 'Voice alerts' || btn.textContent === 'Keep awake'),
