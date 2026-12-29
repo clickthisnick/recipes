@@ -509,7 +509,7 @@ const STEP_FACTORY_RE = /\b(instruction|prep|prepOnly|Timer\.set|Timer\.gate|tim
 // standalone text like "Set induction stovetop to 215°" carries no temperature
 // argument, so it's the single source of truth there and stays allowed.
 {
-    const ACTION_TEMP_METHODS = /\b(cook|place|preheat|setTemp)\(/;
+    const ACTION_TEMP_METHODS = /\b(cook|cookWithPeriodicStirs|place|preheat|setTemp)\(/;
     const DEGREE_IN_TEXT = /\d+\s*[°]F?\b/;
 
     const methodCalls = [];
@@ -517,12 +517,13 @@ const STEP_FACTORY_RE = /\b(instruction|prep|prepOnly|Timer\.set|Timer\.gate|tim
         if (!ACTION_TEMP_METHODS.test(lines[i])) continue;
         // Last argument: skip a trailing NuWave wattage (700, 900, 1500 after a comma) so the
         // reported temperature stays the heat setting, not the wattage.
-        const call = lines[i].match(/\b(?:cook|place|preheat|setTemp)\(/);
+        const call = lines[i].match(/\b(?:cook|cookWithPeriodicStirs|place|preheat|setTemp)\(/);
         const openIdx = call.index + call[0].length - 1;
         const closeIdx = readBalanced(lines[i], openIdx);
         const callArgs = closeIdx === -1 ? [] : splitTopLevelArgs(lines[i].slice(openIdx + 1, closeIdx));
         // Drop a trailing extraEquipment array and a trailing NuWave wattage so the last
         // remaining 3-digit argument is the temperature the action renders.
+        if (call[0] === 'cookWithPeriodicStirs(') callArgs.splice(4);
         while (callArgs.length && /^\[/.test(callArgs[callArgs.length - 1])) callArgs.pop();
         if (callArgs.length > 1 && /^(700|900|1500)$/.test(callArgs[callArgs.length - 1])) callArgs.pop();
         const lastArg = callArgs[callArgs.length - 1] ?? '';
@@ -685,9 +686,9 @@ const OIL_SMOKE_POINTS = {
 {
     const panVars = new Set([...src.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*e\.pan\(/g)].map((m) => m[1]));
     const VALID_WATTAGES = new Set(['700', '900', '1500']);
-    const WATTAGE_ARG_INDEX = { preheat: 1, setTemp: 1, cook: 3 };
+    const WATTAGE_ARG_INDEX = { preheat: 1, setTemp: 1, cook: 3, cookWithPeriodicStirs: 4 };
     if (panVars.size > 0) {
-        const callRe = new RegExp('\\b(' + [...panVars].join('|') + ')\\.(preheat|setTemp|cook)\\(', 'g');
+        const callRe = new RegExp('\\b(' + [...panVars].join('|') + ')\\.(preheat|setTemp|cook|cookWithPeriodicStirs)\\(', 'g');
         let wm;
         while ((wm = callRe.exec(src)) !== null) {
             const openIdx = wm.index + wm[0].length - 1;
@@ -698,6 +699,7 @@ const OIL_SMOKE_POINTS = {
             const where = 'line ' + lineNum + ': ' + wm[1] + '.' + wm[2] + '(...)';
             // A cook step with no temperature sets no heat, so it needs no wattage.
             if (wm[2] === 'cook' && args.length < 3) continue;
+            if (wm[2] === 'cookWithPeriodicStirs' && (args.length < 4 || args[3] === 'undefined')) continue;
             const wattage = args[WATTAGE_ARG_INDEX[wm[2]]];
             if (wattage === undefined) {
                 errors.push(
