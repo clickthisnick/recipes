@@ -188,6 +188,9 @@ export function cheapestListing(product) {
  * @property {number} [sortOrder] overrides alphabetical sort among recipes that both define it
  * @property {boolean} [hidden] excluded from the default recipe list; still reachable by search or "Show hidden"
  * @property {boolean} [scalable] cooking, shopping, and prep multiply with servings; default false
+ * @property {number[]} [allowedScales] discrete cook scales; the stepper visits only these values
+ * @property {number} [defaultScale] servings selected on the first Select tap; defaults to 1
+ * @property {Record<number, Step[]>} [stepsByScale] exact steps for each allowed scale, including heat and timers
  */
 
 /**
@@ -1477,7 +1480,7 @@ export function recipeById(id) {
 
 /**
  * @param {Recipe} recipe
- * @param {{ planMinutes?: number; portable?: boolean; prepMinutes?: number; perishableDays?: number; sortOrder?: number; hidden?: boolean; scalable?: boolean }} opts
+ * @param {{ planMinutes?: number; portable?: boolean; prepMinutes?: number; perishableDays?: number; sortOrder?: number; hidden?: boolean; scalable?: boolean; allowedScales?: number[]; defaultScale?: number; stepsByScale?: Record<number, Step[]> }} opts
  * @returns {Recipe}
  */
 function withPlan(recipe, opts) {
@@ -1487,6 +1490,7 @@ function withPlan(recipe, opts) {
 /** Old ids that still resolve, with the serving count they used to mean. */
 const RECIPE_ID_ALIASES = /** @type {Record<string, { id: string, servings: number }>} */ ({
     'blueprint-smoothie-nuwave': { id: 'blueprint-smoothie', servings: 2 },
+    'ing-black-lentils-induction-195g': { id: 'ing-black-lentils-induction', servings: 3 },
 });
 
 /**
@@ -1583,6 +1587,92 @@ export function getCookServings(recipeId) {
 }
 
 /**
+ * @param {Recipe | undefined} recipe
+ * @returns {number[]}
+ */
+function recipeAllowedScales(recipe) {
+    if (recipe?.allowedScales?.length) return [...recipe.allowedScales].sort((a, b) => a - b);
+    return [];
+}
+
+/**
+ * @param {Recipe | undefined} recipe
+ * @returns {number}
+ */
+function recipeDefaultScale(recipe) {
+    const allowed = recipeAllowedScales(recipe);
+    const fallback = recipe?.defaultScale ?? 1;
+    if (allowed.length && !allowed.includes(fallback)) return allowed[allowed.length - 1];
+    return fallback;
+}
+
+/**
+ * @param {Recipe | undefined} recipe
+ * @param {number} current
+ * @param {number} direction
+ * @returns {number}
+ */
+function steppedScale(recipe, current, direction) {
+    const allowed = recipeAllowedScales(recipe);
+    if (!allowed.length) return Math.max(1, current + direction);
+    if (direction > 0) return allowed.find((scale) => scale > current) ?? current;
+    return [...allowed].reverse().find((scale) => scale < current) ?? current;
+}
+
+/**
+ * Steps for the current cook scale. Explicit per-scale recipes already contain
+ * the right weights, heat, and timers, so callers must not multiply them again.
+ * @param {Recipe} recipe
+ * @param {number} [servings]
+ * @returns {Step[]}
+ */
+function cookSteps(recipe, servings = getCookServings(recipe.id) || recipeDefaultScale(recipe)) {
+    return recipe.stepsByScale?.[servings] ?? recipe.steps;
+}
+
+/**
+ * @param {Recipe} recipe
+ * @returns {boolean}
+ */
+function recipeHasExplicitScales(recipe) {
+    return !!recipe.stepsByScale;
+}
+
+/**
+ * @param {Recipe} recipe
+ * @returns {string}
+ */
+function scaleBadgeLabel(recipe) {
+    const fallback = recipeDefaultScale(recipe);
+    return fallback > 1 ? `${fallback}× · Scalable` : 'Scalable';
+}
+
+/**
+ * @param {HTMLButtonElement} button
+ * @param {boolean} disabled
+ */
+function setStepperDisabled(button, disabled) {
+    button.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+    button.classList.toggle('is-disabled', disabled);
+}
+
+/**
+ * @param {string} recipeId
+ * @param {number} scale
+ */
+function setCookScale(recipeId, scale) {
+    const id = resolveRecipeRef(recipeId).id;
+    const recipe = state.recipes.get(id);
+    if (!recipe) return;
+    const next = Math.max(0, Math.round(scale));
+    state.selectedRecipeIds = state.selectedRecipeIds.filter((selected) => selected !== id);
+    for (let n = 0; n < next; n++) state.selectedRecipeIds.push(id);
+    if (!next) delete state.nutritionServings[id];
+    else if (recipe.allowedScales?.length) state.nutritionServings[id] = next;
+    saveAppState();
+}
+
+/**
  * Servings used on the Nutrition screen. Independent of cooking, in whole servings.
  * @param {string} recipeId
  * @returns {number}
@@ -1590,7 +1680,12 @@ export function getCookServings(recipeId) {
 export function getNutritionServings(recipeId) {
     const id = resolveRecipeRef(recipeId).id;
     const stored = state.nutritionServings[id];
-    if (Number.isFinite(stored) && stored > 0) return Math.max(1, Math.round(stored));
+    if (Number.isFinite(stored) && stored > 0) {
+        const rounded = Math.max(1, Math.round(stored));
+        const allowed = recipeAllowedScales(state.recipes.get(id));
+        if (allowed.length) return allowed.includes(rounded) ? rounded : recipeDefaultScale(state.recipes.get(id));
+        return rounded;
+    }
     return getCookServings(id);
 }
 
@@ -1601,7 +1696,11 @@ export function getNutritionServings(recipeId) {
 function setNutritionServings(recipeId, value) {
     const id = resolveRecipeRef(recipeId).id;
     if (!getServings(id)) return;
-    state.nutritionServings[id] = Math.max(1, Math.round(value));
+    const rounded = Math.max(1, Math.round(value));
+    const allowed = recipeAllowedScales(state.recipes.get(id));
+    state.nutritionServings[id] = allowed.length
+        ? (allowed.includes(rounded) ? rounded : steppedScale(state.recipes.get(id), getNutritionServings(id), rounded > getNutritionServings(id) ? 1 : -1))
+        : rounded;
     saveAppState();
 }
 
@@ -1670,7 +1769,7 @@ function recipeCookSeconds(recipe) {
         return keys;
     }
     let totalTime = 0;
-    for (const step of recipe.steps) {
+    for (const step of cookSteps(recipe)) {
         if (step.prepOnly) continue;
         if (step.type !== 'timer' && step.type !== 'gate') continue;
         const keys    = claimKeysForStep(step);
@@ -1700,7 +1799,7 @@ function formatCookTime(seconds) {
  * @returns {Step[]}
  */
 function buildCookingPlan(recipes) {
-    const steps = recipes.flatMap(r => r.steps.filter(s => !s.prepOnly));
+    const steps = recipes.flatMap(r => cookSteps(r).filter(s => !s.prepOnly));
     const manualWaits = /** @type {Map<number, number[]>} */ (new Map());
     const manualStartWhens = /** @type {Map<number, number[]>} */ (new Map());
     steps.forEach(s => {
@@ -1762,10 +1861,11 @@ function buildShoppingList() {
     const combined = /** @type {Map<string, Ingredient>} */ (new Map());
     getSelectedRecipes().forEach((recipe) => {
         const servings = getCookServings(recipe.id);
-        for (const ingredient of stepIngredients(recipe.steps)) {
+        const factor = recipeHasExplicitScales(recipe) ? 1 : servings;
+        for (const ingredient of stepIngredients(cookSteps(recipe, servings))) {
             if (isComposite(ingredient)) continue;
             const key      = `${ingredient.name}-${ingredient.unit?.name ?? ''}${ingredient.defaultVariant ?? ''}`;
-            const addQty   = (ingredient.quantity ?? 0) * servings;
+            const addQty   = (ingredient.quantity ?? 0) * factor;
             const existing = combined.get(key);
             if (!existing) {
                 combined.set(key, /** @type {Ingredient} */ ({ ...ingredient, quantity: addQty }));
@@ -2253,22 +2353,45 @@ function appendScreenBackButton(root, onClick = () => goBack()) {
     root.appendChild(screenBackButton(onClick, 'back-bottom'));
 }
 
-/** @param {string} recipeId */
-function addServing(recipeId) {
+/**
+ * @param {string} recipeId
+ * @param {number} [initialScale]
+ */
+function addServing(recipeId, initialScale) {
     const ref = resolveRecipeRef(recipeId);
     const recipe = state.recipes.get(ref.id);
     if (!recipe) return;
-    const copies = recipe.scalable ? ref.servings : 1;
-    for (let n = 0; n < copies; n++) {
-        if (!recipe.scalable && getServings(ref.id) >= 1) break;
+    if (!recipe.scalable) {
+        if (getServings(ref.id) >= 1) return;
         state.selectedRecipeIds.push(ref.id);
+        saveAppState();
+        return;
     }
+    const current = getServings(ref.id);
+    if (!current) {
+        const start = initialScale ?? (recipeId !== ref.id ? ref.servings : recipeDefaultScale(recipe));
+        setCookScale(ref.id, start);
+        return;
+    }
+    if (recipe.allowedScales?.length) {
+        setCookScale(ref.id, steppedScale(recipe, current, 1));
+        return;
+    }
+    const copies = recipeId !== ref.id ? ref.servings : 1;
+    for (let n = 0; n < copies; n++) state.selectedRecipeIds.push(ref.id);
     saveAppState();
 }
 
 /** @param {string} recipeId */
 function removeServing(recipeId) {
     const id = resolveRecipeRef(recipeId).id;
+    const recipe = state.recipes.get(id);
+    const current = getServings(id);
+    if (recipe?.allowedScales?.length && current) {
+        const prev = steppedScale(recipe, current, -1);
+        setCookScale(id, prev === current ? 0 : prev);
+        return;
+    }
     const idx = state.selectedRecipeIds.lastIndexOf(id);
     if (idx !== -1) state.selectedRecipeIds.splice(idx, 1);
     if (!getServings(id)) delete state.nutritionServings[id];
@@ -2282,7 +2405,9 @@ function removeServing(recipeId) {
  */
 function getRecipeURL(recipeId) {
     const baseURL = window.location.origin + window.location.pathname;
-    return `${baseURL}?recipe=${recipeId}`;
+    const id = resolveRecipeRef(recipeId).id;
+    const servings = getCookServings(id);
+    return servings > 1 ? `${baseURL}?recipe=${id}&servings=${servings}` : `${baseURL}?recipe=${id}`;
 }
 
 /**
@@ -2401,7 +2526,7 @@ function renderRecipeList() {
                             for (const id of bundle.recipeIds) {
                                 const recipe = state.recipes.get(resolveRecipeRef(id).id);
                                 if (recipe && !recipe.scalable && getServings(recipe.id) >= 1) continue;
-                                addServing(id);
+                                addServing(id, getServings(resolveRecipeRef(id).id) ? undefined : resolveRecipeRef(id).servings);
                             }
                             unlockAudioContext();
                             refreshSelect();
@@ -2439,7 +2564,7 @@ function renderRecipeList() {
                 },
             },
                 h('span', { text: recipe.name }),
-                recipe.scalable && h('span', { class: 'scale-badge' }, 'Scalable', srOnly('Supports batch scaling')),
+                recipe.scalable && h('span', { class: 'scale-badge' }, scaleBadgeLabel(recipe), srOnly('Supports batch scaling')),
                 recipe.hidden && h('span', { class: 'hidden-badge', text: 'hidden' }),
                 count > 1 && h('span', { class: 'count-badge', text: `×${count}` }),
             );
@@ -2992,14 +3117,20 @@ function renderNutritionScreen() {
             h('td', { colSpan: 5 },
                 h('div', { class: 'nutrition-serving-controls' },
                     nutritionMinusOrTrash(servings, recipe.name, () => dropNutritionRecipe(recipe.id), () => {
-                        setNutritionServings(recipe.id, servings - 1);
+                        setNutritionServings(recipe.id, steppedScale(recipe, servings, -1));
                         renderNutritionScreen();
                     }, `nutrition-remove-${recipe.id}`),
                     h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `nutrition-servings-${recipe.id}` }),
-                    nutritionControl('nutrition-serving-btn', '+', `Add a serving of ${recipe.name}`, () => {
-                        setNutritionServings(recipe.id, servings + 1);
-                        renderNutritionScreen();
-                    }, `nutrition-add-${recipe.id}`),
+                    (() => {
+                        const plus = nutritionControl('nutrition-serving-btn', '+', `Add a serving of ${recipe.name}`, () => {
+                            if (plus.getAttribute('aria-disabled') === 'true') return;
+                            setNutritionServings(recipe.id, steppedScale(recipe, servings, 1));
+                            renderNutritionScreen();
+                        }, `nutrition-add-${recipe.id}`);
+                        const allowed = recipeAllowedScales(recipe);
+                        setStepperDisabled(plus, allowed.length > 0 && servings >= allowed[allowed.length - 1]);
+                        return plus;
+                    })(),
                 ),
             ),
         ));
@@ -3448,7 +3579,9 @@ function ingredientNamePattern(name) {
 export function scaledStepIngredientLabels(step) {
     if (/^(?:Mix|Stir|Blend)\s+/i.test(step.text || '')) return [];
     const recipe = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
-    const servings = step.recipeId ? getCookServings(step.recipeId) || 1 : 1;
+    const servings = recipe && recipeHasExplicitScales(recipe)
+        ? 1
+        : (step.recipeId ? getCookServings(step.recipeId) || 1 : 1);
     /** @type {Ingredient[]} */
     const matched = [...(step.ingredients ?? [])];
     if (recipe) {
@@ -3459,7 +3592,7 @@ export function scaledStepIngredientLabels(step) {
         /** @param {Ingredient} a @param {Ingredient} b */
         const byLongest = (a, b) => (b.name?.length ?? 0) - (a.name?.length ?? 0);
         for (const ing of [...matched].sort(byLongest)) if (ing.name) mask(ing.name);
-        for (const ing of [...stepIngredients(recipe.steps)].sort(byLongest)) {
+        for (const ing of [...stepIngredients(cookSteps(recipe))].sort(byLongest)) {
             if (matched.includes(ing) || !ing.name || !new RegExp(ingredientNamePattern(ing.name)).test(text)) continue;
             matched.push(ing);
             mask(ing.name);
@@ -3598,16 +3731,30 @@ function cookScaleControls(recipe) {
             testid: `cook-servings-${recipe.id}`,
         });
     }
+    const allowed = recipeAllowedScales(recipe);
+    const minus = h('button', {
+        class: 'nutrition-serving-btn', text: '−', testid: `cook-remove-${recipe.id}`,
+        on: { click: () => {
+            if (minus.getAttribute('aria-disabled') === 'true') return;
+            removeServing(recipe.id);
+            if (getServings(recipe.id)) renderCookingScreen();
+            else navigateTo('select');
+        } },
+    }, srOnly(`Remove one serving of ${recipe.name}`));
+    const plus = h('button', {
+        class: 'nutrition-serving-btn', text: '+', testid: `cook-add-${recipe.id}`,
+        on: { click: () => {
+            if (plus.getAttribute('aria-disabled') === 'true') return;
+            addServing(recipe.id);
+            renderCookingScreen();
+        } },
+    }, srOnly(`Add one serving of ${recipe.name}`));
+    setStepperDisabled(minus, allowed.length > 0 && servings <= allowed[0]);
+    setStepperDisabled(plus, allowed.length > 0 && servings >= allowed[allowed.length - 1]);
     return h('div', { class: 'nutrition-serving-controls' },
-        h('button', {
-            class: 'nutrition-serving-btn', text: '−', testid: `cook-remove-${recipe.id}`,
-            on: { click: () => { removeServing(recipe.id); if (getServings(recipe.id)) renderCookingScreen(); else navigateTo('select'); } },
-        }, srOnly(`Remove one serving of ${recipe.name}`)),
+        minus,
         h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `cook-servings-${recipe.id}` }),
-        h('button', {
-            class: 'nutrition-serving-btn', text: '+', testid: `cook-add-${recipe.id}`,
-            on: { click: () => { addServing(recipe.id); renderCookingScreen(); } },
-        }, srOnly(`Add one serving of ${recipe.name}`)),
+        plus,
     );
 }
 
@@ -4011,6 +4158,8 @@ function applyLock(panel, step) {
 // STEP RENDERING
 /** @param {Step} step */
 function scaledStepText(step) {
+    const recipe = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
+    if (recipe && recipeHasExplicitScales(recipe)) return step.text;
     const servings = step.recipeId ? getCookServings(step.recipeId) : 1;
     if (!(servings > 1) || !step.ingredients?.length) return step.text;
     let text = step.text;
@@ -4378,7 +4527,18 @@ function resolveScreen(screen) {
 /** @param {Screen} screen */
 function urlForScreen(screen) {
     const params = new URLSearchParams(location.search);
-    if (screen !== 'cooking') params.delete('recipe');
+    if (screen !== 'cooking') {
+        params.delete('recipe');
+        params.delete('servings');
+    } else {
+        const cookingId = [...new Set(state.selectedRecipeIds)][0];
+        const servings = cookingId ? getCookServings(cookingId) : 0;
+        if (cookingId && state.selectedRecipeIds.every((id) => id === cookingId)) {
+            params.set('recipe', cookingId);
+            if (servings > 1) params.set('servings', String(servings));
+            else params.delete('servings');
+        }
+    }
     const search = params.toString();
     const hash = screen === 'nutrition' ? (location.hash === '#tracker' || location.hash === '#custom' ? location.hash : '#nutrition')
         : screen === 'select' ? (/(?:^|[?&])items=/.test(location.search) ? '#select' : '')
@@ -4979,13 +5139,13 @@ function renderPrepScreen() {
     let anyFound = false;
     getSelectedRecipes().filter(r => !r.adhoc).forEach(recipe => {
         const count = getCookServings(recipe.id);
-        const prepSteps = [...walkSteps(recipe.steps)].filter(s => s.prep);
+        const prepSteps = [...walkSteps(cookSteps(recipe, count))].filter(s => s.prep);
         if (prepSteps.length === 0) return;
         anyFound = true;
 
         root.appendChild(h('div', { class: 'prep-recipe-title', text: recipe.name + (count > 1 ? ` ×${count}` : '') }));
 
-        const infoSteps = [...walkSteps(recipe.steps)].filter(s => s.type === 'info');
+        const infoSteps = [...walkSteps(cookSteps(recipe, count))].filter(s => s.type === 'info');
         if (infoSteps.length > 0) root.appendChild(notesBox('prep', infoSteps));
 
         prepSteps.forEach(step => {
@@ -4994,7 +5154,7 @@ function renderPrepScreen() {
                 step.ingredients && step.ingredients.length > 0 && h('div', {
                     class: 'prep-step-ingredients',
                     text: step.ingredients.map((ing) => formatIngredient(/** @type {Ingredient} */ ({
-                        ...ing, quantity: (ing.quantity ?? 0) * (getCookServings(step.recipeId ?? '') || 1),
+                        ...ing, quantity: (ing.quantity ?? 0) * (recipeHasExplicitScales(recipe) ? 1 : (getCookServings(step.recipeId ?? '') || 1)),
                     }))).join(', '),
                 }),
             );
@@ -5281,7 +5441,14 @@ function bootstrap() {
     const recipeIdFromURL = getRecipeIdFromURL();
     if (recipeIdFromURL && state.recipes.has(resolveRecipeRef(recipeIdFromURL).id)) {
         const ref = resolveRecipeRef(recipeIdFromURL);
-        state.selectedRecipeIds = Array(state.recipes.get(ref.id)?.scalable ? ref.servings : 1).fill(ref.id);
+        const urlServings = Number(new URLSearchParams(window.location.search).get('servings'));
+        const recipe = state.recipes.get(ref.id);
+        const requested = Number.isFinite(urlServings) && urlServings > 0 ? urlServings : ref.servings;
+        const allowed = recipeAllowedScales(recipe);
+        const servings = recipe?.scalable
+            ? (allowed.length ? (allowed.includes(requested) ? requested : recipeDefaultScale(recipe)) : requested)
+            : 1;
+        state.selectedRecipeIds = Array(servings).fill(ref.id);
         unlockAudioContext();
     }
     navigateTo(screenFromLocation() || (recipeIdFromURL ? 'cooking' : state.screen), { push: false });
@@ -9053,28 +9220,71 @@ registerGroup('Blueprint', [
     withPlan(createRecipe('blueprint-longevity-drink-raspberry', 'Blueprint Longevity Drink (Raspberry Longevity Mix)', longevityDrink('Raspberry')), { planMinutes: 3 }),
 ]);
 
+/**
+ * Exact induction black-lentil steps for one allowed batch scale.
+ * Water, cook time, yield notes, and portioning stay at the original 1× / 3× values.
+ * @param {1 | 3} scale
+ * @returns {Step[]}
+ */
+function blackLentilsInductionSteps(scale) {
+    /** @type {Step[]} */
+    const steps = [];
+    /** @param {...Step} newSteps */
+    const s = (...newSteps) => steps.push(...newSteps);
+    const batch = scale === 3
+        ? {
+            lentils: 195,
+            water: 24,
+            cookMinutes: 24,
+            heat: 215,
+            yieldNote: '195g dry lentils → ~418g cooked (~139g per portion, measured). Keeps in the fridge for 3 days.',
+            portion: 'Portion cooked lentils into thirds (~139g each) into three stainless steel containers',
+        }
+        : {
+            lentils: 65,
+            water: 15,
+            cookMinutes: 21,
+            heat: 215,
+            yieldNote: '65g dry lentils → 165g cooked. Keeps in the fridge for 3 days.',
+            portion: 'Portion 65g cooked lentils into stainless steel container',
+        };
+    const LENTILS = i.blackLentils(batch.lentils, u.gram);
+    const WATER = i.water(batch.water, u.fluidOunce);
+    const pot = e.pot();
+    const colander = e.colander();
+    s(info(batch.yieldNote));
+    s(pot.add([LENTILS, WATER]));
+    s(instruction('Place lid fully on pot', { equipment: [pot.name] }));
+    s(instruction(`Set induction stovetop to ${batch.heat}°`, { equipment: [pot.name] }));
+    s(Timer.set(batch.cookMinutes, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
+    s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
+    s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
+    s(instruction(batch.portion, { ingredients: [LENTILS] }));
+    s(useByLabel(3));
+    s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
+    return steps;
+}
+
+const blackLentilsInduction = withPlan(
+    createRecipe('ing-black-lentils-induction', 'Black Lentils (Induction Stovetop)', blackLentilsInductionSteps(1)),
+    {
+        planMinutes: 3,
+        portable: true,
+        prepMinutes: 24,
+        perishableDays: 3,
+        sortOrder: 0,
+        scalable: true,
+        allowedScales: [1, 3],
+        defaultScale: 3,
+        stepsByScale: {
+            1: createRecipe('ing-black-lentils-induction', 'Black Lentils (Induction Stovetop)', blackLentilsInductionSteps(1)).steps,
+            3: createRecipe('ing-black-lentils-induction', 'Black Lentils (Induction Stovetop)', blackLentilsInductionSteps(3)).steps,
+        },
+    },
+);
+
 registerGroup('Lentils', [
-    withPlan(createRecipe('ing-black-lentils-induction-195g', 'Black Lentils (195g ×3) (Induction Stovetop)', (() => {
-        /** @type {Step[]} */
-        const steps = [];
-        /** @param {...Step} newSteps */
-        const s = (...newSteps) => steps.push(...newSteps);
-        const LENTILS = i.blackLentils(195, u.gram);
-        const WATER = i.water(24, u.fluidOunce);
-        const pot = e.pot();
-        const colander = e.colander();
-        s(info('195g dry lentils → ~418g cooked (~139g per portion, measured). Keeps in the fridge for 3 days.'));
-        s(pot.add([LENTILS, WATER]));
-        s(instruction('Place lid fully on pot', { equipment: [pot.name] }));
-        s(instruction('Set induction stovetop to 215°', { equipment: [pot.name] }));
-        s(Timer.set(24, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
-        s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
-        s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
-        s(instruction('Portion cooked lentils into thirds (~139g each) into three stainless steel containers', { ingredients: [LENTILS] }));
-        s(useByLabel(3));
-        s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
-        return steps;
-    })()), { planMinutes: 3, portable: true, prepMinutes: 24, perishableDays: 3, sortOrder: 0 }),
+    blackLentilsInduction,
     withPlan(createRecipe('ing-black-lentils-induction-130g', 'Black Lentils (130g ×2) (Induction Stovetop)', (() => {
         /** @type {Step[]} */
         const steps = [];
@@ -9085,7 +9295,7 @@ registerGroup('Lentils', [
         const pot = e.pot();
         const colander = e.colander();
         s(info('130g dry lentils → ~330g cooked. Keeps in the fridge for 3 days.'));
-        s(info('Tip: you can cook 3 days worth in one batch instead.', { linkRecipeId: 'ing-black-lentils-induction-195g' }));
+        s(info('Tip: you can cook 3 days worth in one batch instead.', { linkRecipeId: 'ing-black-lentils-induction' }));
         s(pot.add([LENTILS, WATER]));
         s(instruction('Place lid fully on pot', { equipment: [pot.name] }));
         s(instruction('Set induction stovetop to 215°', { equipment: [pot.name] }));
@@ -9097,28 +9307,6 @@ registerGroup('Lentils', [
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
         return steps;
     })()), { planMinutes: 3, portable: true, prepMinutes: 24, perishableDays: 3, sortOrder: 1, hidden: true }),
-    withPlan(createRecipe('ing-black-lentils-induction', 'Black Lentils (65g ×1) (Induction Stovetop)', (() => {
-        /** @type {Step[]} */
-        const steps = [];
-        /** @param {...Step} newSteps */
-        const s = (...newSteps) => steps.push(...newSteps);
-        const LENTILS = i.blackLentils(65, u.gram);
-        const WATER = i.water(15, u.fluidOunce);
-        const pot = e.pot();
-        const colander = e.colander();
-        s(info('65g dry lentils → 165g cooked. Keeps in the fridge for 3 days.'));
-        s(info('Tip: you can cook 3 days worth in one batch instead.', { linkRecipeId: 'ing-black-lentils-induction-195g' }));
-        s(pot.add([LENTILS, WATER]));
-        s(instruction('Place lid fully on pot', { equipment: [pot.name] }));
-        s(instruction('Set induction stovetop to 215°', { equipment: [pot.name] }));
-        s(Timer.set(21, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
-        s(instruction(`Strain ${formatIngredient(LENTILS)} through a colander`, { equipment: [pot.name, colander.name], ingredients: [LENTILS] }));
-        s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
-        s(instruction('Portion 65g cooked lentils into stainless steel container', { ingredients: [LENTILS] }));
-        s(useByLabel(3));
-        s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
-        return steps;
-    })()), { planMinutes: 3, portable: true, prepMinutes: 21, perishableDays: 3, sortOrder: 2 }),
     withPlan(createRecipe('ing-black-lentils-gas', 'Black Lentils (65g ×1) (Gas Stovetop)', (() => {
         /** @type {Step[]} */
         const steps = [];
@@ -9129,7 +9317,7 @@ registerGroup('Lentils', [
         const pot = e.pot();
         const colander = e.colander();
         s(info('65g dry lentils → 165g cooked. Keeps in the fridge for 3 days.'));
-        s(info('Tip: you can cook 3 days worth in one batch instead.', { linkRecipeId: 'ing-black-lentils-induction-195g' }));
+        s(info('Tip: you can cook 3 days worth in one batch instead.', { linkRecipeId: 'ing-black-lentils-induction' }));
         s(pot.add([LENTILS]));
         s(instruction(`Add ${formatIngredient(WATER)} to pot`, { equipment: [pot.name], ingredients: [WATER] }));
         s(Timer.set(21, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] }));
@@ -9375,7 +9563,8 @@ function uniqueFoodName(parts) {
 
 /** @param {Recipe} recipe */
 function recipeYield(recipe) {
-    const hay = `${recipe.name} ${[...walkSteps(recipe.steps)].map((step) => step.text).join(' ')}`;
+    const scaleSteps = recipe.stepsByScale ? Object.values(recipe.stepsByScale).flat() : recipe.steps;
+    const hay = `${recipe.name} ${[...walkSteps(scaleSteps)].map((step) => step.text).join(' ')}`;
     const makesBars = hay.match(/Makes (\d+)/i);
     if (makesBars) {
         const count = Number(makesBars[1]);

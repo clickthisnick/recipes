@@ -159,22 +159,22 @@ test('the recipe screens render from the select list through cooking', async () 
         assert.equal(coolTimer.querySelector('.timer-duration-badge').textContent, '15m');
     };
 
-    cookRecipe('ing-black-lentils-induction-195g');
+    cookRecipe('ing-black-lentils-induction');
     const lentilBatch = document.body.textContent;
     const lentilLabel = showsLabel(3);
     coolsBeforePortion('Portion cooked lentils into thirds');
+    assert.match(lentilBatch, /195g Black Lentils|195 g Black Lentils|195g/);
     assert.ok(lentilBatch.indexOf('Portion cooked lentils into thirds') < lentilBatch.indexOf(lentilLabel));
     assert.ok(lentilBatch.indexOf(lentilLabel) < lentilBatch.indexOf('Rinse pot'));
+    document.querySelector('[data-testid="cook-remove-ing-black-lentils-induction"]').click();
+    coolsBeforePortion('Portion 65g cooked lentils');
+    showsLabel(3);
 
     cookRecipe('ing-black-lentils-induction-130g', '130g');
     const half = document.body.textContent;
     const halfLabel = showsLabel(3);
     coolsBeforePortion('Portion cooked lentils in half');
     assert.ok(half.indexOf('Portion cooked lentils in half') < half.indexOf(halfLabel));
-
-    cookRecipe('ing-black-lentils-induction');
-    coolsBeforePortion('Portion 65g cooked lentils');
-    showsLabel(3);
     cookRecipe('ing-black-lentils-gas', 'Gas Stovetop');
     coolsBeforePortion('Portion 65g cooked lentils');
     showsLabel(3);
