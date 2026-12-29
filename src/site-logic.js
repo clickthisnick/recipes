@@ -174,8 +174,8 @@ export function writeTrackerDay(storage, day, today = localIsoDate()) {
 }
 
 /**
- * @typedef {{ status: 'running', endAt: number, gateRetry?: boolean }
- *     | { status: 'paused', remainingMs: number, gateRetry?: boolean }
+ * @typedef {{ status: 'running', endAt: number, startedAt?: number, gateRetry?: boolean }
+ *     | { status: 'paused', remainingMs: number, startedAt?: number, gateRetry?: boolean }
  *     | { status: 'completed' }} CookingTimerRecord
  */
 
@@ -190,15 +190,16 @@ export function normalizeCookingTimers(value) {
     for (const [id, raw] of Object.entries(value)) {
         if (!/^\d+$/.test(id) || !raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
         const rec = /** @type {Record<string, unknown>} */ (raw);
+        const start = typeof rec.startedAt === 'number' && Number.isFinite(rec.startedAt) ? { startedAt: rec.startedAt } : {};
         if (rec.status === 'running' && typeof rec.endAt === 'number' && Number.isFinite(rec.endAt)) {
-            timers[id] = { status: 'running', endAt: rec.endAt, gateRetry: rec.gateRetry === true };
+            timers[id] = { status: 'running', endAt: rec.endAt, ...start, gateRetry: rec.gateRetry === true };
         } else if (
             rec.status === 'paused' &&
             typeof rec.remainingMs === 'number' &&
             Number.isFinite(rec.remainingMs) &&
             rec.remainingMs >= 0
         ) {
-            timers[id] = { status: 'paused', remainingMs: rec.remainingMs, gateRetry: rec.gateRetry === true };
+            timers[id] = { status: 'paused', remainingMs: rec.remainingMs, ...start, gateRetry: rec.gateRetry === true };
         } else if (rec.status === 'completed') {
             timers[id] = { status: 'completed' };
         }
