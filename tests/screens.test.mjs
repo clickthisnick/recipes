@@ -159,18 +159,33 @@ test('the recipe screens render from the select list through cooking', async () 
             panel.textContent.includes('Let lentils cool before portioning'),
         );
         assert.equal(coolTimer.querySelector('.timer-duration-badge').textContent, '15m');
+        const steps = [...document.querySelectorAll('#app .panel[id^="step-"]')].filter(
+            (panel) => !panel.classList.contains('sound-check-btn'),
+        );
+        assert.ok(steps.length > 0);
+        for (const step of steps) {
+            assert.equal(step.querySelectorAll('.step-ings, .step-ing-pill, .step-ing-more').length, 0, step.textContent);
+        }
     };
 
     cookRecipe('ing-black-lentils-induction');
     const lentilBatch = document.body.textContent;
     const lentilLabel = showsLabel(3);
     coolsBeforePortion('Portion cooked lentils into thirds');
+    assert.deepEqual(
+        [...document.querySelectorAll('.container-children .panel')].map((panel) => panel.textContent),
+        ['195 g Black Lentils', '24 fl oz Water'],
+    );
     assert.match(lentilBatch, /195g Black Lentils|195 g Black Lentils|195g/);
     assert.ok(lentilBatch.indexOf('Portion cooked lentils into thirds') < lentilBatch.indexOf(lentilLabel));
     assert.ok(lentilBatch.indexOf(lentilLabel) < lentilBatch.indexOf('Rinse pot'));
     document.querySelector('[data-testid="cook-remove-ing-black-lentils-induction"]').click();
     coolsBeforePortion('Portion 65g cooked lentils');
     showsLabel(3);
+    assert.deepEqual(
+        [...document.querySelectorAll('.container-children .panel')].map((panel) => panel.textContent),
+        ['65 g Black Lentils', '15 fl oz Water'],
+    );
 
     cookRecipe('ing-black-lentils-induction-130g', '130g');
     const half = document.body.textContent;

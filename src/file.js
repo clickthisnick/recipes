@@ -985,7 +985,7 @@ class Equipment {
     spray(ingredient, opts = {}) {
         const sprayStep = createStep({
             type: 'instruction',
-            text: `Spray ${ingredient.name} on ${this.name}`,
+            text: `Spray ${formatIngredient(ingredient)} on ${this.name}`,
             equipment: [this.name],
             ingredients: [ingredient],
         });
@@ -1584,6 +1584,16 @@ export function getCookServings(recipeId) {
     const count = getServings(id);
     if (!count) return 0;
     return state.recipes.get(id)?.scalable ? count : 1;
+}
+
+/**
+ * @param {Recipe} recipe
+ * @param {number} count
+ * @returns {boolean}
+ */
+function isLowestScale(recipe, count) {
+    const lowest = recipeAllowedScales(recipe)[0] ?? 1;
+    return count > 0 && count <= lowest;
 }
 
 /**
@@ -2573,23 +2583,31 @@ function renderRecipeList() {
                 h('span', { text: recipe.name }),
                 recipe.scalable && h('span', { class: 'scale-badge' }, scaleBadgeLabel(recipe), srOnly('Supports batch scaling')),
                 recipe.hidden && h('span', { class: 'hidden-badge', text: 'hidden' }),
-                count > 1 && h('span', { class: 'count-badge', text: `×${count}` }),
+                (count > 1 || (count === 1 && recipeDefaultScale(recipe) > 1)) && h('span', { class: 'count-badge', text: `×${count}` }),
             );
             btn.classList.toggle('selected', count > 0);
 
+            const removeSelectRecipe = isLowestScale(recipe, getServings(recipe.id));
             const minusBtn = h('button', {
-                class: 'count-minus-btn', text: '−', testid: `remove-serving-${recipe.id}`,
+                class: removeSelectRecipe ? 'count-minus-btn nutrition-trash-btn select-trash-btn' : 'count-minus-btn',
+                ...(removeSelectRecipe ? { attrs: { 'aria-label': `Remove ${recipe.name}` } } : { text: '−' }),
+                testid: `remove-serving-${recipe.id}`,
                 on: {
                     click: (ev) => {
                         ev.stopPropagation();
-                        removeServing(recipe.id);
+                        if (removeSelectRecipe) {
+                            setCookScale(recipe.id, 0);
+                            saveAppState();
+                        } else {
+                            removeServing(recipe.id);
+                        }
                         announce(recipe.scalable
                             ? `Removed a serving of ${recipe.name}. ${getCookServings(recipe.id)} selected.`
                             : `Removed ${recipe.name}.`);
                         refreshSelect();
                     },
                 },
-            }, srOnly(`Remove one serving of ${recipe.name}`));
+            }, removeSelectRecipe ? nutritionTrashIcon() : srOnly(`Remove one serving of ${recipe.name}`));
             minusBtn.style.visibility = count > 0 ? 'visible' : 'hidden';
 
             const lastBtn = recipe.adhoc
@@ -3123,7 +3141,7 @@ function renderNutritionScreen() {
         body.appendChild(h('tr', { class: 'nutrition-controls-row' },
             h('td', { colSpan: 5 },
                 h('div', { class: 'nutrition-serving-controls' },
-                    nutritionMinusOrTrash(servings, recipe.name, () => dropNutritionRecipe(recipe.id), () => {
+                    nutritionMinusOrTrash(isLowestScale(recipe, servings) ? 1 : servings, recipe.name, () => dropNutritionRecipe(recipe.id), () => {
                         setNutritionServings(recipe.id, steppedScale(recipe, servings, -1));
                         renderNutritionScreen();
                     }, `nutrition-remove-${recipe.id}`),
@@ -3215,14 +3233,15 @@ function renderNutritionScreen() {
             const product = selectedProduct(ing);
             block.appendChild(h('div', { class: 'nutrition-ingredient-row' + (isExcluded ? ' nutrition-ingredient-excluded' : flagged ? ' flagged' : '') },
                 h('button', {
-                    class: 'nutrition-ingredient-toggle', text: isExcluded ? '+' : '−',
+                    class: isExcluded ? 'nutrition-ingredient-toggle' : 'nutrition-ingredient-toggle nutrition-trash-btn',
+                    ...(isExcluded ? { text: '+' } : {}),
                     on: {
                         click: () => {
                             if (isExcluded) excluded.delete(ing); else excluded.add(ing);
                             renderNutritionScreen();
                         },
                     },
-                }, srOnly(isExcluded ? `Include ${ing.name} in totals` : `Exclude ${ing.name} from totals`)),
+                }, isExcluded ? null : nutritionTrashIcon(), srOnly(isExcluded ? `Include ${ing.name} in totals` : `Exclude ${ing.name} from totals`)),
                 h('span', { class: 'nutrition-ingredient-name', text: formatIngredient(/** @type {Ingredient} */ (scaledIng)) }),
                 detail,
                 !isExcluded && result.status === 'uncomputable' && h('div', { class: 'nutrition-flag-reason', text: result.reason }),
@@ -3574,42 +3593,6 @@ export function safeToWashTools(steps, isDone = isCookStepDone, washed = washedT
     return [...pending.entries()].filter(([tool, stillUsed]) => !stillUsed && !washedSet.has(tool)).map(([tool]) => tool);
 }
 
-/** @param {string} name */
-function ingredientNamePattern(name) {
-    return `(?<![a-z0-9])${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?(?![a-z0-9])`;
-}
-
-/**
- * @param {Step} step
- * @returns {string[]}
- */
-export function scaledStepIngredientLabels(step) {
-    if (/^(?:Mix|Stir|Blend)\s+/i.test(step.text || '')) return [];
-    const recipe = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
-    const servings = recipe && recipeHasExplicitScales(recipe)
-        ? 1
-        : (step.recipeId ? getCookServings(step.recipeId) || 1 : 1);
-    /** @type {Ingredient[]} */
-    const matched = [...(step.ingredients ?? [])];
-    if (recipe) {
-        let text = (step.text || '').toLowerCase();
-        const mask = (/** @type {string} */ name) => {
-            text = text.replace(new RegExp(ingredientNamePattern(name), 'g'), (span) => ' '.repeat(span.length));
-        };
-        /** @param {Ingredient} a @param {Ingredient} b */
-        const byLongest = (a, b) => (b.name?.length ?? 0) - (a.name?.length ?? 0);
-        for (const ing of [...matched].sort(byLongest)) if (ing.name) mask(ing.name);
-        for (const ing of [...stepIngredients(cookSteps(recipe))].sort(byLongest)) {
-            if (matched.includes(ing) || !ing.name || !new RegExp(ingredientNamePattern(ing.name)).test(text)) continue;
-            matched.push(ing);
-            mask(ing.name);
-        }
-    }
-    return matched
-        .filter((ing) => ing.quantity != null)
-        .map((ing) => formatIngredient(/** @type {Ingredient} */ ({ ...ing, quantity: (ing.quantity ?? 0) * servings })));
-}
-
 /**
  * @param {number} totalSeconds
  * @returns {string}
@@ -3731,7 +3714,7 @@ function cookScaleControls(recipe) {
     if (!recipe.scalable) return null;
     const servings = getCookServings(recipe.id);
     if (recipeHasCookProgress(recipe.id)) {
-        if (servings <= 1) return null;
+        if (servings <= 1 && !(servings === 1 && recipeDefaultScale(recipe) > 1)) return null;
         return h('span', {
             class: 'cook-scale-badge',
             text: `×${servings}`,
@@ -3739,15 +3722,22 @@ function cookScaleControls(recipe) {
         });
     }
     const allowed = recipeAllowedScales(recipe);
-    const minus = h('button', {
-        class: 'nutrition-serving-btn', text: '−', testid: `cook-remove-${recipe.id}`,
-        on: { click: () => {
-            if (minus.getAttribute('aria-disabled') === 'true') return;
-            removeServing(recipe.id);
-            if (getServings(recipe.id)) renderCookingScreen();
+    const removeCookRecipe = isLowestScale(recipe, servings);
+    const minus = removeCookRecipe
+        ? nutritionTrashControl(recipe.name, () => {
+            setCookScale(recipe.id, 0);
+            saveAppState();
+            if (getSelectedRecipes().length) renderCookingScreen();
             else navigateTo('select');
-        } },
-    }, srOnly(`Remove one serving of ${recipe.name}`));
+        }, `cook-remove-${recipe.id}`)
+        : h('button', {
+            class: 'nutrition-serving-btn', text: '−', testid: `cook-remove-${recipe.id}`,
+            on: { click: () => {
+                removeServing(recipe.id);
+                if (getServings(recipe.id)) renderCookingScreen();
+                else navigateTo('select');
+            } },
+        }, srOnly(`Remove one serving of ${recipe.name}`));
     const plus = h('button', {
         class: 'nutrition-serving-btn', text: '+', testid: `cook-add-${recipe.id}`,
         on: { click: () => {
@@ -3756,7 +3746,6 @@ function cookScaleControls(recipe) {
             renderCookingScreen();
         } },
     }, srOnly(`Add one serving of ${recipe.name}`));
-    setStepperDisabled(minus, allowed.length > 0 && servings <= allowed[0]);
     setStepperDisabled(plus, allowed.length > 0 && servings >= allowed[allowed.length - 1]);
     return h('div', { class: 'nutrition-serving-controls' },
         minus,
@@ -3775,7 +3764,8 @@ function syncCookScaleControls() {
         const stepper = row.querySelector('.nutrition-serving-controls');
         const badge = row.querySelector('.cook-scale-badge');
         const stepperOk = !started && stepper && stepper.querySelector('.nutrition-serving-count')?.textContent === `×${servings}`;
-        const badgeOk = started && (servings <= 1 ? !stepper && !badge : badge?.textContent === `×${servings}` && !stepper);
+        const showStatic = servings > 1 || (servings === 1 && recipeDefaultScale(recipe) > 1);
+        const badgeOk = started && (!showStatic ? !stepper && !badge : badge?.textContent === `×${servings}` && !stepper);
         if (stepperOk || badgeOk) continue;
         stepper?.remove();
         badge?.remove();
@@ -3909,25 +3899,6 @@ function fillStepBody(panel, step) {
         if (rest || parts.length === 0) parts.push(`${rest}s`);
         panel.appendChild(h('span', { class: 'timer-duration-badge', text: parts.join(' ') }));
     }
-    const shownText = scaledStepText(step).toLowerCase();
-    const labels = scaledStepIngredientLabels(step).filter((label) => !shownText.includes(label.toLowerCase()));
-    if (labels.length === 0) return;
-    const wrap = h('div', { class: 'step-ings' });
-    const shown = labels.length > 3 ? labels.slice(0, 3) : labels;
-    shown.forEach((label) => wrap.appendChild(h('span', { class: 'step-ing-pill', text: label })));
-    if (labels.length > 3) {
-        wrap.appendChild(h('button', {
-            class: 'step-ing-more',
-            text: `+${labels.length - 3}`,
-            on: {
-                click: (e) => {
-                    e.stopPropagation();
-                    wrap.replaceChildren(...labels.map((label) => h('span', { class: 'step-ing-pill', text: label })));
-                },
-            },
-        }));
-    }
-    panel.appendChild(wrap);
 }
 
 /** @param {HTMLElement} root */
@@ -9087,7 +9058,7 @@ registerGroup('Dinner', [
         s(instruction('If you need to keep a few slow bubbles going, go up toward 275°F', { equipment: [pan.name] }));
         s(pan.cook('Cook covered', time.minutes(90), 225, 700));
         s(Timer.gate('Has it cooked at least 1.5 hours?', 30, 'm', { equipment: [pan.name], ingredients: [PORK] }));
-        s(instruction(`Turn ${formatIngredient(PORK)} and add water if it gets low`, { equipment: [pan.name], ingredients: [PORK, i.water(1, u.cup)] }));
+        s(instruction(`Turn ${formatIngredient(PORK)} and add ${formatIngredient(i.water(1, u.cup))} if it gets low`, { equipment: [pan.name], ingredients: [PORK, i.water(1, u.cup)] }));
         s(pan.cook('Cook covered, second half', time.minutes(60), 225, 700));
         s(Timer.gate('Can a fork twist easily in the meat?', 15, 'm', { equipment: [pan.name], ingredients: [PORK] }));
         s(instruction(`Check the center temperature - it should read ${donenessTemps.porkShoulder}. Add 1 cup of water if it gets low`, {

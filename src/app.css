@@ -170,6 +170,17 @@ h2 {
     line-height: 1;
 }
 
+.select-trash-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    color: #ef4444;
+}
+.select-trash-btn svg {
+    display: block;
+    margin: auto;
+}
+
 .adhoc-remove-btn {
     font-size: 22px;
     padding: 10px 14px;
@@ -1182,6 +1193,12 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     flex-shrink: 0;
     padding: 0;
 }
+.nutrition-ingredient-toggle svg {
+    display: block;
+    margin: auto;
+    width: 20px;
+    height: 20px;
+}
 .nutrition-ingredient-excluded {
     opacity: 0.4;
 }
@@ -1458,8 +1475,7 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
 }
 .cook-timer-pause,
 .cook-timer-reset,
-.cook-pill,
-.step-ing-more {
+.cook-pill {
     background: #222;
     color: var(--fg);
     border: 1px solid #555;
@@ -1470,8 +1486,7 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
 .cook-pill,
 .cook-timer-jump,
 .cook-timer-pause,
-.cook-timer-reset,
-.step-ing-more {
+.cook-timer-reset {
     min-block-size: 24px;
     min-inline-size: 24px;
 }
@@ -1479,8 +1494,7 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     .cook-pill,
     .cook-timer-jump,
     .cook-timer-pause,
-    .cook-timer-reset,
-    .step-ing-more {
+    .cook-timer-reset {
         min-block-size: 44px;
         min-inline-size: 44px;
     }
@@ -1496,20 +1510,6 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     font-size: 13px;
     color: var(--muted);
     font-weight: 600;
-}
-.step-ings {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
-}
-.step-ing-pill {
-    font-size: 13px;
-    background: #1a1a1a;
-    border: 1px solid #444;
-    border-radius: 999px;
-    padding: 2px 8px;
-    color: var(--fg);
 }
 .panel.cook-jump-highlight {
     outline: 3px solid #ca8a04;
