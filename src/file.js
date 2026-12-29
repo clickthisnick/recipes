@@ -26,6 +26,15 @@ import {
 
 // TYPES
 /** @typedef {'instruction' | 'timer' | 'cleanup' | 'info' | 'gate' | 'feedback'} StepType */
+/**
+ * @typedef {Object} PeriodicStir
+ * @property {number} index
+ * @property {number} count
+ * @property {'timer' | 'stir'} role
+ * @property {number} totalSeconds
+ * @property {string} label
+ */
+
 /** @typedef {'select' | 'shopping' | 'cooking' | 'nutrition' | 'add-ingredient' | 'prep' | 'plan'} Screen */
 
 /**
@@ -169,6 +178,7 @@ export function cheapestListing(product) {
  * @property {string} [linkRecipeId] info steps only: renders a clickable link to another recipe
  * @property {boolean} [estimate] duration is an estimate to check during cooking
  * @property {Step} [checkAfter] step that reveals whether this estimate was right
+ * @property {PeriodicStir} [periodicStir]
  * @property {EstimateQuestion[]} [estimateQuestions] generated feedback questions
  * @property {number} [feedbackIndex] order of this generated check within its recipe
  * @property {string} [doneness] gate only: a key of donenessTemps. The question marks where the target goes.
@@ -1065,6 +1075,31 @@ class Equipment {
         });
     }
 
+    /**
+     * Stir this vessel with a rubber spatula.
+     * @param {Partial<Step>} [opts]
+     * @returns {Step}
+     */
+    stirWithSpatula(opts = {}) {
+        return instruction(`Stir the ${this.name} with a rubber spatula`, {
+            ...opts,
+            equipment: [...new Set([...this.getAllEquipment(), e.rubberSpatula().name, ...(opts.equipment ?? [])])],
+        });
+    }
+
+    /**
+     * Cook while starting evenly spaced stir timers together.
+     * @param {string} label
+     * @param {number} durationSeconds
+     * @param {number} stirs
+     * @param {number} [temperature]
+     * @param {Equipment[]} [extraEquipment]
+     * @returns {Step[]}
+     */
+    cookWithPeriodicStirs(label, durationSeconds, stirs, temperature, extraEquipment = []) {
+        return periodicStirSteps(this, this.cook(label, durationSeconds, temperature, extraEquipment), durationSeconds, stirs);
+    }
+
     /** @returns {Step} */
     stir() { return instruction(`Stir ${this.name}`, { equipment: [this.name] }); }
 
@@ -1225,6 +1260,19 @@ class Pan extends Equipment {
     }
 
     /**
+     * @param {string} label
+     * @param {number} durationSeconds
+     * @param {number} stirs
+     * @param {number} [temperature]
+     * @param {NuwaveWattage | Equipment[]} [wattage]
+     * @param {Equipment[]} [extraEquipment]
+     * @returns {Step[]}
+     */
+    cookWithPeriodicStirs(label, durationSeconds, stirs, temperature, wattage, extraEquipment = []) {
+        return periodicStirSteps(this, this.cook(label, durationSeconds, /** @type {number} */ (temperature), wattage, extraEquipment), durationSeconds, stirs);
+    }
+
+    /**
      * Shows the wattage the pan was last set to next to the pan temperature.
      * @param {Ingredient} [oil]
      * @param {number} [overrideSeconds]
@@ -1305,8 +1353,58 @@ export const e = {
     platter:      /** @param {string} [label] */ (label) => new Equipment('platter',       label),
     kettle:       /** @param {string} [label] */ (label) => new Equipment('tea kettle',    label),
     glass:        /** @param {string} [label] */ (label) => new Equipment('glass',         label),
+    rubberSpatula: /** @param {string} [label] */ (label) => new Equipment('rubber spatula', label),
     siliconeBag:  /** @param {string} [label] */ (label) => new Equipment('silicone bag',  label),
 };
+
+/**
+ * @param {Equipment} vessel
+ * @param {Step} base
+ * @param {number} durationSeconds
+ * @param {number} stirs
+ * @returns {Step[]}
+ */
+function periodicStirSteps(vessel, base, durationSeconds, stirs) {
+    if (!Number.isInteger(stirs) || stirs < 1) throw new Error('Number of stirs must be a positive integer');
+    if (!(durationSeconds > 0)) throw new Error('Cooking time must be positive');
+    /** @type {Step[]} */
+    const result = [];
+    let previous = 0;
+    const label = base.text;
+    for (let index = 1; index <= stirs; index++) {
+        const seconds = Math.max(previous + 1, Math.round(durationSeconds * index / stirs));
+        previous = seconds;
+        const timer = index === 1 ? base : timerStep('', seconds);
+        if (index !== 1) {
+            Object.assign(timer, { equipment: [...(base.equipment ?? [])], ingredients: [...(base.ingredients ?? [])] });
+            if (base.temperature !== undefined) timer.temperature = base.temperature;
+            if (base.wattage !== undefined) timer.wattage = base.wattage;
+        }
+        timer.durationSeconds = seconds;
+        timer.text = `${label} (stir ${index}/${stirs})`;
+        timer.periodicStir = { index, count: stirs, role: 'timer', totalSeconds: durationSeconds, label };
+        const stir = vessel.stirWithSpatula({ ingredients: [...(base.ingredients ?? [])] });
+        stir.periodicStir = { index, count: stirs, role: 'stir', totalSeconds: durationSeconds, label };
+        stir.waitFor(timer);
+        result.push(timer, stir);
+    }
+    return result;
+}
+
+/**
+ * @param {Step} step
+ * @param {Step[]} steps
+ * @returns {Step[]}
+ */
+function periodicStirGroup(step, steps) {
+    if (!step.periodicStir) return [];
+    const position = steps.indexOf(step);
+    if (position < 0) return [];
+    let begin = position;
+    while (begin > 0 && steps[begin - 1].periodicStir &&
+        !(steps[begin].periodicStir?.index === 1 && steps[begin].periodicStir?.role === 'timer')) begin--;
+    return steps.slice(begin, begin + step.periodicStir.count * 2);
+}
 
 // RECIPE REGISTRATION
 /**
@@ -1507,6 +1605,7 @@ export function scale(recipe, factor, overrides = {}) {
             recipeId: id,
         };
         if (step.durationSeconds !== undefined) input.durationSeconds = step.durationSeconds;
+        if (step.periodicStir) input.periodicStir = { ...step.periodicStir };
         if (step.prep) input.prep = true;
         if (step.prepOnly) input.prepOnly = true;
         if (step.linkRecipeId) input.linkRecipeId = step.linkRecipeId;
@@ -1845,9 +1944,22 @@ function recipeCookSeconds(recipe) {
         return keys;
     }
     let totalTime = 0;
+    let parallelStart = 0;
+    let parallelEnd = 0;
     for (const step of cookSteps(recipe)) {
         if (step.prepOnly) continue;
         if (step.type !== 'timer' && step.type !== 'gate') continue;
+        if (step.periodicStir) {
+            const keys = claimKeysForStep(step);
+            if (step.periodicStir.index === 1) {
+                parallelStart = keys.reduce((m, k) => Math.max(m, releaseAt.get(k) ?? 0), 0);
+                parallelEnd = parallelStart;
+            }
+            parallelEnd = Math.max(parallelEnd, parallelStart + (step.durationSeconds ?? 0));
+            for (const k of keys) releaseAt.set(k, parallelEnd);
+            totalTime = Math.max(totalTime, parallelEnd);
+            continue;
+        }
         const keys    = claimKeysForStep(step);
         const startAt = keys.reduce((m, k) => Math.max(m, releaseAt.get(k) ?? 0), 0);
         const endAt   = startAt + (step.durationSeconds ?? 0);
@@ -1906,15 +2018,33 @@ function buildCookingPlan(recipes) {
             ingClaims.set(ing, step.id);
         }
     }
+    /** @type {Map<number, number[]>} */
+    const parallelExits = new Map();
     for (const step of steps) {
         const startWhen = /** @type {Set<number>} */ (new Set());
         for (const id of (manualStartWhens.get(step.id) ?? [])) startWhen.add(id);
         if (startWhen.size > 0) step.startWhenIds = [...startWhen];
         const waitFor = /** @type {Set<number>} */ (new Set());
         for (const id of (manualWaits.get(step.id) ?? [])) waitFor.add(id);
-        for (const id of getBlockingIds(step)) waitFor.add(id);
+        const periodic = step.periodicStir;
+        if (!periodic || (periodic.index === 1 && periodic.role === 'timer')) {
+            for (const id of getBlockingIds(step)) {
+                for (const dependency of parallelExits.get(id) ?? [id]) waitFor.add(dependency);
+            }
+        }
         if (waitFor.size > 0) step.waitForIds = [...waitFor];
-        setClaims(step);
+        if (periodic) {
+            if (periodic.index === periodic.count && periodic.role === 'stir') {
+                const group = periodicStirGroup(step, steps);
+                parallelExits.set(step.id, group.map((member) => member.id));
+                for (const member of group) {
+                    for (const eq of member.equipment ?? []) equipClaims.set(`${member.recipeId}::eq::${eq}`, step.id);
+                    for (const ing of member.ingredients ?? []) {
+                        if (ing.name !== 'Water') ingClaims.set(ing, step.id);
+                    }
+                }
+            }
+        } else setClaims(step);
     }
     return addCookCleanupSteps(steps);
 }
@@ -3617,6 +3747,7 @@ const TOOL_MATCHERS = [
     ['skillet', /\b(?:skillets?|frying pans?|nuwave pans?|pans?)\b/i],
     ['pot', /\b(?:saucepans?|pots?)\b/i],
     ['thermometer', /\bthermometers?\b/i],
+    ['rubber spatula', /\brubber spatulas?\b/i],
     ['spatula', /\bspatulas?\b/i],
     ['grater', /\bgraters?\b/i],
     ['peeler', /\bpeelers?\b/i],
@@ -3649,7 +3780,11 @@ export function matchStepTools(step) {
         const tool = canonicalTool(eq);
         if (TOOL_MATCHERS.some(([name]) => name === tool)) found.add(tool);
     }
-    const text = step.text || '';
+    let text = step.text || '';
+    if (found.has('rubber spatula') || /\brubber spatulas?\b/i.test(text)) {
+        text = text.replace(/\brubber spatulas?\b/gi, '');
+        found.add('rubber spatula');
+    }
     for (const [tool, pattern] of TOOL_MATCHERS) {
         if (pattern.test(text)) found.add(tool);
     }
@@ -3747,6 +3882,11 @@ function hideFinishedCookSteps() {
     for (const panel of document.querySelectorAll('#app .panel')) {
         /** @type {HTMLElement} */ (panel).hidden = panel.matches('.completed, .skipped, .done-child');
     }
+    for (const { step, panel } of cookSectionEntries) {
+        if (step.periodicStir?.role === 'timer' && step.periodicStir.index > 1 && !cookingTimers.has(step.id)) {
+            panel.hidden = true;
+        }
+    }
     const undo = document.querySelector('[data-testid="cook-undo"]');
     if (undo) /** @type {HTMLButtonElement} */ (undo).disabled = cookingUndo.length === 0;
 }
@@ -3793,6 +3933,27 @@ function undoLastCookStep() {
                     cookingUndoDetails.splice(index, 1);
                 }
                 break;
+            }
+        }
+    }
+    const undone = state.cookingPlanSteps.find((step) => step.id === id);
+    if (undone?.periodicStir?.role === 'timer') {
+        const group = periodicStirGroup(undone, state.cookingPlanSteps);
+        const leader = group[0];
+        if (leader && leader.id === id && !cookingTimers.has(id)) {
+            for (const member of group) {
+                if (member === leader) continue;
+                const timer = state.timers.get(member.id);
+                if (timer !== undefined) {
+                    window.clearInterval(timer);
+                    state.timers.delete(member.id);
+                }
+                if (state.ringingAlarms.has(member.id)) stopAlarm(member.id);
+                cookingTimers.delete(member.id);
+                cookingDone.delete(member.id);
+                cookingSkipped.delete(member.id);
+                removeCookUndo(member.id);
+                undoDependentCleanup(member.id);
             }
         }
     }
@@ -4100,8 +4261,12 @@ function arrangeCookSections() {
  */
 function fillStepBody(panel, step) {
     panel.textContent = scaledStepText(step);
+    if (step.periodicStir?.role === 'timer' && step.periodicStir.index === 1) {
+        panel.textContent = step.periodicStir.label;
+    }
     if (step.type === 'timer' && step.durationSeconds) {
-        const secs = step.durationSeconds;
+        const secs = step.periodicStir?.role === 'timer' && step.periodicStir.index === 1
+            ? step.periodicStir.totalSeconds : step.durationSeconds;
         const hrs  = Math.floor(secs / 3600);
         const mins = Math.floor((secs % 3600) / 60);
         const rest = secs % 60;
@@ -5120,6 +5285,33 @@ function resumeCountdown(step, panel, endAt, gateRetry, onDone) {
  * @param {() => void} [onDone]
  */
 function startTimer(step, panel, onDone) {
+    const previous = cookingTimers.get(step.id);
+    startSingleTimer(step, panel, onDone);
+    if (step.periodicStir?.role !== 'timer' || step.periodicStir.index !== 1 || previous) return;
+    const leader = cookingTimers.get(step.id);
+    if (leader?.status !== 'running' || leader.startedAt === undefined) return;
+    const startedAt = leader.startedAt;
+    for (const member of periodicStirGroup(step, state.cookingPlanSteps)) {
+        if (member === step || member.periodicStir?.role !== 'timer' || cookingTimers.has(member.id)) continue;
+        const memberPanel = document.getElementById(`step-${member.id}`);
+        if (!memberPanel) continue;
+        memberPanel.classList.remove('step-locked');
+        memberPanel.querySelector(':scope > .waiting-pill')?.remove();
+        const endAt = startedAt + (member.durationSeconds ?? 0) * 1000;
+        cookingTimers.set(member.id, { status: 'running', endAt, startedAt, gateRetry: false });
+        resumeCountdown(member, memberPanel, endAt, false, cookStepCallbacks.get(member.id));
+    }
+    saveAppState();
+    refreshCookChrome();
+}
+
+
+/**
+ * @param {Step} step
+ * @param {HTMLElement} panel
+ * @param {() => void} [onDone]
+ */
+function startSingleTimer(step, panel, onDone) {
     if (!step.durationSeconds || state.timers.has(step.id)) return;
     const saved = cookingTimers.get(step.id);
     if (saved?.status === 'paused') {
@@ -8915,8 +9107,7 @@ registerGroup('Dinner', [
         s(pot.add([WATER]));
         s(pot.boilWater(575, 32));
         s(pot.add([[GOODLES, 'macaroni only; set the cheese packet aside']]));
-        s(pot.cook('Cook the macaroni, stirring occasionally', time.minutes(9)));
-        s(Timer.gate('Has the macaroni cooked 8–9 minutes?', 1, 'm', { equipment: [pot.name], ingredients: [GOODLES] }));
+        s(...pot.cookWithPeriodicStirs('Cook the macaroni, stirring occasionally', time.minutes(9), 3));
         s(instruction(`Drain ${formatIngredient(GOODLES)} in the colander, without rinsing, and return the macaroni to the pot.`, {
             equipment: [pot.name, colander.name],
             ingredients: [GOODLES],
@@ -8926,10 +9117,7 @@ registerGroup('Dinner', [
             BUTTER,
             [GOODLES, 'cheese packet'],
         ]));
-        s(instruction(`Stir ${formatIngredient(MILK)}, ${formatIngredient(BUTTER)}, and the cheese packet from ${formatIngredient(GOODLES)} until it is smooth and creamy`, {
-            equipment: [pot.name],
-            ingredients: [GOODLES, MILK, BUTTER],
-        }));
+        s(pot.stirWithSpatula({ ingredients: [GOODLES, MILK, BUTTER] }));
 
         return steps;
     })()), { planMinutes: 15, portable: false }),
