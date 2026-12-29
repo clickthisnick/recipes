@@ -30,43 +30,63 @@ test('utensil cleanup across recipes follows its last use and respects Undo', as
         if (!ms) fn();
         return 1;
     };
-    for (let n = 0; n < 40; n++) {
-        if (document.querySelector('[data-testid="cook-section-next"]')?.contains(clean)) break;
-        const p = [...el('cook-section-next').querySelectorAll('.panel[id^="step-"]')].find((p) =>
-            !p.hidden && !p.matches('.container-step, .completed, .skipped') && !p.textContent.startsWith('Clean and put away'));
-        assert.ok(p, 'An available step should lead to cleaning the pot');
+    const finishAvailable = (p) => {
         p.click();
         if (p.classList.contains('timer')) {
             for (let k = 0; k < 3; k++) p.click();
         }
+    };
+    for (let n = 0; n < 40; n++) {
+        if (document.getElementById(panel('Strain ')?.id)?.classList.contains('completed')) break;
+        const p = [...el('cook-section-next').querySelectorAll('.panel[id^="step-"]')].find((p) =>
+            !p.hidden && !p.matches('.container-step, .completed, .skipped') && !p.textContent.startsWith('Clean and put away'));
+        assert.ok(p, 'An available step should lead to straining');
+        finishAvailable(p);
         await settle();
     }
+    const strainId = panel('Strain ').id;
+    const assertBlocked = () => {
+        for (const name of ['Rinse pot', 'Clean and put away strainer']) {
+            assert.equal(section(panel(name)), 'cook-section-future');
+        }
+    };
+    assertBlocked();
+    const coolId = panel('Let lentils cool').id;
+    document.getElementById(coolId).click();
+    assertBlocked();
+    // Undo while another timer is running preserves that timer.
+    const other = [...el('cook-section-next').querySelectorAll('.panel[id^="step-"]')]
+        .find((p) => !p.hidden && !p.matches('.container-step, .completed, .skipped, .cook-feedback'));
+    if (other) {
+        other.click();
+        el('cook-undo').click();
+        assert.ok(document.getElementById(coolId).classList.contains('timer'));
+    }
+    let cool = document.getElementById(coolId);
+    for (let k = 0; k < 3; k++) cool.click();
+    assert.equal(cool.classList.contains('skipped'), true);
+    clean = panel('Rinse pot');
     assert.equal(section(clean), 'cook-section-next');
+    assert.equal(section(panel('Clean and put away strainer')), 'cook-section-next');
     assert.equal(document.querySelectorAll('.cook-cleanup-area, #cook-wash').length, 0);
 
     el('cook-undo').click();
+    cool = document.getElementById(coolId);
+    assert.equal(cool.classList.contains('timer'), true);
+    assertBlocked();
+    for (let k = 0; k < 3; k++) cool.click();
     clean = panel('Rinse pot');
-    assert.equal(section(clean), 'cook-section-future');
-
-    let strain = panel('Strain ');
-    if (strain.classList.contains('timer') || !strain.textContent.startsWith('Strain ')) {
-        throw new Error('Expected straining to be restored');
-    }
-    strain.click();
-    await settle();
-    assert.equal(section(clean), 'cook-section-next');
     clean.click();
     assert.equal(clean.hidden, true);
 
-    // Unchecking the prerequisite also clears a cleanup step that depended on it.
-    strain.click();
+    // Unchecking an earlier prerequisite also clears cleanup that depended on it.
+    document.getElementById(strainId).click();
     await settle();
     clean = panel('Rinse pot');
-    strain = panel('Strain ');
     assert.equal(section(clean), 'cook-section-future');
     assert.equal(clean.hidden, false);
     assert.equal(clean.classList.contains('completed'), false);
-    strain.click();
+    document.getElementById(strainId).click();
     clean.click();
     el('cook-undo').click();
     assert.equal(section(panel('Rinse pot')), 'cook-section-next');
@@ -93,8 +113,8 @@ test('utensil cleanup across recipes follows its last use and respects Undo', as
         el('start-cooking').click();
         checked++;
         assert.equal(document.getElementById('cook-wash'), null);
-        assert.deepEqual([...document.querySelectorAll('.cook-section > h2')].map((h) => h.textContent),
-            ['Next steps', 'Timers', 'Future steps']);
+        assert.deepEqual([...document.querySelectorAll('.cook-section > h2')].map((h) => h.textContent.replace(/ \(\d+\)$/, '')),
+            ['Next steps', 'Timers', 'Future steps', 'Completed']);
         for (const p of panels().filter((p) => /^(Clean and put away|Rinse pot and wipe dry)/.test(p.textContent.trim()))) {
             assert.ok(section(p), `${recipeId}: ${p.textContent}`);
             assert.equal(section(p), 'cook-section-future', `${recipeId}: ${p.textContent}`);

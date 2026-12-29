@@ -89,7 +89,9 @@ test('cooking time subtitle uses a compact estimate and elapsed line', () => {
     openCooking('recipe-blueprint-smoothie');
     const badge = document.querySelector('.cook-time-badge');
     assert.ok(badge);
-    assert.match(badge.textContent, /^8m est · \d/);
+    assert.equal(badge.textContent, '~8 min');
+    document.querySelector('[data-testid="cook-section-next"] .panel[id^="step-"]:not(.container-step)').click();
+    assert.match(badge.textContent, /^~8 min · \d+:\d{2} in · done ~\d{1,2}:\d{2}$/);
     assert.equal(/estimated /.test(badge.textContent), false);
     assert.equal(/calculated/.test(badge.textContent), false);
     assert.equal(/actual /.test(badge.textContent), false);
@@ -100,7 +102,7 @@ test('non-scalable cooking keeps a plain title and a compact calculated estimate
     const titleRow = document.querySelector('.recipe-title-row');
     assert.equal(titleRow.querySelector('h2').textContent, 'Scrambled Eggs (NuWave, Stainless Steel)');
     assert.equal(titleRow.querySelector('.nutrition-serving-controls'), null);
-    assert.match(document.querySelector('.cook-time-badge').textContent, /^\d+m est · \d/);
+    assert.match(document.querySelector('.cook-time-badge').textContent, /^~\d+ min$/);
 });
 
 test('scalable cooking keeps the recipe name and stepper on the title row', () => {

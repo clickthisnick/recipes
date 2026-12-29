@@ -32,7 +32,7 @@ test('Cook mode has compact recipe titles and shows notes only before cooking st
     const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
     const rule = css.match(/#app\.cook-screen \.recipe-title-row > h2\s*\{([^}]*)\}/)?.[1];
     assert.ok(rule);
-    for (const text of ['font-size: 18px', 'font-weight: bold', 'white-space: nowrap', 'overflow: hidden', 'text-overflow: ellipsis']) {
+    for (const text of ['font-size: 18px', 'font-weight: bold', 'white-space: normal', 'overflow: visible']) {
         assert.ok(rule.includes(text), text);
     }
 });

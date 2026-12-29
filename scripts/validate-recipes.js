@@ -441,6 +441,18 @@ function readBalanced(str, openIdx) {
     let depth = 0;
     for (let i = openIdx; i < str.length; i++) {
         const ch = str[i];
+        if (ch === '/' && str[i + 1] === '/') {
+            const end = str.indexOf('\n', i + 2);
+            if (end === -1) return -1;
+            i = end;
+            continue;
+        }
+        if (ch === '/' && str[i + 1] === '*') {
+            const end = str.indexOf('*/', i + 2);
+            if (end === -1) return -1;
+            i = end + 1;
+            continue;
+        }
         if (ch === "'" || ch === '"' || ch === '`') {
             const quote = ch;
             i++;

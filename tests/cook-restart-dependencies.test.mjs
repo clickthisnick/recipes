@@ -24,7 +24,14 @@ test("lentil labels wait for portioning, timers appear once, and Cook mode can r
         const label = steps.find((step) => step.text.startsWith("Label:"));
         assert.ok(portion);
         assert.ok(label);
-        assert.deepEqual(label.waitForIds, [portion.id]);
+        const cool = steps.find((step) => step.text === "Let portioned lentils cool before refrigerating");
+        assert.ok(cool);
+        assert.equal(cool.type, "timer");
+        assert.equal(cool.durationSeconds, 600);
+        assert.equal(steps.indexOf(cool), steps.indexOf(portion) + 1);
+        assert.deepEqual(cool.waitForIds, [portion.id]);
+        assert.ok(cool.ingredients.length > 0);
+        assert.deepEqual(label.waitForIds, [portion.id, cool.id]);
         assert.ok(portion.ingredients.length > 0);
     }
     const id = "ing-black-lentils-induction";
@@ -60,7 +67,9 @@ test("lentil labels wait for portioning, timers appear once, and Cook mode can r
                     )
                 )
                     continue;
-                p.click();
+                if (p.classList.contains("cook-feedback")) {
+                    for (const group of p.querySelectorAll(".cook-feedback-options")) group.querySelector("button").click();
+                } else p.click();
                 if (p.classList.contains("timer")) skipTimer(p);
                 await settle();
                 progressed = true;
@@ -78,7 +87,7 @@ test("lentil labels wait for portioning, timers appear once, and Cook mode can r
 
     assert.deepEqual(
         [...document.querySelectorAll(".cook-section > h2")].map((heading) => heading.textContent),
-        ["Next steps", "Timers", "Future steps"],
+        ["Next steps", "Timers", "Future steps (11)", "Completed (0)"],
     );
     assert.ok(el("cook-section-future").contains(label));
     assert.equal(label.getAttribute("aria-disabled"), "true");
@@ -111,6 +120,8 @@ test("lentil labels wait for portioning, timers appear once, and Cook mode can r
     skipTimer(cook);
     assert.equal(cook.hidden, true);
     click("cook-undo");
+    assert.equal(stepPanel("Cook lentils").classList.contains("timer"), true);
+    click("cook-undo");
     assert.equal(stepPanel("Cook lentils").hidden, false);
     assert.ok(el("cook-section-next").contains(stepPanel("Cook lentils")));
     stepPanel("Cook lentils").click();
@@ -126,10 +137,30 @@ test("lentil labels wait for portioning, timers appear once, and Cook mode can r
     assert.ok(el("cook-section-future").contains(currentLabel));
     portion.click();
     await settle();
+    assert.ok(el("cook-section-future").contains(currentLabel));
+    const fridgeCool = stepPanel("Let portioned lentils cool");
+    assert.ok(el("cook-section-next").contains(fridgeCool));
+    fridgeCool.click();
+    assert.ok(el("cook-section-timers").contains(fridgeCool));
+    assert.ok(el("cook-section-future").contains(currentLabel));
+    skipTimer(fridgeCool);
     assert.ok(el("cook-section-next").contains(currentLabel));
+    click("cook-undo");
+    assert.ok(el("cook-section-timers").contains(stepPanel("Let portioned lentils cool")));
+    assert.ok(el("cook-section-future").contains(stepPanel("Label:")));
+    click("cook-undo");
+    assert.ok(el("cook-section-next").contains(stepPanel("Let portioned lentils cool")));
+    {
+    const fresh = stepPanel("Let portioned lentils cool");
+    fresh.click();
+    skipTimer(fresh);
+    }
+    await settle();
+    assert.ok(el("cook-section-next").contains(stepPanel("Label:")));
     assert.equal(currentLabel.classList.contains("step-locked"), false);
-    currentLabel.click();
-    assert.equal(currentLabel.classList.contains("completed"), true);
+    const readyLabel = stepPanel("Label:");
+    readyLabel.click();
+    assert.equal(readyLabel.classList.contains("completed"), true);
     assert.equal(el("cook-undo").disabled, false);
 
     // Restart once after completing the label, then check a running timer is cleared too.
@@ -140,7 +171,7 @@ test("lentil labels wait for portioning, timers appear once, and Cook mode can r
     assert.ok(el("cook-restart-dialog").contains(el("cook-restart-cancel")));
     click("cook-restart-cancel");
     assert.equal(el("cook-restart-dialog"), null);
-    assert.equal(currentLabel.classList.contains("completed"), true);
+    assert.equal(stepPanel("Label:").classList.contains("completed"), true);
 
     click("cook-restart");
     click("cook-restart-confirm");
