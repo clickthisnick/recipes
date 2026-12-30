@@ -179,6 +179,7 @@ export function cheapestListing(product) {
  * @property {boolean} [estimate] duration is an estimate to check during cooking
  * @property {Step} [checkAfter] step that reveals whether this estimate was right
  * @property {PeriodicStir} [periodicStir]
+ * @property {number} [oneIn] random step: included in about 1 of every N cook sessions
  * @property {EstimateQuestion[]} [estimateQuestions] generated feedback questions
  * @property {number} [feedbackIndex] order of this generated check within its recipe
  * @property {string} [doneness] gate only: a key of donenessTemps. The question marks where the target goes.
@@ -689,9 +690,48 @@ function donenessText(question, key) {
 export function cleanup(equipmentName) {
     return createStep({
         type: 'cleanup',
-        text: `Clean and put away ${equipmentName}`,
+        text: `${equipmentName === 'handheld electric mixer' ? 'Rinse' : 'Clean'} and put away ${equipmentName}`,
         equipment: [equipmentName],
     });
+}
+
+/**
+ * Mark a step as random: each cook session includes it with probability 1/oneIn.
+ * The roll happens once per cook session and is saved with it; Restart rolls again.
+ * @template {Step} T
+ * @param {T} step
+ * @param {number} oneIn
+ * @returns {T}
+ */
+export function randomStep(step, oneIn) {
+    if (!Number.isInteger(oneIn) || oneIn < 1) throw new Error('oneIn must be a positive integer');
+    step.oneIn = oneIn;
+    return step;
+}
+
+/** Source of randomness for random steps; tests can replace it. */
+let cookRandom = () => Math.random();
+
+/** @param {(() => number) | null} [fn] */
+export function setCookRandom(fn) {
+    cookRandom = fn ?? (() => Math.random());
+}
+
+/** Included random-step ids for the current cook session, keyed by step id. */
+let randomStepRolls = /** @type {Record<string, boolean>} */ ({});
+
+/**
+ * @param {Step} step
+ * @returns {boolean}
+ */
+function randomStepIncluded(step) {
+    if (!step.oneIn || step.oneIn <= 1) return true;
+    const key = String(step.id);
+    if (!(key in randomStepRolls)) {
+        randomStepRolls[key] = cookRandom() < 1 / step.oneIn;
+        saveAppState();
+    }
+    return randomStepRolls[key];
 }
 
 /**
@@ -1077,13 +1117,15 @@ class Equipment {
 
     /**
      * Stir this vessel with a rubber spatula.
-     * @param {Partial<Step>} [opts]
+     * @param {Partial<Step> & { utensil?: Equipment }} [opts]
      * @returns {Step}
      */
-    stirWithSpatula(opts = {}) {
-        return instruction(`Stir the ${this.name} with a rubber spatula`, {
+    stirWithSpatula({ utensil, ...opts } = {}) {
+        const tool = utensil ?? e.rubberSpatula();
+        const using = /^(tongs|chopsticks)$/.test(tool.name) ? tool.name : `${/^[aeiou]/i.test(tool.name) ? 'an' : 'a'} ${tool.name}`;
+        return instruction(`Stir the ${this.name} with ${using}`, {
             ...opts,
-            equipment: [...new Set([...this.getAllEquipment(), e.rubberSpatula().name, ...(opts.equipment ?? [])])],
+            equipment: [...new Set([...this.getAllEquipment(), tool.name, ...(opts.equipment ?? [])])],
         });
     }
 
@@ -1094,10 +1136,11 @@ class Equipment {
      * @param {number} stirs
      * @param {number} [temperature]
      * @param {Equipment[]} [extraEquipment]
+     * @param {Equipment} [utensil]
      * @returns {Step[]}
      */
-    cookWithPeriodicStirs(label, durationSeconds, stirs, temperature, extraEquipment = []) {
-        return periodicStirSteps(this, this.cook(label, durationSeconds, temperature, extraEquipment), durationSeconds, stirs);
+    cookWithPeriodicStirs(label, durationSeconds, stirs, temperature, extraEquipment = [], utensil) {
+        return periodicStirSteps(this, this.cook(label, durationSeconds, temperature, extraEquipment), durationSeconds, stirs, utensil);
     }
 
     /** @returns {Step} */
@@ -1265,11 +1308,14 @@ class Pan extends Equipment {
      * @param {number} stirs
      * @param {number} [temperature]
      * @param {NuwaveWattage | Equipment[]} [wattage]
-     * @param {Equipment[]} [extraEquipment]
+     * @param {Equipment[] | Equipment} [extraEquipmentOrUtensil] extra equipment, or the stirring utensil
+     * @param {Equipment} [utensil]
      * @returns {Step[]}
      */
-    cookWithPeriodicStirs(label, durationSeconds, stirs, temperature, wattage, extraEquipment = []) {
-        return periodicStirSteps(this, this.cook(label, durationSeconds, /** @type {number} */ (temperature), wattage, extraEquipment), durationSeconds, stirs);
+    cookWithPeriodicStirs(label, durationSeconds, stirs, temperature, wattage, extraEquipmentOrUtensil = [], utensil) {
+        const extraEquipment = Array.isArray(extraEquipmentOrUtensil) ? extraEquipmentOrUtensil : [];
+        const tool = Array.isArray(extraEquipmentOrUtensil) ? utensil : extraEquipmentOrUtensil;
+        return periodicStirSteps(this, this.cook(label, durationSeconds, /** @type {number} */ (temperature), wattage, extraEquipment), durationSeconds, stirs, tool);
     }
 
     /**
@@ -1354,6 +1400,8 @@ export const e = {
     kettle:       /** @param {string} [label] */ (label) => new Equipment('tea kettle',    label),
     glass:        /** @param {string} [label] */ (label) => new Equipment('glass',         label),
     rubberSpatula: /** @param {string} [label] */ (label) => new Equipment('rubber spatula', label),
+    handheldMixer: /** @param {string} [label] */ (label) => new Equipment('handheld electric mixer', label),
+    tongs:        /** @param {string} [label] */ (label) => new Equipment('tongs',         label),
     siliconeBag:  /** @param {string} [label] */ (label) => new Equipment('silicone bag',  label),
 };
 
@@ -1362,9 +1410,10 @@ export const e = {
  * @param {Step} base
  * @param {number} durationSeconds
  * @param {number} stirs
+ * @param {Equipment} [utensil]
  * @returns {Step[]}
  */
-function periodicStirSteps(vessel, base, durationSeconds, stirs) {
+function periodicStirSteps(vessel, base, durationSeconds, stirs, utensil) {
     if (!Number.isInteger(stirs) || stirs < 1) throw new Error('Number of stirs must be a positive integer');
     if (!(durationSeconds > 0)) throw new Error('Cooking time must be positive');
     /** @type {Step[]} */
@@ -1383,7 +1432,7 @@ function periodicStirSteps(vessel, base, durationSeconds, stirs) {
         timer.durationSeconds = seconds;
         timer.text = `${label} (stir ${index}/${stirs})`;
         timer.periodicStir = { index, count: stirs, role: 'timer', totalSeconds: durationSeconds, label };
-        const stir = vessel.stirWithSpatula({ ingredients: [...(base.ingredients ?? [])] });
+        const stir = vessel.stirWithSpatula({ ingredients: [...(base.ingredients ?? [])], ...(utensil ? { utensil } : {}) });
         stir.periodicStir = { index, count: stirs, role: 'stir', totalSeconds: durationSeconds, label };
         stir.waitFor(timer);
         result.push(timer, stir);
@@ -1606,6 +1655,7 @@ export function scale(recipe, factor, overrides = {}) {
         };
         if (step.durationSeconds !== undefined) input.durationSeconds = step.durationSeconds;
         if (step.periodicStir) input.periodicStir = { ...step.periodicStir };
+        if (step.oneIn !== undefined) input.oneIn = step.oneIn;
         if (step.prep) input.prep = true;
         if (step.prepOnly) input.prepOnly = true;
         if (step.linkRecipeId) input.linkRecipeId = step.linkRecipeId;
@@ -1948,6 +1998,7 @@ function recipeCookSeconds(recipe) {
     let parallelEnd = 0;
     for (const step of cookSteps(recipe)) {
         if (step.prepOnly) continue;
+        if (!randomStepIncluded(step)) continue;
         if (step.type !== 'timer' && step.type !== 'gate') continue;
         if (step.periodicStir) {
             const keys = claimKeysForStep(step);
@@ -2046,7 +2097,31 @@ function buildCookingPlan(recipes) {
             }
         } else setClaims(step);
     }
-    return addCookCleanupSteps(steps);
+    if (!steps.some((step) => step.oneIn)) return addCookCleanupSteps(steps);
+    // Drop random steps this session left out; whatever waited on one waits on its dependencies instead.
+    const excluded = new Set(steps.filter((step) => !randomStepIncluded(step)).map((step) => step.id));
+    const kept = steps.filter((step) => !excluded.has(step.id));
+    /**
+     * @param {number} id
+     * @param {Set<number>} [seen]
+     * @returns {number[]}
+     */
+    function standIns(id, seen = new Set()) {
+        if (!excluded.has(id)) return [id];
+        if (seen.has(id)) return [];
+        seen.add(id);
+        const source = steps.find((step) => step.id === id);
+        return [...(source?.waitForIds ?? []), ...(source?.startWhenIds ?? [])].flatMap((dep) => standIns(dep, seen));
+    };
+    for (const step of kept) {
+        for (const key of /** @type {const} */ (['waitForIds', 'startWhenIds'])) {
+            if (!step[key]?.some((id) => excluded.has(id))) continue;
+            const ids = [...new Set(step[key].flatMap((id) => standIns(id)))];
+            if (ids.length) step[key] = ids;
+            else delete step[key];
+        }
+    }
+    return addCookCleanupSteps(kept);
 }
 
 /** @param {Step} step */
@@ -3748,6 +3823,7 @@ const TOOL_MATCHERS = [
     ['skillet', /\b(?:skillets?|frying pans?|nuwave pans?|pans?)\b/i],
     ['pot', /\b(?:saucepans?|pots?)\b/i],
     ['thermometer', /\bthermometers?\b/i],
+    ['handheld electric mixer', /\bhandheld electric mixers?\b/i],
     ['rubber spatula', /\brubber spatulas?\b/i],
     ['spatula', /\bspatulas?\b/i],
     ['grater', /\bgraters?\b/i],
@@ -4900,6 +4976,7 @@ function saveAppState() {
         cookingUndoDetails: cookingUndo.map((_, index) => cookingUndoDetails[index] ?? null),
         cookingStartedAt: state.cookingStartedAt,
         cookingTimers: Object.fromEntries(cookingTimers),
+        randomStepRolls: { ...randomStepRolls },
     }));
 }
 
@@ -4942,6 +5019,12 @@ function loadAppState() {
         cookSectionExpanded.future = parsed.cookSectionExpanded?.future === true;
         cookSectionExpanded.completed = parsed.cookSectionExpanded?.completed === true;
         if (Number.isFinite(parsed.cookingStartedAt)) state.cookingStartedAt = parsed.cookingStartedAt;
+        if (parsed.randomStepRolls && typeof parsed.randomStepRolls === 'object') {
+            randomStepRolls = {};
+            for (const [id, included] of Object.entries(parsed.randomStepRolls)) {
+                if (typeof included === 'boolean') randomStepRolls[id] = included;
+            }
+        }
         if (!Array.isArray(parsed.cookingUndoDetails)) {
             // Older sessions did not record starting a timer as an undoable action.
             for (const [id, record] of cookingTimers) {
@@ -4970,6 +5053,7 @@ function clearRecipeSelection() {
     cookingUndo = [];
     cookingTimers.clear();
     state.cookingStartedAt = null;
+    randomStepRolls = {};
     saveAppState();
     render();
 }
@@ -5649,6 +5733,7 @@ function restartCooking() {
     state.gateRunCounts.clear();
     state.cookingStartedAt = Date.now();
     cookingElapsedActive = false;
+    randomStepRolls = {};
     saveAppState();
     renderCookingScreen();
     window.scrollTo?.({ top: 0 });
@@ -9295,9 +9380,7 @@ registerGroup('Dinner', [
             [i.lentilSpaghetti(8, u.ounce), 'break into 3 even sections first'],
         ]));
         s(pan.cook('Continue cooking sausage', time.minutes(10), 7, 700));
-        s(pot.cook('Cook spaghetti (first half)', time.minutes(7), 7));
-        s(pot.stir());
-        s(pot.cook('Cook spaghetti (second half)', time.minutes(7), 7));
+        s(...pot.cookWithPeriodicStirs('Cook spaghetti', time.minutes(14), 2, 7));
         s(pan.add([i.spaghettiSauce(1, u.bag)]));
         s(pan.cook('Simmer sauce with sausage', time.minutes(5), 7, 700));
 
@@ -9604,7 +9687,8 @@ registerGroup('Dinner', [
         s(pasteBowl.add([
             [i.water(4.5, u.tsp), ''],
             [i.psyllium(1.5, u.tsp), ''],
-        ], 'stir into a smooth paste'));
+        ]));
+        s(pasteBowl.stirWithSpatula({ text: 'Stir the small bowl with a rubber spatula into a smooth paste', ingredients: pasteBowl.getContents() }));
         s(bowl.add([
             [QUINOA,       'cooked and cooled'],
             [BEANS,        'mashed'],
@@ -9612,7 +9696,8 @@ registerGroup('Dinner', [
             [i.seaSalt(0.5, u.tsp), ''],
             [i.cumin(1, u.tsp), ''],
             [i.coriander(0.5, u.tsp), ''],
-        ], 'stir into a textured dough').waitFor(quinoaCooled));
+        ]).waitFor(quinoaCooled));
+        s(bowl.stirWithSpatula({ text: 'Stir the mixing bowl with a rubber spatula into a textured dough', ingredients: bowl.getContents() }).waitFor(quinoaCooled));
             s(instruction(`Fold the ${formatIngredient(i.psyllium(1.5, u.tsp))} paste into the dough until evenly combined`, {
             equipment: [bowl.name, pasteBowl.name],
             ingredients: [i.psyllium(1.5, u.tsp)],
@@ -9653,7 +9738,7 @@ registerGroup('Dinner', [
                 ingredients: [BOWL],
             }));
             s(Timer.set(3, 'm', 'Microwave on high', { equipment: [microwave.name], ingredients: [BOWL] }));
-            s(instruction(`Stir ${formatIngredient(BOWL)} so it heats evenly`, { equipment: [microwave.name, 'bowl'], ingredients: [BOWL] }));
+            s(e.bowl().stirWithSpatula({ equipment: [microwave.name], ingredients: [BOWL] }));
             s(Timer.set(30, 's', 'Microwave until steaming hot all the way through', { equipment: [microwave.name], ingredients: [BOWL] }));
             s(Timer.set(120, 's', 'Let rest, then enjoy straight from the bowl', { equipment: ['bowl'], ingredients: [BOWL] }));
 
@@ -9772,7 +9857,7 @@ registerGroup('Dinner', [
 
         s(instruction('Remove the lid', { equipment: [pan.name] }));
         s(pan.add([SALT, [SPAGHETTI, 'break in half if needed so it lies flat in the pan']], 'gently separate with tongs'));
-        s(pan.cook('Cook the spaghetti, stirring with tongs every minute or so so it does not stick', time.minutes(13), 575, 1500));
+        s(...pan.cookWithPeriodicStirs('Cook the spaghetti, stirring with tongs every minute or so so it does not stick', time.minutes(13), 4, 575, 1500, e.tongs()));
         s(Timer.gate('Is the spaghetti al dente?', 1, 'm', { equipment: [pan.name], ingredients: [SPAGHETTI] }));
         s(instruction(`Drain ${formatIngredient(SPAGHETTI)} in the colander, reserving about 1/4 cup of the pasta water, and set the spaghetti aside`, {
             equipment: [pan.name, colander.name],
@@ -9806,10 +9891,15 @@ registerGroup('Dinner', [
 function longevityDrink(flavor) {
     const mix = i.longevityMix(1, u.unit);
     mix.defaultVariant = flavor;
+    const creatine = i.creatine(1, u.unit);
     return [
         instruction(`Add 1 scoop Blueprint Longevity Mix (${flavor}) to 9 fl oz of water`, { equipment: ['glass'], ingredients: [mix, i.water(9, u.fluidOunce), i.orange(1, u.unit)] }),
         instruction('Add 1 scoop Blueprint Collagen Peptides', { ingredients: [i.collagenPowder(1, u.unit)] }),
-        instruction('Add 1 scoop (5g) Blueprint Creatine Monohydrate and stir until dissolved', { ingredients: [i.creatine(1, u.unit)] }),
+        instruction('Add 1 scoop (5g) Blueprint Creatine Monohydrate', { equipment: ['glass'], ingredients: [creatine] }),
+        instruction('Mix the glass with the handheld electric mixer until the creatine dissolves', {
+            equipment: ['glass', 'handheld electric mixer'],
+        }),
+        randomStep(instruction('Charge the handheld electric mixer', { equipment: ['handheld electric mixer'] }), 10),
     ];
 }
 
