@@ -911,10 +911,6 @@ class Equipment {
         });
     }
 
-    // Adds oil to this vessel.  Mirror of add() - keeps the oil in `contents` so later
-    // steps can reference it,but gives oils a dedicated verb on Equipment: e.g.
-    // `pan.addOil(oil)`` then `pan.heatUp()` reads the pan's temp to time the wait..
-
     /**
      * @param {Ingredient} oil
      * @param {string} [note]
@@ -1049,9 +1045,6 @@ class Equipment {
             ingredients: [ingredient],
         });
         if (!opts.heatUp) return [sprayStep];
-        // Two independent top-level steps (spray, then heat-up timer) rather than a
-        // container: keeps the heat-up timer on screen after it completes and avoids
-        // duplicating the "spray" text in a container header + child.
         return [sprayStep, this.heatUp(ingredient)];
     }
 
@@ -9322,7 +9315,7 @@ registerGroup('Dinner', [
         ]));
         s(bowl.mix());
         const spread = instruction(`Carefully spread ${formatIngredient(CARROTS)}, ${formatIngredient(BELLA_MUSHROOMS)}, and ${formatIngredient(YELLOW_ONION)} onto the hot sheet pan in a single layer, leaving space between pieces`, {
-            equipment: ['sheet pan'],
+            equipment: [bowl.name, 'sheet pan'],
             ingredients: [CARROTS, BELLA_MUSHROOMS, YELLOW_ONION],
         });
         s(spread);
