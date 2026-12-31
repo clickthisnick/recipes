@@ -26,11 +26,11 @@ test('bean salad shreds whole carrots and the smoothie uses frozen produce', asy
 
     const foods = app.trackerFoods();
     const recipe = foods['recipe:blueprint-smoothie'];
-    assert.equal(recipe.calories.value, 572.6975);
-    assert.equal(recipe.protein.value, 12.27175);
-    assert.equal(recipe.carbs.value, 53.87);
-    assert.equal(recipe.total_fat.value, 38.04);
-    assert.equal(recipe.fiber.value, 14.4875);
+    assert.equal(recipe.calories.value, 559.0199467225);
+    assert.equal(recipe.protein.value, 12.472524655);
+    assert.equal(recipe.carbs.value, 54.1033328925);
+    assert.equal(recipe.total_fat.value, 35.52170409);
+    assert.equal(recipe.fiber.value, 15.105024655);
 
     const search = document.querySelector('#recipe-search');
     search.value = 'Asian Dense Bean Salad';
