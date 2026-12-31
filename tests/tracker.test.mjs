@@ -367,7 +367,7 @@ test('catalog servings, hidden recipes, and unit conversions stay accurate', () 
     assert.match(foods['product:banana:0'].name, /Banana/);
     assert.equal(/Organic Organic/.test(foods['product:banana:0'].name), false);
     assert.equal(/Abbot's Abbot's/.test(foods['product:abbotPeaItalianSausage:0'].name), false);
-    assert.equal(Math.round(foods['recipe:blueprint-smoothie'].calories.value), 573);
+    assert.equal(Math.round(foods['recipe:blueprint-smoothie'].calories.value), 559);
     assert.equal(Math.round(foods['recipe:goodles-noodles'].calories.value), 880);
     assert.equal(Math.round(foods['recipe:nuwave-ribeye-steak'].calories.value), 1633);
 });

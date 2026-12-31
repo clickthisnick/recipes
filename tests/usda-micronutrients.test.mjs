@@ -8,12 +8,12 @@ test('USDA and label micronutrients sum into Super Veggie advanced metrics', asy
     const foods = app.trackerFoods();
 
     const broccoli = foods['product:broccoli'];
-    assert.equal(broccoli.calories.value, 34);
-    assert.equal(broccoli.potassium.value, 316);
-    assert.equal(broccoli.folate.value, 63);
-    assert.equal(broccoli.vitaminK1.value, 102);
-    assert.equal(broccoli.vitaminA.value, 31);
-    assert.equal(broccoli.choline.value, 18.7);
+    assert.equal(broccoli.calories.value, 26);
+    assert.equal(broccoli.potassium.value, 212);
+    assert.equal(broccoli.folate.value, 67);
+    assert.equal(broccoli.vitaminK1.value, 81.1);
+    assert.equal(broccoli.vitaminA.value, 52);
+    assert.equal(broccoli.choline.value, 14.9);
 
     const lentils = foods['product:blackLentils:0'];
     assert.equal(lentils.calories.value, 600);
@@ -40,7 +40,7 @@ test('USDA and label micronutrients sum into Super Veggie advanced metrics', asy
     const recipe = app.recipeById('super-veggie');
     assert.equal(recipe.name, 'Super Veggie');
     const superVeggie = foods['recipe:super-veggie'];
-    assert.ok(superVeggie.calories.value > 500 && superVeggie.calories.value < 540);
+    assert.ok(superVeggie.calories.value > 480 && superVeggie.calories.value < 540);
     assert.ok(superVeggie.potassium.value > 1000);
     assert.ok(superVeggie.vitaminC.value > 200);
     assert.ok(superVeggie.vitaminK1.value > 200);

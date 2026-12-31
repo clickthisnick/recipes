@@ -102,21 +102,21 @@ test('blueprint flavor recipes keep separate nutrition totals', async () => {
     const bloodPanel = advanced();
     const bloodMix = row(bloodPanel, 'Longevity Mix');
     const bloodWater = row(bloodPanel, 'Water');
-    assert.equal(bloodMacros[0], '152');
-    assert.equal(bloodMacros[2], '18');
+    assert.equal(bloodMacros[0], '159');
+    assert.equal(bloodMacros[2], '20.5');
     assert.match(bloodMix.value, /10 cal/);
     assert.match(bloodMix.value, /· 3 g carbs/);
     assert.match(bloodMix.via, /Blood Orange/);
     assert.match(bloodWater.name, /9 fl oz Water/);
-    assert.match(row(bloodPanel, 'Orange').value, /62 cal/);
+    assert.match(row(bloodPanel, 'Orange').value, /69 cal/);
 
     startOver();
     const raspberry = openNutrition('blueprint-longevity-drink-raspberry', 'Raspberry');
     const raspberryMacros = recipeRow(raspberry, 'blueprint-longevity-drink-raspberry');
     const raspberryPanel = advanced();
     const raspberryMix = row(raspberryPanel, 'Longevity Mix');
-    assert.equal(raspberryMacros[0], '152');
-    assert.equal(raspberryMacros[2], '15');
+    assert.equal(raspberryMacros[0], '159');
+    assert.equal(raspberryMacros[2], '17.5');
     assert.notDeepEqual(raspberryMacros, bloodMacros);
     assert.match(raspberryMix.value, /10 cal/);
     assert.match(raspberryMix.value, /· 0 g carbs/);

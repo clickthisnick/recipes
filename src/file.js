@@ -6605,18 +6605,20 @@ export const i = {
 
     orange: ingredientFactory('Orange', {
         products: [{
+            brand: 'Whole Foods Market', variant: 'Organic Navel Orange', size: 1, sizeUnit: u.pound, bulk: true, organic: true,
+            listings: [{ store: stores.wholeFoods, price: 2.29, link: 'https://www.amazon.com/dp/B000P6L3ZU' }],
+            nutrition: {
+                // USDA FDC 169917, Oranges, raw, navels. 1 fruit (2-7/8" dia) = 140 g. Folate is DFE.
+                [u.unit.name]: { servings: 1, servingSize: 1, calories: 68.6, fat: 0.21, saturatedFat: 0.0238, transFat: 0, cholesterol: 0, carbs: 17.5, sodium: 1.4, sugar: 11.9, protein: 1.274, fiber: 3.08, potassium: 232.4, magnesium: 15.4, calcium: 60.2, iron: 0.182, zinc: 0.112, copper: 0.0546, selenium: 0, manganese: 0.0406, phosphorus: 32.2, folate: 47.6, thiamin: 0.0952, riboflavin: 0.0714, niacin: 0.595, vitaminB6: 0.1106, vitaminA: 16.8, vitaminC: 82.74, vitaminE: 0.21, vitaminK1: 0, choline: 11.76 },
+                [u.ounce.name]: { servings: 16, servingSize: 1, calories: 13.8913, fat: 0.0425, saturatedFat: 0.0048, transFat: 0, cholesterol: 0, carbs: 3.5438, sodium: 0.2835, sugar: 2.4097, protein: 0.258, fiber: 0.6237, potassium: 47.053, magnesium: 3.1184, calcium: 12.1903, iron: 0.0369, zinc: 0.0227, copper: 0.0111, selenium: 0, manganese: 0.0082, phosphorus: 6.5204, folate: 9.6388, thiamin: 0.0193, riboflavin: 0.0145, niacin: 0.1205, vitaminB6: 0.0224, vitaminA: 3.4019, vitaminC: 16.7546, vitaminE: 0.0425, vitaminK1: 0, choline: 2.3814 },
+            },
+        },
+        {
             brand: 'Organic', variant: 'Valencia', size: 1, sizeUnit: u.unit,
             listings: [{ price: 1.32, link: 'https://www.amazon.com/365-by-Whole-Foods-Market/dp/B003TQ3554' }],
             nutrition: {
                 // USDA FDC 169916, Oranges, raw, California, valencias. 1 fruit (2-5/8" dia) = 121 g. Folate is DFE. Selenium, vitamin E, vitamin K, and choline are not reported.
                 [u.unit.name]: { servings: 1, servingSize: 1, calories: 62, fat: 0.2, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 15, sodium: 0, sugar: 12, protein: 1, fiber: 3, potassium: 216.6, magnesium: 12.1, calcium: 48.4, iron: 0.1089, zinc: 0.0726, copper: 0.0448, manganese: 0.0278, phosphorus: 20.57, folate: 47.19, thiamin: 0.1053, riboflavin: 0.0484, niacin: 0.3315, vitaminB6: 0.0762, vitaminA: 14.52, vitaminC: 58.685 },
-            },
-        },
-        {
-            brand: 'Whole Foods Market', variant: 'Organic Navel Orange', size: 1, sizeUnit: u.pound, bulk: true, organic: true,
-            listings: [{ store: stores.wholeFoods, price: 2.29, link: 'https://www.amazon.com/dp/B000P6L3ZU' }],
-            nutrition: {
-                [u.ounce.name]: { servings: 16, servingSize: 1, calories: 13.89, fat: 0.04, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 3.56, sodium: 0.28, sugar: 2.41, protein: 0.26, fiber: 0.62 },
             },
         }],
     }),
@@ -6985,6 +6987,10 @@ export const i = {
     }),
 
     blackBean: ingredientFactory('Black Beans', {
+        products: [{
+            brand: '365', variant: 'Organic Black Beans (15 oz)', size: 15, sizeUnit: u.ounce, organic: true, packageUnit: u.can,
+            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H6QVKY' }],
+        }],
         nutrition: {
             // USDA FDC 175238, Beans, black, mature seeds, canned, low sodium. 1 cup = 240 g. Folate is DFE.
             [u.cup.name]: { servings: 1, servingSize: 1, calories: 218, fat: 0.9, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 40, sodium: 460, sugar: 1, protein: 14.5, fiber: 16.6, potassium: 739.2, magnesium: 84, calcium: 84, iron: 4.56, zinc: 1.296, copper: 0.4608, selenium: 3.12, manganese: 0.5592, phosphorus: 259.2, folate: 146.4, thiamin: 0.336, riboflavin: 0.288, niacin: 1.488, vitaminB6: 0.132, vitaminC: 6.48, vitaminE: 1.488, vitaminK1: 5.52, choline: 55.68 },
@@ -7019,9 +7025,10 @@ export const i = {
     macadamiaNutMilk: ingredientFactory('Macadamia Nut Milk', {
         requiresDateLabel: true,
         products: [{
-            brand: 'Milkadamia', variant: 'Unsweetened', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B01JH2O854', price: 6.19 }], size: 32, sizeUnit: u.fluidOunce,
+            brand: 'Milkadamia', variant: 'Unsweetened', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B01JZ0BY8C', price: 6.19 }], size: 32, sizeUnit: u.fluidOunce,
             nutrition: {
-                [u.cup.name]: { servings: 4, servingSize: 1, calories: 50, fat: 5, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 1, sodium: 75, sugar: 0, protein: 1, fiber: 0 },
+                // Label, 8 fl oz (240 ml): 40 kcal, 3.5 g fat, 0.5 g saturated fat, 100 mg sodium, 0.99 g carbs, 0 g fiber, 0 g sugar, 1 g protein, 390 mg calcium, 0.1 mg iron.
+                [u.cup.name]: { servings: 4, servingSize: 1, calories: 40, fat: 3.5, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 0.99, sodium: 100, sugar: 0, protein: 1, fiber: 0, calcium: 390, iron: 0.1 },
             },
         }],
     }),
@@ -7041,7 +7048,7 @@ export const i = {
                 },
             },
             {
-                brand: 'Blueprint', variant: 'Raw', listings: [{ store: stores.amazon, link: 'https://www.amazon.com/Blueprint-Bryan-Johnson-Macadamia-Nuts/dp/B0DNGJFBS1', price: 12 }], size: 4, sizeUnit: u.ounce, organic: false,
+                brand: 'Blueprint', variant: 'Raw Macadamia Nuts (4 oz)', listings: [{ store: stores.amazon, link: 'https://www.amazon.com/dp/B0DNGJFBS1', price: 12 }], size: 4, sizeUnit: u.ounce, organic: false,
                 nutrition: {
                     // Label macros. USDA FDC 170178, Nuts, macadamia nuts, raw, scaled from per 100 g to 1 cup (4 oz = 113.398 g). Folate is DFE. Vitamin K and choline are not reported.
                     [u.cup.name]: { servings: 1, servingSize: 1, calories: 840, fat: 88, saturatedFat: 16, transFat: 0, cholesterol: 0, carbs: 16, sodium: 8, sugar: 4, protein: 8, fiber: 12, potassium: 417.3046, magnesium: 147.4174, calcium: 96.3883, iron: 4.1844, zinc: 1.4742, copper: 0.8573, selenium: 4.0823, manganese: 4.6833, phosphorus: 213.1882, folate: 12.4738, thiamin: 1.3608, riboflavin: 0.1837, niacin: 2.8009, vitaminB6: 0.3118, vitaminC: 1.3608, vitaminE: 0.6123 },
@@ -7052,7 +7059,8 @@ export const i = {
 
     cocoaNibs: ingredientFactory('Cocoa Nibs', {
         products: [{
-            brand: 'Navitas', variant: 'Organic Raw',
+            brand: 'Navitas', variant: 'Organics Cacao Nibs (8 oz)', size: 8, sizeUnit: u.ounce,
+            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B000OQ4A3S' }],
             nutrition: {
                 [u.tsp.name]: { servings: 1, servingSize: 1, calories: 20, fat: 1.5, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 1.5, sodium: 0, sugar: 0, protein: 0.3, fiber: 1 },
             },
@@ -7061,7 +7069,8 @@ export const i = {
 
     chiaSeed: ingredientFactory('Chia Seed', {
         products: [{
-            brand: '365', variant: 'Organic Black', listings: [{ store: stores.wholeFoods }],
+            brand: '365', variant: 'Organic Black Chia (15 oz)', size: 15, sizeUnit: u.ounce, organic: true,
+            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074HJF6KM' }],
             nutrition: {
                 [u.tsp.name]: { servings: 1, servingSize: 1, calories: 19, fat: 1, saturatedFat: 0.1, transFat: 0, cholesterol: 0, carbs: 1.5, sodium: 0, sugar: 0, protein: 1, fiber: 2 },
             },
@@ -7070,7 +7079,8 @@ export const i = {
 
     hempSeed: ingredientFactory('Hemp Seed', {
         products: [{
-            brand: 'Manitoba Harvest', variant: 'Hemp Hearts', listings: [{ store: stores.wholeFoods }],
+            brand: '365', variant: 'Organic Hulled Hemp Seed (12 oz)', size: 12, sizeUnit: u.ounce, organic: true,
+            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B07MCLHNPQ' }],
             nutrition: {
                 // USDA FDC 170148, Seeds, hemp seed, hulled. 3 tbsp = 30 g. Folate is DFE. Selenium, vitamin K, and choline are not reported.
                 [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 55, fat: 4, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 1, sodium: 0, sugar: 0.5, protein: 3.3, fiber: 0, potassium: 120, magnesium: 70, calcium: 7, iron: 0.795, zinc: 0.99, copper: 0.16, manganese: 0.76, phosphorus: 165, folate: 11, thiamin: 0.128, riboflavin: 0.0285, niacin: 0.92, vitaminB6: 0.06, vitaminA: 0.1, vitaminC: 0.05, vitaminE: 0.08 },
@@ -7080,18 +7090,19 @@ export const i = {
 
     antiOxidantBerryBlend: ingredientFactory('Antioxidant Berry Blend', {
         products: [{
-            brand: '365', variant: 'Organic Antioxidant Fruit Blend (frozen)', listings: [{ store: stores.wholeFoods }],
-            size: 16, sizeUnit: u.ounce, organic: true,
+            brand: '365', variant: 'Organic Berry Blend (frozen, 10 oz)', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H57SMX' }],
+            size: 10, sizeUnit: u.ounce, organic: true,
             nutrition: {
-                [u.cup.name]: { servings: 4, servingSize: 1, calories: 70, fat: 0.5, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 17, sodium: 0, sugar: 13, protein: 1, fiber: 4 },
+                // Label, 1 cup (140 g): 70 kcal, 0.5 g fat, 0 g saturated fat, 0 mg sodium, 17 g carbs, 5 g fiber, 11 g sugar, 0.99 g protein, 22 mg vitamin C, 20 mg calcium, 0.8 mg iron.
+                [u.cup.name]: { servings: 4, servingSize: 1, calories: 70, fat: 0.5, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 17, sodium: 0, sugar: 11, protein: 0.99, fiber: 5, vitaminC: 22, calcium: 20, iron: 0.8 },
             },
         }],
     }),
 
     vanillaExtract: ingredientFactory('Vanilla Extract', {
         products: [{
-            brand: '365', variant: 'Organic Vanilla Extract', listings: [{ store: stores.wholeFoods, price: 8.79, link: 'https://www.amazon.com/365-Everyday-Value-Organic-Vanilla/dp/B074VBL8R9' }],
-            nutrition: { [u.fluidOunce.name]: { servings: 2, servingSize: 2, calories: 0, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 } }, size: 2, sizeUnit: u.fluidOunce, organic: true,
+            brand: 'Frontier Co-op', variant: 'Organic Pure Vanilla Extract (4 fl oz)', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B00JRCCXRU' }],
+            nutrition: { [u.fluidOunce.name]: { servings: 2, servingSize: 2, calories: 0, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 } }, size: 4, sizeUnit: u.fluidOunce, organic: true,
         }],
     }),
 
@@ -7111,7 +7122,8 @@ export const i = {
             brand: '365', variant: 'Dark Sweet Cherries (frozen, 16 oz)', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H67KX7', price: 4.29 }], size: 16, sizeUnit: u.ounce,
             organic: true,
             nutrition: {
-                [u.cup.name]: { servings: 2, servingSize: 1, calories: 90, fat: 0.3, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 23, sodium: 0, sugar: 18, protein: 1, fiber: 3 },
+                // Label, 1 cup (140 g): 90 kcal, 0 g fat, 0 mg sodium, 22 g carbs, 3 g fiber, 18 g sugar, 1 g protein, 10 mg vitamin C, 20 mg calcium, 0.5 mg iron.
+                [u.cup.name]: { servings: 2, servingSize: 1, calories: 90, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 22, sodium: 0, sugar: 18, protein: 1, fiber: 3, vitaminC: 10, calcium: 20, iron: 0.5 },
             },
         }],
     }),
@@ -7135,10 +7147,13 @@ export const i = {
         products: [{
             brand: '365', variant: 'Organic Chopped Spinach (Frozen, 16 oz)', listings: [{ store: stores.wholeFoods, price: 3.59, link: 'https://www.amazon.com/dp/B074H5XZTJ' }], size: 16, sizeUnit: u.ounce,
         }],
-        nutrition: { [u.ounce.name]: { servings: 1, servingSize: 1, calories: 7, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1, sodium: 24, sugar: 0.1, protein: 0.9, fiber: 1 } },
+        nutrition: {
+            // 365 Organic Chopped Spinach frozen label, 3/4 cup (85 g): 30 kcal, 0.5 g fat, 0 g saturated fat, 80 mg sodium, 4 g carbs, 3 g fiber, 0 g sugar, 3 g protein, 130 mg calcium, 1.7 mg iron. Scaled to 1 oz.
+            [u.ounce.name]: { servings: 1, servingSize: 1, calories: 10.0057, fat: 0.1668, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1.3341, sodium: 26.6819, sugar: 0, protein: 1.0006, fiber: 1.0006, calcium: 43.3581, iron: 0.567 },
+        },
         conversions: {
-            // Label.
-            [u.cup.name]: { to: u.ounce, factor: 3.53 },
+            // Label: 3/4 cup = 85 g, so 1 cup = 113.333 g = 3.9977 oz.
+            [u.cup.name]: { to: u.ounce, factor: 3.9977 },
         },
     }),
 
@@ -7299,8 +7314,8 @@ export const i = {
             [u.shot.name]: { to: u.fluidOunce, factor: 1 },  // 1 shot = 1 fl oz
         },
         products: [{
-            brand: 'Blueprint', variant: 'Snake Oil (High Polyphenol EVOO)', listings: [{ store: stores.amazon, price: 35, link: 'https://www.amazon.com/Blueprint-Bryan-Johnson-Olive-Oil/dp/B0F1P5SR2M' }],
-            size: 25, sizeUnit: u.fluidOunce,
+            brand: 'Blueprint', variant: 'Snake Oil (High Polyphenol EVOO, 2x750 ml)', listings: [{ store: stores.amazon, price: 35, link: 'https://www.amazon.com/dp/B0F1P5SR2M' }],
+            size: 50.721, sizeUnit: u.fluidOunce,
             nutrition: {
                 // USDA FDC 171413, Oil, olive, salad or cooking. 1 tablespoon = 13.5 g. Folate is DFE.
                 [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 120, fat: 14, saturatedFat: 2, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0, potassium: 0.135, calcium: 0.135, iron: 0.0756, vitaminE: 1.944, vitaminK1: 8.127, choline: 0.0405 },
@@ -7461,7 +7476,7 @@ export const i = {
             listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H5LWBG' }],
         }],
         nutrition: {
-            // USDA FDC 170923, Spices, cumin seed. 1 tsp whole = 2.1 g. Folate is DFE.
+            // USDA FDC 170923, Spices, cumin seed. SR Legacy has no separate ground-cumin record; this is the cumin spice entry, and its portions are listed as whole. 1 tsp = 2.1 g. Folate is DFE.
             [u.tsp.name]: { servings: 1, servingSize: 1, calories: 8, fat: 0.5, saturatedFat: 0.1, transFat: 0, cholesterol: 0, carbs: 0.9, sodium: 4, sugar: 0.1, protein: 0.4, fiber: 0.2, potassium: 37.59, magnesium: 7.686, calcium: 19.551, iron: 1.3944, zinc: 0.1008, copper: 0.0182, selenium: 0.1092, manganese: 0.0699, phosphorus: 10.479, folate: 0.21, thiamin: 0.0132, riboflavin: 0.0069, niacin: 0.0962, vitaminB6: 0.0091, vitaminA: 1.344, vitaminC: 0.1617, vitaminE: 0.0699, vitaminK1: 0.1134, choline: 0.5187 },
         },
     }),
@@ -8880,21 +8895,21 @@ export const i = {
     ashwagandhaRhodiola: blueprintPill('Ashwagandha + Rhodiola', 0, 0, { rhodiola: 300, rosavins: 9, ashwagandha: 120 }),
     essentialMicrobiome: blueprintPill('Essential Microbiome', 0, 0, { butyrate: 300, akkermansia: 50 }),
 
-    // USDA FDC 170379, Broccoli, raw, per 100 g. Folate is DFE.
+    // USDA FDC 169968, Broccoli, frozen, chopped, unprepared, per 100 g. Folate is DFE.
     broccoli: ingredientFactory('Broccoli', {
         products: [{
             brand: '365', variant: 'Organic Broccoli Florets (frozen, 16 oz)', size: 16, sizeUnit: u.ounce, organic: true,
             listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H4SHGV' }],
         }],
-        nutrition: { [u.gram.name]: { servings: 1, servingSize: 100, calories: 34, fat: 0.37, saturatedFat: 0.114, transFat: 0, cholesterol: 0, carbs: 6.64, sodium: 33, sugar: 1.7, protein: 2.82, fiber: 2.6, potassium: 316, magnesium: 21, calcium: 47, iron: 0.73, zinc: 0.41, copper: 0.049, selenium: 2.5, manganese: 0.21, phosphorus: 66, folate: 63, thiamin: 0.071, riboflavin: 0.117, niacin: 0.639, vitaminB6: 0.175, vitaminA: 31, vitaminC: 89.2, vitaminE: 0.78, vitaminK1: 102, choline: 18.7 } },
+        nutrition: { [u.gram.name]: { servings: 1, servingSize: 100, calories: 26, fat: 0.29, saturatedFat: 0.044, transFat: 0, cholesterol: 0, carbs: 4.78, sodium: 24, sugar: 1.35, protein: 2.81, fiber: 3, potassium: 212, magnesium: 18, calcium: 56, iron: 0.81, zinc: 0.48, copper: 0.038, selenium: 2.8, manganese: 0.294, phosphorus: 50, folate: 67, thiamin: 0.053, riboflavin: 0.096, niacin: 0.47, vitaminB6: 0.13, vitaminA: 52, vitaminC: 56.4, vitaminE: 1.22, vitaminK1: 81.1, choline: 14.9 } },
     }),
-    // USDA FDC 169986, Cauliflower, raw, per 100 g. Folate is DFE.
+    // USDA FDC 170398, Cauliflower, frozen, unprepared, per 100 g. Folate is DFE.
     cauliflower: ingredientFactory('Cauliflower', {
         products: [{
             brand: '365', variant: 'Organic Cauliflower (frozen, 16 oz)', size: 16, sizeUnit: u.ounce, organic: true,
             listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H5HG49' }],
         }],
-        nutrition: { [u.gram.name]: { servings: 1, servingSize: 100, calories: 25, fat: 0.28, saturatedFat: 0.13, transFat: 0, cholesterol: 0, carbs: 4.97, sodium: 30, sugar: 1.91, protein: 1.92, fiber: 2, potassium: 299, magnesium: 15, calcium: 22, iron: 0.42, zinc: 0.27, copper: 0.039, selenium: 0.6, manganese: 0.155, phosphorus: 44, folate: 57, thiamin: 0.05, riboflavin: 0.06, niacin: 0.507, vitaminB6: 0.184, vitaminC: 48.2, vitaminE: 0.08, vitaminK1: 15.5, choline: 44.3 } },
+        nutrition: { [u.gram.name]: { servings: 1, servingSize: 100, calories: 24, fat: 0.27, saturatedFat: 0.041, transFat: 0, cholesterol: 0, carbs: 4.68, sodium: 24, sugar: 2.22, protein: 2.01, fiber: 2.3, potassium: 193, magnesium: 12, calcium: 22, iron: 0.54, zinc: 0.17, copper: 0.031, selenium: 0.8, manganese: 0.197, phosphorus: 35, folate: 64, thiamin: 0.051, riboflavin: 0.07, niacin: 0.429, vitaminB6: 0.123, vitaminA: 1, vitaminC: 48.8, vitaminE: 0.07, vitaminK1: 14.8, choline: 41.9 } },
     }),
     // USDA FDC 169242, Mushrooms, shiitake, raw, per 100 g. Saturated fat, cholesterol, vitamin A, vitamin C, vitamin E, vitamin K, and choline are not reported. Folate is DFE.
     shiitakeMushroom: ingredientFactory('Shiitake Mushroom', {
@@ -8948,6 +8963,28 @@ export const i = {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 45.0694, fat: 3.9506, saturatedFat: 0.6982, transFat: 0.0052, cholesterol: 0, carbs: 0.8627, sodium: 0.5644, sugar: 0.1129, protein: 2.4349, fiber: 0.4838, potassium: 65.2256, magnesium: 47.73, calcium: 3.7088, iron: 0.7111, zinc: 0.6297, copper: 0.108, selenium: 0.7579, manganese: 0.366, phosphorus: 99.1688, folate: 4.6762, thiamin: 0.022, riboflavin: 0.0123, niacin: 0.4023, vitaminB6: 0.0115, vitaminA: 0.0806, vitaminC: 0.1532, vitaminE: 0.1758, vitaminK1: 0.5886, choline: 5.0794 },
             [u.cup.name]: { servings: 1, servingSize: 0.25, calories: 180.2775, fat: 15.8025, saturatedFat: 2.7929, transFat: 0.0206, cholesterol: 0, carbs: 3.4507, sodium: 2.2575, sugar: 0.4515, protein: 9.7395, fiber: 1.935, potassium: 260.9025, magnesium: 190.92, calcium: 14.835, iron: 2.8445, zinc: 2.5187, copper: 0.4322, selenium: 3.0315, manganese: 1.4641, phosphorus: 396.675, folate: 18.705, thiamin: 0.088, riboflavin: 0.0493, niacin: 1.6093, vitaminB6: 0.0461, vitaminA: 0.3225, vitaminC: 0.6128, vitaminE: 0.7031, vitaminK1: 2.3542, choline: 20.3175 },
         },
+    }),
+
+    // USDA FDC 167746, Lemons, raw, without peel. 1 fruit (2-1/8" dia) = 58 g, the NLEA fruit. Folate is DFE. Vitamin K is reported as 0.
+    lemon: ingredientFactory('Lemon', {
+        products: [{
+            brand: 'Whole Foods Market', variant: 'Lemon, 1 Count', size: 1, sizeUnit: u.unit,
+            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B001L1KRNC' }],
+            nutrition: {
+                [u.unit.name]: { servings: 1, servingSize: 1, calories: 16.82, fat: 0.174, saturatedFat: 0.0226, transFat: 0, cholesterol: 0, carbs: 5.4056, sodium: 1.16, sugar: 1.45, protein: 0.638, fiber: 1.624, potassium: 80.04, magnesium: 4.64, calcium: 15.08, iron: 0.348, zinc: 0.0348, copper: 0.0215, selenium: 0.232, manganese: 0.0174, phosphorus: 9.28, folate: 6.38, thiamin: 0.0232, riboflavin: 0.0116, niacin: 0.058, vitaminB6: 0.0464, vitaminA: 0.58, vitaminC: 30.74, vitaminE: 0.087, vitaminK1: 0, choline: 2.958 },
+            },
+        }],
+    }),
+
+    // USDA FDC 168568, Carrots, baby, raw, per 100 g. Folate is DFE. Vitamin E is not reported.
+    babyCarrot: ingredientFactory('Baby Carrots', {
+        products: [{
+            brand: 'Whole Foods Market', variant: 'Baby Carrots, Cut & Peeled (16 oz)', size: 16, sizeUnit: u.ounce,
+            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B00AR0KKLM' }],
+            nutrition: {
+                [u.ounce.name]: { servings: 16, servingSize: 1, calories: 9.9223, fat: 0.0369, saturatedFat: 0.0065, transFat: 0, cholesterol: 0, carbs: 2.336, sodium: 22.1126, sugar: 1.3494, protein: 0.1814, fiber: 0.8221, potassium: 67.1884, magnesium: 2.835, calcium: 9.0718, iron: 0.2523, zinc: 0.0482, copper: 0.0283, selenium: 0.2551, manganese: 0.0428, phosphorus: 7.9379, folate: 7.6544, thiamin: 0.0085, riboflavin: 0.0102, niacin: 0.1576, vitaminB6: 0.0298, vitaminA: 195.6117, vitaminC: 0.7371, vitaminK1: 2.6649, choline: 2.1262 },
+            },
+        }],
     }),
 
 };
@@ -10503,7 +10540,7 @@ export function trackerCatalog() {
             const parsed = trackerFactsFromLabel(label);
             if (parsed) products.push({ key, name: `${name} (${parsed.serving})`, serving: parsed.serving, kind: 'product', brand, aliases, ...parsed.nutrition });
         };
-        const purchaseOnlyKeys = new Set(['almond', 'garlicClove', 'cumin', 'broccoli', 'cauliflower', 'shiitakeMushroom', 'gingerRoot', 'lime', 'appleCiderVinegar', 'brazilNut', 'pumpkinSeed']);
+        const purchaseOnlyKeys = new Set(['almond', 'garlicClove', 'cumin', 'broccoli', 'cauliflower', 'shiitakeMushroom', 'gingerRoot', 'lime', 'appleCiderVinegar', 'brazilNut', 'pumpkinSeed', 'blackBean']);
         if (list.length === 1 && !list[0].nutrition && ing.nutrition && purchaseOnlyKeys.has(ingKey)) {
             const product = list[0];
             add(

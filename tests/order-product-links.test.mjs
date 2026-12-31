@@ -34,13 +34,15 @@ test('Dec 31 order links appear on the shopping list without changing nutrition'
     const app = await import('../src/file.js');
     const foods = app.trackerFoods();
 
-    assert.equal(foods['product:broccoli'].calories.value, 34);
+    assert.equal(foods['product:broccoli'].calories.value, 26);
     assert.equal(foods['product:almond'].calories.value, 164);
     assert.equal(foods['product:brazilNut'].selenium.value, 96);
     assert.equal(foods['product:pumpkinSeed'].calories.value, 45.0694);
-    assert.equal(foods['product:spinach:0'].calories.value, 7);
+    assert.equal(foods['product:spinach:0'].calories.value, 10.0057);
     assert.equal(foods['product:cherry:0'].calories.value, 90);
-    assert.equal(foods['recipe:blueprint-smoothie'].calories.value, 572.6975);
+    assert.equal(foods['product:lemon:0'].calories.value, 16.82);
+    assert.equal(foods['product:babyCarrot:0'].calories.value, 9.9223);
+    assert.equal(foods['product:orange:0'].calories.value, 68.6);
 
     const links = [...document.querySelectorAll('a.purchase-link')];
     const hrefs = links.map((link) => link.getAttribute('href'));
@@ -62,8 +64,13 @@ test('Dec 31 order links appear on the shopping list without changing nutrition'
     assert.equal(app.i.raspberry(1, app.u.cup).products[0].listings[0].link, 'https://www.amazon.com/dp/B0029BLMFK');
     assert.equal(app.i.raspberry(1, app.u.cup).products[0].size, 12);
     assert.equal(app.i.mandarin(1, app.u.unit).products[2].listings[0].link, 'https://www.amazon.com/dp/B07N1PCCP6');
-    assert.equal(app.i.orange(1, app.u.unit).products[1].listings[0].link, 'https://www.amazon.com/dp/B000P6L3ZU');
+    assert.equal(app.i.orange(1, app.u.unit).products[0].listings[0].link, 'https://www.amazon.com/dp/B000P6L3ZU');
+    assert.equal(app.i.lemon(1, app.u.unit).products[0].listings[0].link, 'https://www.amazon.com/dp/B001L1KRNC');
+    assert.equal(app.i.babyCarrot(1, app.u.ounce).products[0].listings[0].link, 'https://www.amazon.com/dp/B00AR0KKLM');
+    assert.equal(app.i.hempSeed(1, app.u.tbsp).products[0].listings[0].link, 'https://www.amazon.com/dp/B07MCLHNPQ');
+    assert.equal(app.i.creamySesameDressing(2, app.u.tbsp).products[0].listings[0].link, 'https://www.amazon.com/dp/B0CR56SHBK');
     assert.equal(app.i.brazilNut(1, app.u.unit).products[0].size, 6.75);
     assert.equal(app.i.pumpkinSeed(1, app.u.tbsp).products[0].listings[0].link, 'https://www.amazon.com/dp/B07GL6JLZY');
     assert.equal(app.i.lemonJuice(1, app.u.tsp).products[0].listings[0].link.includes('B001L1KRNC'), false);
+    assert.equal(app.trackerFoods()['product:shiitakeMushroom'].calories.value, 34);
 });
