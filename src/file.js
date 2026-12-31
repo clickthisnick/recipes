@@ -44,12 +44,24 @@ import {
  */
 
 const NUTRIENT_KEYS = /** @type {const} */ (['calories', 'fat', 'saturatedFat', 'transFat', 'cholesterol', 'carbs', 'sodium', 'sugar', 'protein', 'fiber']);
-/** @typedef {Record<typeof NUTRIENT_KEYS[number], number>} NutritionTotals */
+const MICRO_KEYS = /** @type {const} */ ([
+    'vitaminC', 'vitaminD', 'vitaminE', 'vitaminK1', 'vitaminK2Mk4', 'vitaminK2Mk7',
+    'thiamin', 'riboflavin', 'niacin', 'vitaminB6', 'folate', 'vitaminB12', 'biotin', 'pantothenicAcid',
+    'calcium', 'iron', 'magnesium', 'potassium', 'zinc', 'phosphorus', 'manganese', 'copper', 'iodine', 'selenium',
+    'totalOmega3', 'epa', 'dha', 'creatineMg',
+    'lycopene', 'astaxanthin', 'lutein', 'zeaxanthin',
+    'rhodiola', 'rosavins', 'ashwagandha', 'butyrate', 'akkermansia',
+    'caAkg', 'taurine', 'glycine', 'lysine', 'glucosamine', 'glutathione', 'theanine', 'hyaluronate',
+    'nicotinamideRiboside', 'broccoliSeedExtract', 'glucoraphanin', 'fisetin', 'luteolin', 'ubiquinol',
+    'lactobacillusAcidophilus', 'spermidine', 'boron', 'lithium',
+    'collagenCartilage', 'undenaturedTypeII',
+]);
+/** @typedef {Record<typeof NUTRIENT_KEYS[number], number> & Partial<Record<typeof MICRO_KEYS[number], number>>} NutritionTotals */
 
 /**
  * A nutrition label, keyed by unit name (e.g. 'cup', 'tsp'). Values are per
  * serving; servingSize is in the keyed unit.
- * @typedef {Record<string, { servings: number; servingSize: number } & NutritionTotals>} NutritionLabel
+ * @typedef {Record<string, { servings: number; servingSize: number } & Partial<NutritionTotals>>} NutritionLabel
  */
 
 /**
@@ -2284,8 +2296,14 @@ function shoppingCheckKey(ingredient) {
  * @param {(key: keyof NutritionTotals) => number} fn
  * @returns {NutritionTotals}
  */
-const mapTotals = (fn) =>
-    /** @type {NutritionTotals} */ (Object.fromEntries(NUTRIENT_KEYS.map(key => [key, fn(key)])));
+const mapTotals = (fn) => {
+    const totals = /** @type {NutritionTotals} */ (Object.fromEntries(NUTRIENT_KEYS.map(key => [key, fn(key)])));
+    for (const key of MICRO_KEYS) {
+        const value = fn(key);
+        if (value) totals[key] = value;
+    }
+    return totals;
+};
 /** @returns {NutritionTotals} */
 const emptyTotals = () => mapTotals(() => 0);
 /**
@@ -2293,13 +2311,13 @@ const emptyTotals = () => mapTotals(() => 0);
  * @param {NutritionTotals} b
  * @returns {NutritionTotals}
  */
-const addTotals   = (a, b) => mapTotals(key => a[key] + b[key]);
+const addTotals   = (a, b) => mapTotals(key => (a[key] ?? 0) + (b[key] ?? 0));
 /**
  * @param {NutritionTotals} t
  * @param {number} n
  * @returns {NutritionTotals}
  */
-const scaleTotals = (t, n) => mapTotals(key => t[key] * n);
+const scaleTotals = (t, n) => mapTotals(key => (t[key] ?? 0) * n);
 
 /**
  * @param {Ingredient} ing
@@ -2387,7 +2405,7 @@ function ingredientNutrition(ing) {
     return {
         status: 'ok',
         brand,
-        totals: mapTotals(key => (facts[key] ?? 0) * servingsUsed),
+        totals: mapTotals(key => ((/** @type {Partial<NutritionTotals>} */ (facts)[key] ?? 0) * servingsUsed)),
     };
 }
 
@@ -3243,7 +3261,8 @@ function setTrackerFoodQuantity(key, quantity) {
  * @returns {NutritionTotals}
  */
 function trackerFoodTotals(food, quantity) {
-    return {
+    /** @type {NutritionTotals} */
+    const totals = {
         calories: trackerNutrientValue(food, 'calories') * quantity,
         fat: trackerNutrientValue(food, 'total_fat') * quantity,
         saturatedFat: trackerNutrientValue(food, 'saturated_fat') * quantity,
@@ -3255,6 +3274,11 @@ function trackerFoodTotals(food, quantity) {
         protein: trackerNutrientValue(food, 'protein') * quantity,
         fiber: trackerNutrientValue(food, 'fiber') * quantity,
     };
+    for (const key of MICRO_KEYS) {
+        const value = trackerNutrientValue(food, key) * quantity;
+        if (value) totals[key] = value;
+    }
+    return totals;
 }
 
 /** @param {string} recipeId */
@@ -3486,6 +3510,10 @@ function renderNutritionScreen() {
                 h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Protein % DV' }), h('td', { text: metricLine(grand.protein, 'g', daily.protein) })),
                 h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Carbs % DV' }), h('td', { text: metricLine(grand.carbs, 'g', daily.carbs) })),
                 h('tr', {}, h('th', { attrs: { scope: 'row' }, text: 'Fat % DV' }), h('td', { text: metricLine(grand.fat, 'g', daily.fat) })),
+                ...MICRO_ROWS.flatMap(([label, key, unit]) => {
+                    const value = grand[/** @type {typeof MICRO_KEYS[number]} */ (key)] ?? 0;
+                    return value > 0 ? [h('tr', { testid: `nutrition-micro-${key}` }, h('th', { attrs: { scope: 'row' }, text: label }), h('td', { text: `${formatMacro(value)} ${unit}` }))] : [];
+                }),
             ),
         ),
         hasCostData && h('p', { class: 'nutrition-cost-note', text: `Cost $${grandCost.toFixed(2)} · $${(grandCost * 30).toFixed(2)} / 30 days` }),
@@ -6408,13 +6436,16 @@ function ingredientFactory(name, defaults = {}) {
 function scoop(calories, carbs, sodium = 0, fiber = 0) {
     return { [u.unit.name]: { servings: 30, servingSize: 1, calories, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs, sodium, sugar: 0, protein: 0, fiber } };
 }
+const LONGEVITY_MIX_MICROS = { vitaminC: 250, calcium: 400, magnesium: 150, creatineMg: 3000, caAkg: 2000, taurine: 1500, glycine: 1200, lysine: 1000, glucosamine: 750, glutathione: 250, theanine: 200, hyaluronate: 120 };
+const MICRO_UNITS = /** @type {Record<string, string>} */ ({ vitaminD: 'mcg', vitaminK1: 'mcg', vitaminK2Mk7: 'mcg', folate: 'mcg', vitaminB12: 'mcg', biotin: 'mcg', iodine: 'mcg', selenium: 'mcg' });
+const MICRO_ROWS = MICRO_KEYS.map((key) => [key.replace(/([A-Z])/g, ' $1').replace(/^./, (ch) => ch.toUpperCase()), key, MICRO_UNITS[key] || 'mg']);
 
-/** @param {string} name @param {number} [calories] @param {number} [fat] */
-function blueprintPill(name, calories = 0, fat = 0) {
+/** @param {string} name @param {number} [calories] @param {number} [fat] @param {Partial<NutritionTotals>} [micros] */
+function blueprintPill(name, calories = 0, fat = 0, micros = {}) {
     return ingredientFactory(name, {
         products: [{
             brand: 'Blueprint', variant: name, size: 60, sizeUnit: u.unit,
-            nutrition: { [u.unit.name]: { servings: 30, servingSize: 1, calories, fat, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 } },
+            nutrition: { [u.unit.name]: { servings: 30, servingSize: 1, calories, fat, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0, ...micros } },
         }],
     });
 }
@@ -7264,7 +7295,7 @@ export const i = {
             brand: 'Blueprint', variant: 'Chocolate (30 servings)', listings: [{ store: stores.amazon, price: 94, link: 'https://www.amazon.com/Blueprint-Bryan-Johnson-Longevity-Protein/dp/B0DNGJRLQF' }],
             size: 30, sizeUnit: u.unit,
             nutrition: {
-                [u.unit.name]: { servings: 1, servingSize: 1, calories: 200, fat: 5, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 13, sodium: 200, sugar: 0, protein: 26, fiber: 1 },
+                [u.unit.name]: { servings: 1, servingSize: 1, calories: 200, fat: 5, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 13, sodium: 200, sugar: 0, protein: 26, fiber: 1, calcium: 180, iron: 7.3, potassium: 190, thiamin: 0.02, niacin: 0.2, phosphorus: 420, magnesium: 45, zinc: 0.7, copper: 0.02, manganese: 0.25 },
             },
         }],
     }),
@@ -7274,7 +7305,7 @@ export const i = {
             brand: 'Blueprint', variant: 'Macadamia + Walnut + Blueberry', listings: [{ store: stores.amazon, price: 37, discount: { subscribeAndSave10: true }, link: 'https://www.amazon.com/Blueprint-Bryan-Johnson-Blueberry-Nut/dp/B0D3FZ29RJ' }], size: 30, sizeUnit: u.unit,
             nutrition: {
                 // Per 1 scoop (15g), 30 servings per container
-                [u.unit.name]: { servings: 30, servingSize: 1, calories: 70, fat: 4.5, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 8, sodium: 0, sugar: 5, protein: 1, fiber: 2 },
+                [u.unit.name]: { servings: 30, servingSize: 1, calories: 70, fat: 4.5, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 8, sodium: 0, sugar: 5, protein: 1, fiber: 2, calcium: 10, iron: 0.6, potassium: 90 },
             },
         }],
     }),
@@ -7282,10 +7313,10 @@ export const i = {
     longevityMix: ingredientFactory('Longevity Mix', {
         products: [{
             brand: 'Blueprint', variant: 'Blood Orange', listings: [{ store: stores.amazon, price: 49, link: 'https://www.amazon.com/dp/B0D3GBRNSX', discount: { subscribeAndSave10: true } }], size: 30, sizeUnit: u.unit,
-            nutrition: scoop(10, 3),
+            nutrition: { unit: { ...scoop(10, 3).unit, ...LONGEVITY_MIX_MICROS } },
         }, {
             brand: 'Blueprint', variant: 'Raspberry',
-            nutrition: scoop(10, 0),
+            nutrition: { unit: { ...scoop(10, 0).unit, ...LONGEVITY_MIX_MICROS } },
         }],
     }),
 
@@ -7294,7 +7325,7 @@ export const i = {
             brand: 'Blueprint', variant: 'Hydrolyzed Type I, II & III (30 servings)', listings: [{ store: stores.amazon, price: 45, link: 'https://www.amazon.com/dp/B0DV1PQDWH', discount: { subscribeAndSave10: true } }], size: 30, sizeUnit: u.unit,
         }],
         nutrition: {
-            [u.unit.name]: { servings: 30, servingSize: 1, calories: 80, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 20, fiber: 0 },
+            [u.unit.name]: { servings: 30, servingSize: 1, calories: 80, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 20, fiber: 0, collagenCartilage: 40, undenaturedTypeII: 10 },
         },
     }),
 
@@ -7303,7 +7334,7 @@ export const i = {
             brand: 'Blueprint', variant: 'Unflavored (100 servings)', listings: [{ store: stores.amazon, price: 40, link: 'https://www.amazon.com/dp/B0DQLW13S2', discount: { subscribeAndSave10: true } }], size: 100, sizeUnit: u.unit,
         }],
         nutrition: {
-            [u.unit.name]: { servings: 100, servingSize: 1, calories: 0, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
+            [u.unit.name]: { servings: 100, servingSize: 1, calories: 0, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0, creatineMg: 5000 },
         },
     }),
 
@@ -8794,11 +8825,38 @@ export const i = {
         },
     }),
 
-    essentialCapsules: blueprintPill('Essential Capsules'),
-    advancedAntioxidants: blueprintPill('Advanced Antioxidants'),
-    omega3: blueprintPill('Omega-3', 6, 0.675),
-    ashwagandhaRhodiola: blueprintPill('Ashwagandha + Rhodiola'),
-    essentialMicrobiome: blueprintPill('Essential Microbiome'),
+    // Label serving is 2 capsules; stored per 1 capsule so 2 units equal the Supplement Facts.
+    essentialCapsules: blueprintPill('Essential Capsules', 0, 0, { vitaminD: 25, vitaminE: 33.5, thiamin: 0.55, riboflavin: 0.7, niacin: 7.5, vitaminB6: 0.7, folate: 100, vitaminB12: 62.5, biotin: 25, pantothenicAcid: 3, calcium: 25, iodine: 100, zinc: 7.5, selenium: 14, manganese: 0.5, nicotinamideRiboside: 150, broccoliSeedExtract: 100, glucoraphanin: 10, fisetin: 50, luteolin: 50, ubiquinol: 25, lactobacillusAcidophilus: 10, spermidine: 5, boron: 1.5, lithium: 0.5 }),
+    advancedAntioxidants: blueprintPill('Advanced Antioxidants', 0, 0, { vitaminK1: 1500, lycopene: 15, astaxanthin: 12, lutein: 10, vitaminK2Mk4: 5, zeaxanthin: 2, vitaminK2Mk7: 600 }),
+    // Label serving is 2 capsules; stored per 1 capsule.
+    omega3: blueprintPill('Omega-3', 6, 0.675, { totalOmega3: 400, epa: 200, dha: 200 }),
+    ashwagandhaRhodiola: blueprintPill('Ashwagandha + Rhodiola', 0, 0, { rhodiola: 300, rosavins: 9, ashwagandha: 120 }),
+    essentialMicrobiome: blueprintPill('Essential Microbiome', 0, 0, { butyrate: 300, akkermansia: 50 }),
+
+    // USDA FDC 170379, Broccoli, raw, per 100 g.
+    broccoli: ingredientFactory('Broccoli', {
+        nutrition: { [u.gram.name]: { servings: 1, servingSize: 100, calories: 34, fat: 0.37, saturatedFat: 0.114, transFat: 0, cholesterol: 0, carbs: 6.64, sodium: 33, sugar: 1.7, protein: 2.82, fiber: 2.6 } },
+    }),
+    // USDA FDC 169986, Cauliflower, raw, per 100 g.
+    cauliflower: ingredientFactory('Cauliflower', {
+        nutrition: { [u.gram.name]: { servings: 1, servingSize: 100, calories: 25, fat: 0.28, saturatedFat: 0.13, transFat: 0, cholesterol: 0, carbs: 4.97, sodium: 30, sugar: 1.91, protein: 1.92, fiber: 2 } },
+    }),
+    // USDA FDC 169242, Mushrooms, shiitake, raw, per 100 g. Saturated fat and cholesterol are not reported.
+    shiitakeMushroom: ingredientFactory('Shiitake Mushroom', {
+        nutrition: { [u.gram.name]: { servings: 1, servingSize: 100, calories: 34, fat: 0.49, transFat: 0, carbs: 6.79, sodium: 9, sugar: 2.38, protein: 2.24, fiber: 2.5 } },
+    }),
+    // USDA FDC 169231, Ginger root, raw, per 100 g.
+    gingerRoot: ingredientFactory('Ginger Root', {
+        nutrition: { [u.gram.name]: { servings: 1, servingSize: 100, calories: 80, fat: 0.75, saturatedFat: 0.203, transFat: 0, cholesterol: 0, carbs: 17.8, sodium: 13, sugar: 1.7, protein: 1.82, fiber: 2 } },
+    }),
+    // USDA FDC 168155, Limes, raw. 1 fruit (2" dia) = 67 g.
+    lime: ingredientFactory('Lime', {
+        nutrition: { [u.unit.name]: { servings: 1, servingSize: 1, calories: 20.1, fat: 0.134, saturatedFat: 0.01474, transFat: 0, cholesterol: 0, carbs: 7.035, sodium: 1.34, sugar: 1.1323, protein: 0.469, fiber: 1.876 } },
+    }),
+    // USDA FDC 173469, Vinegar, cider. 1 tbsp = 14.9 g.
+    appleCiderVinegar: ingredientFactory('Apple Cider Vinegar', {
+        nutrition: { [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 3.129, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0.13857, sodium: 0.745, sugar: 0.0596, protein: 0, fiber: 0 } },
+    }),
 
 };
 
@@ -9911,6 +9969,41 @@ registerGroup('Blueprint', [
     withPlan(createRecipe('protein-nutmix-oliveoil-super-shrooms', 'Blueprint (Nutty Pudding) - Protein, Nut Mix, Olive Oil & Super Shrooms', nuttyPudding(true)), { planMinutes: 5 }),
     withPlan(createRecipe('blueprint-longevity-drink', 'Blueprint Longevity Drink (Blood Orange Longevity Mix)', longevityDrink('Blood Orange')), { planMinutes: 3 }),
     withPlan(createRecipe('blueprint-longevity-drink-raspberry', 'Blueprint Longevity Drink (Raspberry Longevity Mix)', longevityDrink('Raspberry')), { planMinutes: 3 }),
+    withPlan(createRecipe('super-veggie', 'Super Veggie', (() => {
+        /** @type {Step[]} */
+        const steps = [];
+        /** @param {...Step} newSteps */
+        const s = (...newSteps) => steps.push(...newSteps);
+        const LENTILS = i.blackLentils(45, u.gram);
+        const BROCCOLI = i.broccoli(250, u.gram);
+        const CAULIFLOWER = i.cauliflower(150, u.gram);
+        const MUSHROOMS = i.shiitakeMushroom(50, u.gram);
+        const GARLIC = i.garlicClove(1, u.unit);
+        const GINGER = i.gingerRoot(3, u.gram);
+        const LIME = i.lime(1, u.unit);
+        const CUMIN = i.cumin(1, u.tbsp);
+        const VINEGAR = i.appleCiderVinegar(1, u.tbsp);
+        const HEMP = i.hempSeed(1, u.tbsp);
+        const OIL = i.oliveOil(1, u.tbsp);
+        const vegPot = e.pot('vegetable pot');
+        const lentilPot = e.pot('lentil pot');
+        const mixer = e.bulletMixer();
+        const colander = e.colander();
+        s(info('Bryan Johnson Super Veggie, 1 serving. https://blueprint.bryanjohnson.com/blogs/news/how-to-make-my-anti-aging-lunch-live-to-120. 45 g dry black lentils (~150 g cooked). Shiitake or maitake; nutrition uses shiitake.'));
+        s(instruction(`Weigh ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, ${formatIngredient(MUSHROOMS)}, ${formatIngredient(GINGER)}, and ${formatIngredient(GARLIC)}`, { ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
+        s(vegPot.add([BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC], 'place in boiling water; steaming is also acceptable'));
+        s(Timer.set(9, 'm', 'Boil until tender (7-9 min)', { equipment: [vegPot.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
+        s(instruction(`Drain ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, ${formatIngredient(MUSHROOMS)}, ${formatIngredient(GINGER)}, and ${formatIngredient(GARLIC)}, and keep some of the cooking liquid for thinning`, { equipment: [vegPot.name, colander.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
+        s(instruction(`Bring a medium saucepan to a boil, then add ${formatIngredient(LENTILS)}`, { equipment: [lentilPot.name], ingredients: [LENTILS] }));
+        s(Timer.set(20, 'm', 'Reduce heat to low and cook uncovered until al dente (18-20 min)', { equipment: [lentilPot.name], ingredients: [LENTILS] }));
+        s(instruction(`Drain ${formatIngredient(LENTILS)} in a colander and rinse under a cold tap`, { equipment: [lentilPot.name, colander.name], ingredients: [LENTILS] }));
+        s(mixer.add([CUMIN, VINEGAR, LIME, LENTILS, BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC], 'puree or keep whole'));
+        s(mixer.mix('super veggie'));
+        s(instruction(`Puree ${formatIngredient(mixer.result)} until it becomes a thick puree. If needed, add some of the reserved cooking liquid to thin the texture. The vegetables can also be served whole`, { equipment: [mixer.name], ingredients: [mixer.result] }));
+        s(instruction(`Top with ${formatIngredient(HEMP)}`, { ingredients: [HEMP] }));
+        s(instruction(`Drizzle ${formatIngredient(OIL)} after cooking`, { ingredients: [OIL] }));
+        return steps;
+    })()), { planMinutes: 25, portable: false }),
 ]);
 
 /**
@@ -10201,17 +10294,23 @@ registerBundle({
     recipeIds: Array(5).fill(DAILY_BLUEPRINT_RECIPE_IDS).flat(),
 });
 
-/** @param {NutritionTotals | NutritionLabel[string] | Record<string, number> | undefined} src */
+/** @param {Record<string, unknown> | undefined} src */
 function trackerNutrients(src) {
     if (!src || !Number.isFinite(Number(src.calories))) return null;
     const n = (/** @type {unknown} */ value, /** @type {string} */ unit) => ({ value: Number.isFinite(Number(value)) ? Number(value) : 0, unit });
     const fat = 'fat' in src ? src.fat : src.total_fat;
     const sat = 'saturatedFat' in src ? src.saturatedFat : src.saturated_fat;
-    return {
+    /** @type {Record<string, { value: number, unit: string }>} */
+    const nutrition = {
         calories: n(src.calories, 'cal'), protein: n(src.protein, 'g'), carbs: n(src.carbs, 'g'),
         total_fat: n(fat, 'g'), saturated_fat: n(sat, 'g'), fiber: n(src.fiber, 'g'),
         sugar: n(src.sugar, 'g'), sodium: n(src.sodium, 'mg'),
     };
+    for (const [, key, unit] of MICRO_ROWS) {
+        const value = Number(/** @type {Record<string, unknown>} */ (src)[key]);
+        if (value) nutrition[key] = n(value, unit);
+    }
+    return nutrition;
 }
 
 /** @param {NutritionLabel | undefined} label */
@@ -10225,11 +10324,11 @@ function trackerFactsFromLabel(label) {
 /** @param {number} c @param {number} p @param {number} cb @param {number} f @param {number} sf @param {number} fi @param {number} s @param {number} so */
 const nStaple = (c, p, cb, f, sf, fi, s, so) => ({ calories: c, protein: p, carbs: cb, fat: f, saturatedFat: sf, fiber: fi, sugar: s, sodium: so });
 const TRACKER_STAPLE_PARTS = {
-    Blueprint_Bananna_Protein: nStaple(270, 27, 24, 9, 4.5, 7, 7, 160),
+    Blueprint_Vanilla_Metabolic_Protein: { ...nStaple(290, 30, 25, 9, 4.5, 8, 6, 190), vitaminD: 7.4, calcium: 110, iron: 10.2, potassium: 100, phosphorus: 840, magnesium: 275, manganese: 1.65 },
     '4_Kalamata_Olives': nStaple(45, 0, 0, 4.5, 0.5, 0, 0, 190),
     Blueprint_Cocoa: nStaple(15, 1, 3, 0.5, 0, 1, 0, 0),
-    Blueprint_Blueberry_Nut_Mix: nStaple(70, 1, 8, 4.5, 0.5, 2, 5, 0),
-    Blueprint_Longevity_Protein: nStaple(200, 26, 12, 6, 1, 3, 0, 190),
+    Blueprint_Blueberry_Nut_Mix: { ...nStaple(70, 1, 8, 4.5, 0.5, 2, 5, 0), calcium: 10, iron: 0.6, potassium: 90 },
+    Blueprint_Longevity_Protein: { ...nStaple(200, 26, 12, 6, 1, 3, 0, 190), calcium: 180, iron: 7.3, potassium: 190, thiamin: 0.02, niacin: 0.2, phosphorus: 420, magnesium: 45, zinc: 0.7, copper: 0.02, manganese: 0.25 },
     Blueprint_Macadamia_Puree: nStaple(190, 2, 3, 20, 3.5, 2, 1, 25),
     Blueprint_Olive_Oil_Tbsp: nStaple(120, 0, 0, 14, 2, 0, 0, 0),
     Blueprint_Longevity_Vitamin_Mix: nStaple(110, 20, 3, 0, 0, 0, 0, 0),
@@ -10239,11 +10338,12 @@ const TRACKER_STAPLE_PARTS = {
 };
 /** @param {{ key: string, quantity: number }[]} parts */
 function stapleFromParts(parts) {
+    /** @type {Record<string, number>} */
     const totals = { calories: 0, protein: 0, carbs: 0, fat: 0, saturatedFat: 0, fiber: 0, sugar: 0, sodium: 0 };
     for (const { key, quantity } of parts) {
         const part = TRACKER_STAPLE_PARTS[/** @type {keyof typeof TRACKER_STAPLE_PARTS} */ (key)];
         if (!part) continue;
-        for (const nutrient of Object.keys(totals)) totals[/** @type {keyof typeof totals} */ (nutrient)] += (part[/** @type {keyof typeof part} */ (nutrient)] || 0) * quantity;
+        for (const nutrient of Object.keys(part)) totals[nutrient] = (totals[nutrient] || 0) + (part[/** @type {keyof typeof part} */ (nutrient)] || 0) * quantity;
     }
     return totals;
 }
@@ -10252,7 +10352,7 @@ const TRACKER_STAPLES = [
     { key: 'bp_longevity_protein', name: 'Blueprint Longevity Protein (legacy mix)', serving: '1 bowl', aliases: ['blueprint protein'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }, { key: 'Blueprint_Macadamia_Puree', quantity: 1 }]) },
     { key: 'bp_longevity_protein_without_macadamia', name: 'Blueprint Longevity Protein (No Macadamia)', serving: '1 bowl', aliases: ['protein no macadamia'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }]) },
     { key: 'avocado_with_olives', name: 'Medium Avocado + 4 Kalamata Olives', serving: '1 plate', aliases: ['avocado olives', 'kalamata'], nutrition: stapleFromParts([{ key: 'medium_avocado', quantity: 1 }, { key: '4_Kalamata_Olives', quantity: 1 }]) },
-    { key: 'blueprint_bananna_protein', name: 'Blueprint Banana Protein (With Water)', serving: '1 shake', aliases: ['banana protein', 'bananna', 'blueprint banana protein'], nutrition: stapleFromParts([{ key: 'Blueprint_Bananna_Protein', quantity: 1 }]) },
+    { key: 'blueprint_vanilla_metabolic_protein', name: 'Blueprint Vanilla Metabolic Protein (With Water)', serving: '1 shake', aliases: ['vanilla protein', 'blueprint vanilla protein', 'blueprint_bananna_protein'], nutrition: stapleFromParts([{ key: 'Blueprint_Vanilla_Metabolic_Protein', quantity: 1 }]) },
     { key: 'grams_65_black_lentils_dry', name: '365 Organic Black Lentils (65g dry)', serving: '65 g dry', aliases: ['black lentils dry', '365 lentils'], nutrition: nStaple(260, 20, 45, 2, 0, 14, 0, 0) },
     { key: 'psyillium_husks', name: 'Whole Foods Organic Psyllium Husks', serving: '1 tbsp', aliases: ['psyllium husks', 'psyillium'], nutrition: nStaple(20, 0, 8, 0, 0, 7, 0, 0) },
     { key: 'custom_sweet_grens_super_green_goddess', name: 'Sweetgreen Super Green Goddess with Olive Oil', serving: '1 salad', aliases: ['sweetgreen', 'green goddess', 'sweet_grens'], nutrition: nStaple(415, 11, 35, 26, 0, 0, 0, 0) },
