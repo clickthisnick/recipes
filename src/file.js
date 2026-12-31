@@ -8927,13 +8927,13 @@ const blueprintSmoothie = withPlan(createRecipe('blueprint-smoothie', 'Blueprint
         s(prepOnly(`Slice ${formatIngredient(BANANA)}`, {
             ingredients: [BANANA], equipment: [knife.name, board.name],
         }));
-        s(prepOnly(`Pat ${formatIngredient(KALE)}, ${formatIngredient(SPINACH)}, and ${formatIngredient(CELERY)} dry`, {
-            ingredients: [KALE, SPINACH, CELERY],
+        s(prepOnly(`Pat ${formatIngredient(CELERY)} dry. Use frozen ${formatIngredient(KALE)} and frozen ${formatIngredient(SPINACH)}`, {
+            ingredients: [CELERY, KALE, SPINACH],
         }));
         s(prepOnly(`Chop ${formatIngredient(CELERY)} into about ½-inch pieces`, {
             ingredients: [CELERY], equipment: [knife.name, board.name],
         }));
-        s(prepOnly(`For batch prep, freeze ${formatIngredient(BANANA)}, ${formatIngredient(CHERRY)}, ${formatIngredient(BERRY_BLEND)}, ${formatIngredient(KALE)}, ${formatIngredient(SPINACH)}, and ${formatIngredient(CELERY)} loose, or blend now and freeze in jars`, {
+        s(prepOnly(`For batch prep, freeze ${formatIngredient(BANANA)} and ${formatIngredient(CELERY)} loose, and keep ${formatIngredient(CHERRY)}, ${formatIngredient(BERRY_BLEND)}, ${formatIngredient(KALE)}, and ${formatIngredient(SPINACH)} frozen, or blend now and freeze in jars`, {
             ingredients: [BANANA, CHERRY, BERRY_BLEND, KALE, SPINACH, CELERY],
         }));
 
@@ -9562,11 +9562,11 @@ registerGroup('Dinner', [
         const microwave = e.microwave();
 
         s(Timer.set(80, 's', 'If eating right away and edamame is frozen: microwave edamame', { equipment: [microwave.name], ingredients: [EDAMAME] }));
-        s(prep('Peel and shred carrots', { ingredients: [CARROTS] }));
+        s(prep('Peel and shred whole carrots', { ingredients: [CARROTS] }));
         s(prep('Shred cabbage (can be done the day before)', { ingredients: [CABBAGE] }));
 
         const addProduce = saladBowl.add([
-            [CARROTS,                 'shredded'],
+            [CARROTS,                 'whole, shredded'],
             [CABBAGE,                 'shredded'],
             [i.greenOnion(2, u.unit), 'chopped'],
             EDAMAME,
