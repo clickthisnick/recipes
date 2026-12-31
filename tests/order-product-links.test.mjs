@@ -36,7 +36,7 @@ test('Dec 31 order links appear on the shopping list without changing nutrition'
 
     assert.equal(foods['product:broccoli'].calories.value, 26);
     assert.equal(foods['product:almond'].calories.value, 164);
-    assert.equal(foods['product:brazilNut'].selenium.value, 96);
+    assert.equal(foods['product:brazilNut:0'].selenium.value, 96);
     assert.equal(foods['product:pumpkinSeed'].calories.value, 45.0694);
     assert.equal(foods['product:spinach:0'].calories.value, 10.0057);
     assert.equal(foods['product:cherry:0'].calories.value, 90);

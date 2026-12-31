@@ -62,6 +62,8 @@ test('ingredient text covers unnamed units and counted items', () => {
     assert.equal(formatIngredient({ name: 'Egg', quantity: 2, unit: u.unit }), '2 Eggs');
     assert.equal(formatIngredient({ name: 'Egg', quantity: 1, unit: u.unit }), '1 Egg');
     assert.equal(formatIngredient({ name: 'Cherry', quantity: 3, unit: u.unit }), '3 Cherries');
+    assert.equal(formatIngredient({ name: 'Spinach', quantity: 85 / 3, unit: u.gram }), '28.33 g Spinach');
+    assert.equal(formatIngredient({ name: 'Kale', quantity: 31.875, unit: u.gram }), '31.88 g Kale');
     assert.equal(
         formatIngredient({ name: 'Chicken Thighs (Boneless Skinless)', quantity: 2, unit: u.unit }),
         '2 Chicken Thighs (Boneless Skinless)',
