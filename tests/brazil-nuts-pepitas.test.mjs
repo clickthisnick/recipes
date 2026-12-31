@@ -7,7 +7,7 @@ test('Brazil nuts and pepitas expose USDA macros and micronutrients', async () =
     const app = await import('../src/file.js');
     const foods = app.trackerFoods();
 
-    const nut = foods['product:brazilNut'];
+    const nut = foods['product:brazilNut:0'];
     assert.equal(nut.calories.value, 32.95);
     assert.equal(nut.protein.value, 0.715);
     assert.equal(nut.selenium.value, 96);
@@ -25,7 +25,8 @@ test('Brazil nuts and pepitas expose USDA macros and micronutrients', async () =
     search.value = 'brazil nuts';
     search.dispatchEvent(new window.Event('input', { bubbles: true }));
     const addNut = document.querySelector('[data-testid="tracker-add-brazilNut"]')
-        || document.querySelector('[data-testid="tracker-add-product:brazilNut"]');
+        || document.querySelector('[data-testid="tracker-add-product:brazilNut"]')
+        || document.querySelector('[data-testid="tracker-add-product:brazilNut:0"]');
     assert.ok(addNut, 'brazil nut add button');
     addNut.click();
     const advanced = document.querySelector('[data-testid="nutrition-advanced"]');

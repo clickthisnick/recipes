@@ -100,6 +100,7 @@ export function subscribeAndSavePercent(discount) {
  * @property {string} [store]
  * @property {string} [link]
  * @property {number} [price]
+ * @property {boolean} [subscribeAndSave] True when `price` is already the Subscribe & Save price.
  * @property {Discount} [discount]
  */
 
@@ -135,6 +136,29 @@ export function cheapestListing(product) {
         if (cheapest === undefined || cheapest.price === undefined || listing.price < cheapest.price) return listing;
         return cheapest;
     }, /** @type {Listing | undefined} */ (undefined));
+}
+
+/**
+ * Lowest price per package unit across every product and listing.
+ * A tie keeps the earlier product and listing, so Whole Foods stays preferred
+ * when Subscribe & Save is not actually cheaper.
+ * @param {Ingredient} ing
+ * @returns {{ product: Product, listing: Listing } | undefined}
+ */
+function preferredPurchase(ing) {
+    /** @type {{ product: Product, listing: Listing, unit: number } | undefined} */
+    let best;
+    for (const product of ing.products ?? []) {
+        for (const listing of product.listings ?? []) {
+            if (listing.price === undefined || product.size === undefined || !(product.size > 0)) continue;
+            const unit = listing.price / product.size;
+            if (!best || unit < best.unit) best = { product, listing, unit };
+        }
+    }
+    if (best) return { product: best.product, listing: best.listing };
+    const product = selectedProduct(ing);
+    const listing = product ? cheapestListing(product) : undefined;
+    return product && listing ? { product, listing } : undefined;
 }
 
 /**
@@ -522,9 +546,15 @@ function pluralizeWord(word) {
 
 /**
  * @param {number} quantity
+ * @param {Unit} [unit]
  * @returns {string}
  */
-function formatQuantity(quantity) {
+function formatQuantity(quantity, unit) {
+    // Scale weights stay decimal. 28.33 g would otherwise render as 28⅓ g.
+    if (unit?.name === u.gram.name) {
+        const rounded = Math.round((quantity + Number.EPSILON) * 100) / 100;
+        return String(rounded);
+    }
     /** @type {Record<number, string>} */
     const fractions = {
         0.125: '⅛', 0.167: '⅙', 0.25: '¼', 0.333: '⅓', 0.5: '½', 0.667: '⅔', 0.75: '¾',
@@ -549,11 +579,11 @@ export function formatIngredient(ingredient) {
     const { quantity, unit, name } = ingredient;
     if (!unit || !unit.name) return name;
     const amount = quantity ?? 0;
-    if (unit.name === 'unit') return `${formatQuantity(amount)} ${pluralize(name, amount)}`;
+    if (unit.name === 'unit') return `${formatQuantity(amount, unit)} ${pluralize(name, amount)}`;
     // Abbreviations with no explicit plural (tsp, tbsp) stay as written.
     // "2 tbsps" and "½ tsps" were display bugs, not recipe wording.
     const unitText = Math.abs(amount) <= 1 ? unit.name : (unit.plural || unit.name);
-    return `${formatQuantity(amount)} ${unitText} ${name}`;
+    return `${formatQuantity(amount, unit)} ${unitText} ${name}`;
 }
 
 /**
@@ -566,7 +596,7 @@ export function formatIngredient(ingredient) {
 function formatQuantityUnit(quantity, unit) {
     if (!unit || !unit.name) return formatQuantity(quantity);
     const unitText = Math.abs(quantity) <= 1 ? unit.name : (unit.plural || unit.name);
-    return `${formatQuantity(quantity)} ${unitText}`;
+    return `${formatQuantity(quantity, unit)} ${unitText}`;
 }
 
 // STEP FACTORIES
@@ -2415,9 +2445,10 @@ function ingredientNutrition(ing) {
  * @returns {CostResult}
  */
 function ingredientCost(ing) {
-    const product = selectedProduct(ing);
+    const preferred = preferredPurchase(ing);
+    const product = preferred?.product;
     if (!product) return { status: 'missing' };
-    const listing = cheapestListing(product);
+    const listing = preferred?.listing;
     if (!listing || listing.price === undefined || product.size === undefined || !product.sizeUnit) {
         return { status: 'missing' };
     }
@@ -3025,7 +3056,7 @@ function renderShoppingScreen(keepChecks = false) {
         const panel = h('div', { class: shoppingChecked.has(checkKey) ? 'panel shopping-item completed' : 'panel shopping-item' }, h('span', { text: formatIngredient(ingredient) }));
 
         const required    = ingredient.quantity ?? 0;
-        const product      = selectedProduct(ingredient);
+        const product      = preferredPurchase(ingredient)?.product ?? selectedProduct(ingredient);
         // Track "have" in whole packages by default - size/sizeUnit already describe
         // one real container for almost every product. Bulk items (cabbage sold loose
         // per lb) opt out via `bulk`, falling back to entering the recipe unit directly
@@ -3094,8 +3125,9 @@ function renderShoppingScreen(keepChecks = false) {
         const products = ingredient.products ?? [];
         const pairs = products.flatMap((product) => (product.listings ?? []).map((listing) => ({ product, listing })));
         if (pairs.length > 0) {
-            const chosenProduct = selectedProduct(ingredient);
-            const chosenListing = chosenProduct ? cheapestListing(chosenProduct) : undefined;
+            const preferred = preferredPurchase(ingredient);
+            const chosenProduct = preferred?.product;
+            const chosenListing = preferred?.listing;
             /**
              * @param {number | undefined} price
              * @param {number | undefined} size
@@ -3108,7 +3140,7 @@ function renderShoppingScreen(keepChecks = false) {
                 const isChosen = product === chosenProduct && listing === chosenListing;
                 const unitName = product.sizeUnit?.name ?? 'unit';
                 const brandVariant = uniqueFoodName([product.brand, product.variant]);
-                const where   = listing.store ? ` · ${listing.store}` : '';
+                const where   = listing.subscribeAndSave ? ' · Subscribe & Save' : (listing.store ? ` · ${listing.store}` : '');
                 const pkg     = listing.price !== undefined && product.size !== undefined
                     ? ` - $${listing.price} / ${product.size} ${product.sizeUnit?.name ?? ''}`.trimEnd()
                     : '';
@@ -6929,7 +6961,10 @@ export const i = {
     almond: ingredientFactory('Almonds', {
         products: [{
             brand: '365', variant: 'Whole Raw Almonds (16 oz)', size: 16, sizeUnit: u.ounce,
-            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074VDBQNL' }],
+            listings: [
+                { store: stores.wholeFoods, price: 7.90, link: 'https://www.amazon.com/dp/B074VDBQNL' },
+                { store: stores.amazon, price: 7.50, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B074VDBQNL' },
+            ],
         }],
         nutrition: {
             // USDA FDC 170567, Nuts, almonds. 1 oz (23 whole kernels) = 28.3495 g. Folate is DFE.
@@ -6989,7 +7024,10 @@ export const i = {
     blackBean: ingredientFactory('Black Beans', {
         products: [{
             brand: '365', variant: 'Organic Black Beans (15 oz)', size: 15, sizeUnit: u.ounce, organic: true, packageUnit: u.can,
-            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H6QVKY' }],
+            listings: [{ store: stores.wholeFoods, price: 1.39, link: 'https://www.amazon.com/dp/B074H6QVKY' }],
+        }, {
+            brand: '365', variant: 'Organic Unsalted Black Beans (13.4 oz)', size: 13.4, sizeUnit: u.ounce, organic: true, packageUnit: u.can,
+            listings: [{ store: stores.amazon, price: 1.31, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B074H55M1H' }],
         }],
         nutrition: {
             // USDA FDC 175238, Beans, black, mature seeds, canned, low sodium. 1 cup = 240 g. Folate is DFE.
@@ -7002,7 +7040,10 @@ export const i = {
             [u.cup.name]: { to: u.ounce, factor: 13.4 / 1.5 },  // 13.4 oz per ~1.5 cups (3 × ½ cup servings)
         },
         products: [{
-            brand: '365', variant: 'Organic Unsalted (13.4 oz)', listings: [{ store: stores.wholeFoods, price: 1.59, link: 'https://www.amazon.com/dp/B074H5SRPW' }], size: 13.4, sizeUnit: u.ounce, packageUnit: u.can,
+            brand: '365', variant: 'Organic Unsalted (13.4 oz)', listings: [
+                { store: stores.wholeFoods, price: 1.38, link: 'https://www.amazon.com/dp/B074H5SRPW' },
+                { store: stores.amazon, price: 1.31, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B074H5SRPW' },
+            ], size: 13.4, sizeUnit: u.ounce, packageUnit: u.can,
         }],
         nutrition: {
             // USDA FDC 173801, Chickpeas, canned, drained, rinsed in tap water. 1 cup = 152 g. Folate is DFE. Choline is not reported.
@@ -7015,7 +7056,10 @@ export const i = {
             [u.cup.name]: { to: u.ounce, factor: 13.4 / 1.5 },  // 13.4 oz per 1.5 cups (3 × ½ cup servings)
         },
         products: [{
-            brand: '365', variant: 'Organic Unsalted (13.4 oz)', listings: [{ store: stores.wholeFoods, price: 1.59, link: 'https://www.amazon.com/dp/B074H5J2V7' }], size: 13.4, sizeUnit: u.ounce, packageUnit: u.can,
+            brand: '365', variant: 'Organic Unsalted (13.4 oz)',             listings: [{ store: stores.wholeFoods, price: 1.59, link: 'https://www.amazon.com/dp/B074H5J2V7' }], size: 13.4, sizeUnit: u.ounce, packageUnit: u.can,
+        }, {
+            // Subscribe & Save option is the salted can. Nutrition stays on the unsalted beans.
+            brand: '365', variant: 'Organic Cannellini, sea salt (15.5 oz)', listings: [{ store: stores.amazon, price: 1.42, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B074H54XM2' }], size: 15.5, sizeUnit: u.ounce, packageUnit: u.can,
         }],
         nutrition: {
             [u.cup.name]: { servings: 1, servingSize: 1, calories: 180, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 32, sodium: 10, sugar: 2, protein: 12, fiber: 12 },
@@ -7028,6 +7072,12 @@ export const i = {
             brand: 'Milkadamia', variant: 'Unsweetened', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B01JZ0BY8C', price: 6.19 }], size: 32, sizeUnit: u.fluidOunce,
             nutrition: {
                 // Label, 8 fl oz (240 ml): 40 kcal, 3.5 g fat, 0.5 g saturated fat, 100 mg sodium, 0.99 g carbs, 0 g fiber, 0 g sugar, 1 g protein, 390 mg calcium, 0.1 mg iron.
+                [u.cup.name]: { servings: 4, servingSize: 1, calories: 40, fat: 3.5, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 0.99, sodium: 100, sugar: 0, protein: 1, fiber: 0, calcium: 390, iron: 0.1 },
+            },
+        }, {
+            brand: 'Milkadamia', variant: 'Unsweetened 6-pack, 32 oz each', listings: [{ store: stores.amazon, link: 'https://www.amazon.com/dp/B01JZ0BY8C', price: 29.34, subscribeAndSave: true }], size: 192, sizeUnit: u.fluidOunce,
+            nutrition: {
+                // Same label as the 32 oz carton.
                 [u.cup.name]: { servings: 4, servingSize: 1, calories: 40, fat: 3.5, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 0.99, sodium: 100, sugar: 0, protein: 1, fiber: 0, calcium: 390, iron: 0.1 },
             },
         }],
@@ -7059,6 +7109,16 @@ export const i = {
 
     cocoaNibs: ingredientFactory('Cocoa Nibs', {
         products: [{
+            // Viva label, 3 tbsp (30 g): 190 kcal, 16 g fat, 9 g sat fat, 5 mg sodium, 9 g carbs, 8 g fiber, 1 g sugar, 4 g protein. 3 tbsp = 9 tsp.
+            brand: 'Viva Naturals', variant: 'Organic Cacao Nibs (16 oz)', size: 16, sizeUnit: u.ounce, organic: true,
+            listings: [
+                { store: stores.amazon, price: 20.99, link: 'https://www.amazon.com/dp/B00MGW81YM' },
+                { store: stores.amazon, price: 18.89, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B00MGW81YM' },
+            ],
+            nutrition: {
+                [u.tsp.name]: { servings: 1, servingSize: 1, calories: 190 / 9, fat: 16 / 9, saturatedFat: 1, transFat: 0, cholesterol: 0, carbs: 1, sodium: 5 / 9, sugar: 1 / 9, protein: 4 / 9, fiber: 8 / 9 },
+            },
+        }, {
             brand: 'Navitas', variant: 'Organics Cacao Nibs (8 oz)', size: 8, sizeUnit: u.ounce,
             listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B000OQ4A3S' }],
             nutrition: {
@@ -7070,7 +7130,10 @@ export const i = {
     chiaSeed: ingredientFactory('Chia Seed', {
         products: [{
             brand: '365', variant: 'Organic Black Chia (15 oz)', size: 15, sizeUnit: u.ounce, organic: true,
-            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074HJF6KM' }],
+            listings: [
+                { store: stores.wholeFoods, price: 9.49, link: 'https://www.amazon.com/dp/B074HJF6KM' },
+                { store: stores.amazon, price: 9.02, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B074HJF6KM' },
+            ],
             nutrition: {
                 [u.tsp.name]: { servings: 1, servingSize: 1, calories: 19, fat: 1, saturatedFat: 0.1, transFat: 0, cholesterol: 0, carbs: 1.5, sodium: 0, sugar: 0, protein: 1, fiber: 2 },
             },
@@ -7080,7 +7143,10 @@ export const i = {
     hempSeed: ingredientFactory('Hemp Seed', {
         products: [{
             brand: '365', variant: 'Organic Hulled Hemp Seed (12 oz)', size: 12, sizeUnit: u.ounce, organic: true,
-            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B07MCLHNPQ' }],
+            listings: [
+                { store: stores.wholeFoods, price: 12.28, link: 'https://www.amazon.com/dp/B07MCLHNPQ' },
+                { store: stores.amazon, price: 11.67, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B07MCLHNPQ' },
+            ],
             nutrition: {
                 // USDA FDC 170148, Seeds, hemp seed, hulled. 3 tbsp = 30 g. Folate is DFE. Selenium, vitamin K, and choline are not reported.
                 [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 55, fat: 4, saturatedFat: 0.5, transFat: 0, cholesterol: 0, carbs: 1, sodium: 0, sugar: 0.5, protein: 3.3, fiber: 0, potassium: 120, magnesium: 70, calcium: 7, iron: 0.795, zinc: 0.99, copper: 0.16, manganese: 0.76, phosphorus: 165, folate: 11, thiamin: 0.128, riboflavin: 0.0285, niacin: 0.92, vitaminB6: 0.06, vitaminA: 0.1, vitaminC: 0.05, vitaminE: 0.08 },
@@ -7089,6 +7155,11 @@ export const i = {
     }),
 
     antiOxidantBerryBlend: ingredientFactory('Antioxidant Berry Blend', {
+        conversions: {
+            // Label, 1 cup (140 g).
+            [u.cup.name]: { to: u.gram, factor: 140 },
+            [u.gram.name]: { to: u.cup, factor: 1 / 140 },
+        },
         products: [{
             brand: '365', variant: 'Organic Berry Blend (frozen, 10 oz)', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H57SMX' }],
             size: 10, sizeUnit: u.ounce, organic: true,
@@ -7117,6 +7188,7 @@ export const i = {
         conversions: {
             [u.unit.name]: { to: u.cup, factor: 1/15 },  // ~15 dark cherries per cup
             [u.cup.name]:  { to: u.ounce, factor: 5 },   // 1 cup dark cherries ≈ 5 oz
+            [u.gram.name]: { to: u.cup, factor: 1 / 140 }, // Label, 1 cup (140 g)
         },
         products: [{
             brand: '365', variant: 'Dark Sweet Cherries (frozen, 16 oz)', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H67KX7', price: 4.29 }], size: 16, sizeUnit: u.ounce,
@@ -7154,6 +7226,7 @@ export const i = {
         conversions: {
             // Label: 3/4 cup = 85 g, so 1 cup = 113.333 g = 3.9977 oz.
             [u.cup.name]: { to: u.ounce, factor: 3.9977 },
+            [u.gram.name]: { to: u.cup, factor: 0.75 / 85 },
         },
     }),
 
@@ -7163,8 +7236,9 @@ export const i = {
         }],
         nutrition: { [u.ounce.name]: { servings: 1, servingSize: 1, calories: 8, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1.5, sodium: 11, sugar: 0.2, protein: 0.7, fiber: 1 } },
         conversions: {
-            // Label.
+            // Label: 1⅓ cup = 85 g, so 1 cup = 63.75 g. The ounce factor stays the prior 2.25 oz/cup.
             [u.cup.name]: { to: u.ounce, factor: 2.25 },
+            [u.gram.name]: { to: u.cup, factor: (4 / 3) / 85 },
         },
     }),
 
@@ -7300,7 +7374,10 @@ export const i = {
             [u.gram.name]: { to: u.cup, factor: 1/180 },  // 45g = ¼ cup dry, per nutrition label
         },
         products: [{
-            brand: '365', variant: 'Organic, Black, dry', listings: [{ store: stores.wholeFoods, price: 3.29, link: 'https://www.amazon.com/dp/B084NHD2R9' }], size: 16, sizeUnit: u.ounce, organic: true,
+            brand: '365', variant: 'Organic, Black, dry', listings: [
+                { store: stores.wholeFoods, price: 3.29, link: 'https://www.amazon.com/dp/B084NHD2R9' },
+                { store: stores.amazon, price: 3.29, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B084NHD2R9' },
+            ], size: 16, sizeUnit: u.ounce, organic: true,
             nutrition: {
                 // USDA FDC 172420, Lentils, raw, scaled from per 100 g to 1 cup dry (180 g, per the 45 g = 1/4 cup conversion). Folate is DFE.
                 [u.cup.name]: { servings: 11, servingSize: 1, calories: 600, fat: 2, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 106, sodium: 0, sugar: 4, protein: 44, fiber: 20, potassium: 1218.6, magnesium: 84.6, calcium: 63, iron: 11.718, zinc: 5.886, copper: 1.3572, selenium: 0.18, manganese: 2.502, phosphorus: 505.8, folate: 862.2, thiamin: 1.5714, riboflavin: 0.3798, niacin: 4.68, vitaminB6: 0.972, vitaminA: 3.6, vitaminC: 8.1, vitaminE: 0.882, vitaminK1: 9, choline: 173.5 },
@@ -7314,7 +7391,10 @@ export const i = {
             [u.shot.name]: { to: u.fluidOunce, factor: 1 },  // 1 shot = 1 fl oz
         },
         products: [{
-            brand: 'Blueprint', variant: 'Snake Oil (High Polyphenol EVOO, 2x750 ml)', listings: [{ store: stores.amazon, price: 35, link: 'https://www.amazon.com/dp/B0F1P5SR2M' }],
+            brand: 'Blueprint', variant: 'Snake Oil (High Polyphenol EVOO, 2x750 ml)', listings: [
+                { store: stores.amazon, price: 70, link: 'https://www.amazon.com/dp/B0F1P5SR2M' },
+                { store: stores.amazon, price: 66.50, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B0F1P5SR2M' },
+            ],
             size: 50.721, sizeUnit: u.fluidOunce,
             nutrition: {
                 // USDA FDC 171413, Oil, olive, salad or cooking. 1 tablespoon = 13.5 g. Folate is DFE.
@@ -7473,7 +7553,10 @@ export const i = {
     cumin: ingredientFactory('Ground Cumin', {
         products: [{
             brand: '365', variant: 'Organic Ground Cumin (1.59 oz)', size: 1.59, sizeUnit: u.ounce, organic: true,
-            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B074H5LWBG' }],
+            listings: [
+                { store: stores.wholeFoods, price: 3.58, link: 'https://www.amazon.com/dp/B074H5LWBG' },
+                { store: stores.amazon, price: 3.40, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B074H5LWBG' },
+            ],
         }],
         nutrition: {
             // USDA FDC 170923, Spices, cumin seed. SR Legacy has no separate ground-cumin record; this is the cumin spice entry, and its portions are listed as whole. 1 tsp = 2.1 g. Folate is DFE.
@@ -8939,7 +9022,10 @@ export const i = {
     appleCiderVinegar: ingredientFactory('Apple Cider Vinegar', {
         products: [{
             brand: '365', variant: 'Organic Raw Apple Cider Vinegar (16 fl oz)', size: 16, sizeUnit: u.fluidOunce, organic: true,
-            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B07NRSPWL2' }],
+            listings: [
+                { store: stores.wholeFoods, price: 3.28, link: 'https://www.amazon.com/dp/B07NRSPWL2' },
+                { store: stores.amazon, price: 3.12, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B07NRSPWL2' },
+            ],
         }],
         nutrition: { [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 3.129, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0.13857, sodium: 0.745, sugar: 0.0596, protein: 0, fiber: 0, potassium: 10.877, magnesium: 0.745, calcium: 1.043, iron: 0.0298, zinc: 0.006, copper: 0.0012, selenium: 0.0149, manganese: 0.0371, phosphorus: 1.192 } },
     }),
@@ -8949,6 +9035,13 @@ export const i = {
         products: [{
             brand: 'Aurora', variant: 'Raw Brazil Nuts (6.75 oz)', size: 6.75, sizeUnit: u.ounce,
             listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B09P5YFLHB' }],
+        }, {
+            // NOW label differs mainly in selenium (59 mcg per 5 nuts) and nut weight. USDA stays the nutrition basis.
+            brand: 'NOW Foods', variant: 'Organic Raw Brazil Nuts (10 oz)', size: 10, sizeUnit: u.ounce, organic: true,
+            listings: [
+                { store: stores.amazon, price: 11.99, link: 'https://www.amazon.com/dp/B00CJDX558' },
+                { store: stores.amazon, price: 11.39, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B00CJDX558' },
+            ],
         }],
         nutrition: { [u.unit.name]: { servings: 1, servingSize: 1, calories: 32.95, fat: 3.355, saturatedFat: 0.805, cholesterol: 0, carbs: 0.585, sodium: 0.15, sugar: 0.1165, protein: 0.715, fiber: 0.375, potassium: 32.95, magnesium: 18.8, calcium: 8, iron: 0.1215, zinc: 0.203, copper: 0.087, selenium: 96, manganese: 0.061, phosphorus: 36.25, folate: 1.1, thiamin: 0.0308, riboflavin: 0.0018, niacin: 0.0147, vitaminB6: 0.005, vitaminC: 0.035, vitaminE: 0.2825, choline: 1.44 } },
     }),
@@ -8957,7 +9050,10 @@ export const i = {
     pumpkinSeed: ingredientFactory('Pumpkin Seeds (Pepitas)', {
         products: [{
             brand: '365', variant: 'Organic Pumpkin Seeds (8 oz)', size: 8, sizeUnit: u.ounce, organic: true,
-            listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B07GL6JLZY' }],
+            listings: [
+                { store: stores.wholeFoods, price: 4.99, link: 'https://www.amazon.com/dp/B07GL6JLZY' },
+                { store: stores.amazon, price: 4.74, subscribeAndSave: true, link: 'https://www.amazon.com/dp/B07GL6JLZY' },
+            ],
         }],
         nutrition: {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 45.0694, fat: 3.9506, saturatedFat: 0.6982, transFat: 0.0052, cholesterol: 0, carbs: 0.8627, sodium: 0.5644, sugar: 0.1129, protein: 2.4349, fiber: 0.4838, potassium: 65.2256, magnesium: 47.73, calcium: 3.7088, iron: 0.7111, zinc: 0.6297, copper: 0.108, selenium: 0.7579, manganese: 0.366, phosphorus: 99.1688, folate: 4.6762, thiamin: 0.022, riboflavin: 0.0123, niacin: 0.4023, vitaminB6: 0.0115, vitaminA: 0.0806, vitaminC: 0.1532, vitaminE: 0.1758, vitaminK1: 0.5886, choline: 5.0794 },
@@ -8996,10 +9092,11 @@ const blueprintSmoothie = withPlan(createRecipe('blueprint-smoothie', 'Blueprint
         const board = e.cuttingBoard();
         const MACADAMIA_MILK = i.macadamiaNutMilk(1.75, u.cup);
         const MACADAMIA_NUT  = i.macadamiaNut(0.25, u.cup);
-        const CHERRY         = i.cherry(3, u.unit);
-        const BERRY_BLEND    = i.antiOxidantBerryBlend(0.5, u.cup);
-        const KALE           = i.kale(0.5, u.cup);
-        const SPINACH        = i.spinach(0.25, u.cup);
+        // Frozen weights from each label serving. Cherries: 3/15 cup × 140 g. Kale: ½ × 85 g / 1⅓ cup. Spinach: ¼ × 85 g / ¾ cup. Berry blend: ½ × 140 g.
+        const CHERRY         = i.cherry(28, u.gram);
+        const BERRY_BLEND    = i.antiOxidantBerryBlend(70, u.gram);
+        const KALE           = i.kale(31.875, u.gram);
+        const SPINACH        = i.spinach(85 / 3, u.gram);
         const CELERY         = i.celery(1, u.unit);
         const BANANA         = i.banana(1, u.unit);
         const LEMON          = i.lemonJuice(2, u.tbsp);
@@ -9016,6 +9113,9 @@ const blueprintSmoothie = withPlan(createRecipe('blueprint-smoothie', 'Blueprint
         s(info(`Use ${formatIngredient(MACADAMIA_MILK)} (1.75–2 cups liquid) so chia does not gel the smoothie into pudding overnight. Batch-blend ×4 or ×5, pour into single-serve jars with about 1 inch of headspace, freeze, and move one jar to the fridge overnight to thaw. Shake and drink, with no daily blending. Or blend fresh from pre-mixed dry ingredients plus loose frozen berries and cherries. Keep ${formatIngredient(MACADAMIA_NUT)}, ${formatIngredient(NIBS)}, ${formatIngredient(CHIA)}, and ${formatIngredient(HEMP)} pre-portioned in a pantry jar.`));
         s(prepOnly(`Slice ${formatIngredient(BANANA)}`, {
             ingredients: [BANANA], equipment: [knife.name, board.name],
+        }));
+        s(prepOnly(`Weigh frozen ${formatIngredient(KALE)}, ${formatIngredient(SPINACH)}, ${formatIngredient(BERRY_BLEND)}, and ${formatIngredient(CHERRY)}`, {
+            ingredients: [KALE, SPINACH, BERRY_BLEND, CHERRY],
         }));
         s(prepOnly(`Pat ${formatIngredient(CELERY)} dry. Use frozen ${formatIngredient(KALE)} and frozen ${formatIngredient(SPINACH)}`, {
             ingredients: [CELERY, KALE, SPINACH],
@@ -9622,7 +9722,7 @@ registerGroup('Dinner', [
             i.tamari(2, u.tbsp),
             i.riceVinegar(2, u.tbsp),
             i.sesameSeed(2, u.tbsp),
-            i.limeJuice(1, u.tbsp),
+            i.lime(0.35, u.unit),  // USDA FDC 168156: 1 lime yields 44 g juice, 1 fl oz = 30.8 g, so 1 tbsp juice = 15.4 g = 0.35 lime
             i.oliveOil(1, u.tsp),
             i.manukaHoney(1, u.tsp),
         ]));
@@ -10119,6 +10219,9 @@ registerGroup('Blueprint', [
         const mixer = e.bulletMixer();
         const colander = e.colander();
         s(info('Bryan Johnson Super Veggie, 1 serving. https://blueprint.bryanjohnson.com/blogs/news/how-to-make-my-anti-aging-lunch-live-to-120. 45 g dry black lentils (~150 g cooked). Shiitake or maitake; nutrition uses shiitake.'));
+        s(prepOnly(`Weigh frozen ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, and ${formatIngredient(MUSHROOMS)}`, {
+            ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS],
+        }));
         s(instruction(`Weigh ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, ${formatIngredient(MUSHROOMS)}, ${formatIngredient(GINGER)}, and ${formatIngredient(GARLIC)}`, { ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
         s(vegPot.add([BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC], 'place in boiling water; steaming is also acceptable'));
         s(Timer.set(9, 'm', 'Boil until tender (7-9 min)', { equipment: [vegPot.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));

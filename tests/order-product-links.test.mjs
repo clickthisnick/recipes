@@ -36,7 +36,7 @@ test('Dec 31 order links appear on the shopping list without changing nutrition'
 
     assert.equal(foods['product:broccoli'].calories.value, 26);
     assert.equal(foods['product:almond'].calories.value, 164);
-    assert.equal(foods['product:brazilNut'].selenium.value, 96);
+    assert.equal(foods['product:brazilNut:0'].selenium.value, 96);
     assert.equal(foods['product:pumpkinSeed'].calories.value, 45.0694);
     assert.equal(foods['product:spinach:0'].calories.value, 10.0057);
     assert.equal(foods['product:cherry:0'].calories.value, 90);
@@ -73,4 +73,14 @@ test('Dec 31 order links appear on the shopping list without changing nutrition'
     assert.equal(app.i.pumpkinSeed(1, app.u.tbsp).products[0].listings[0].link, 'https://www.amazon.com/dp/B07GL6JLZY');
     assert.equal(app.i.lemonJuice(1, app.u.tsp).products[0].listings[0].link.includes('B001L1KRNC'), false);
     assert.equal(app.trackerFoods()['product:shiitakeMushroom'].calories.value, 34);
+    assert.equal(app.i.lime(1, app.u.unit).products[0].listings[0].link, 'https://www.amazon.com/dp/B07811WM8Z');
+    assert.equal(app.i.lime(1, app.u.unit).nutrition.unit.calories, 20.1);
+    assert.equal(app.i.babyCarrot(1, app.u.ounce).products[0].nutrition.ounce.calories, 9.9223);
+    assert.equal(app.i.lemon(1, app.u.unit).products[0].nutrition.unit.calories, 16.82);
+    assert.equal(app.i.raspberry(1, app.u.cup).products[0].nutrition.cup.calories, 64);
+    assert.equal(app.i.mandarin(1, app.u.unit).products[2].nutrition.unit.calories, 50);
+    const original = app.recipeById('asian-dense-bean-salad-original');
+    const originalLime = original.steps.flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Lime');
+    assert.equal(originalLime.quantity, 0.35);
+    assert.equal(original.steps.flatMap((step) => step.ingredients || []).some((ing) => ing.name === 'Lime Juice'), false);
 });
