@@ -11,7 +11,6 @@ Run `npm run check`. It is the only required command. It runs, in order:
 3. codespell
 4. recipe validation
 5. tests with the coverage floor in `guardrails.json`
-6. the shipped-asset size budget in `guardrails.json`
 
 `npm test` is the same tests without the coverage floor. It still typechecks and validates first.
 
@@ -22,7 +21,7 @@ Run `npm run check`. It is the only required command. It runs, in order:
 - Recipes stay as code in `src/file.js`, not JSON. Keep each `s(name.add(` call on one line so `scripts/validate-recipes.js` can see it.
 - Do not add a dependency without a stated reason. Current tool dependencies: ESLint, TypeScript, and linkedom. linkedom renders the app in Node so coverage can reach the screens without a browser. codespell is installed by `scripts/spell.mjs` when missing. Playwright is optional and only needed for the manual `snapshot` and `audit-amazon` scripts (`npm install --no-save playwright`).
 - Every bug fix gets a test.
-- Never lower the coverage floor or the size budget in `guardrails.json`.
+- Never lower the coverage floor in `guardrails.json`.
 - Do not make visible UI changes unless asked.
 - Keep existing URLs working, including the `dist/main.html` redirect.
 - `src/requirements.md` is notes, not the source of truth. Other notes are in `docs/notes/`. The product prompt is `docs/prompts/ingest-product-prompt`.

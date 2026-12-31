@@ -9622,7 +9622,7 @@ registerGroup('Dinner', [
             i.tamari(2, u.tbsp),
             i.riceVinegar(2, u.tbsp),
             i.sesameSeed(2, u.tbsp),
-            i.limeJuice(1, u.tbsp),
+            i.lime(0.35, u.unit),  // USDA FDC 168156: 1 lime yields 44 g juice, 1 fl oz = 30.8 g, so 1 tbsp juice = 15.4 g = 0.35 lime
             i.oliveOil(1, u.tsp),
             i.manukaHoney(1, u.tsp),
         ]));

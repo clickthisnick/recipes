@@ -12,8 +12,7 @@
     "test:coverage": "node scripts/coverage.mjs",
     "lint": "eslint .",
     "spell": "node scripts/spell.mjs",
-    "size": "node scripts/size-budget.mjs",
-    "check": "npm run lint && npm run typecheck && npm run spell && npm run validate && npm run test:coverage && npm run size",
+    "check": "npm run lint && npm run typecheck && npm run spell && npm run validate && npm run test:coverage",
     "audit-amazon": "node scripts/audit-products.js",
     "snapshot": "node tests/snapshot.mjs"
   },

@@ -12,4 +12,4 @@ Downloads: 76804
 
 I made no modifictions.
 
-The shipped copy is re-encoded to 32 kbps mono so the kitchen pages stay inside the size budget.
+The shipped copy is re-encoded to 32 kbps mono.
