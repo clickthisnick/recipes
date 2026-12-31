@@ -35,7 +35,7 @@ test('vanilla protein, Blueprint micronutrients, and Super Veggie show in nutrit
     assert.equal(foods['product:creatine:0'].creatineMg.value, 5000);
     assert.equal(foods['recipe:blueprint-pills'].epa.value, 400);
     assert.equal(foods['recipe:blueprint-pills'].vitaminD.value, 50);
-    assert.equal(foods['recipe:blueprint-longevity-drink-raspberry'].vitaminC.value, 250);
+    assert.equal(foods['recipe:blueprint-longevity-drink-raspberry'].vitaminC.value, 308.685);
 
     const recipe = app.recipeById('super-veggie');
     assert.equal(recipe.name, 'Super Veggie');
