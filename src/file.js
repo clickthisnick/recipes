@@ -1325,8 +1325,7 @@ class Pan extends Equipment {
 
 // Calibration: 575°F with 21 oz of water takes 7 minutes.
 // minutes = 7 * (ounces / 21) * ((575 - 70) / (tempF - 70))
-// Linear in ounces, inverse in degrees above room temperature (70°F), nearest second.
-// 575°F and 21 oz is measured (7 min). Every other time is labeled Estimated.
+// 575°F / 21 oz is measured; other boil times are estimated.
 const BOIL_ROOM_F = 70;
 const BOIL_POINT_F = 212;
 const BOIL_MEASURED = [{ tempF: 575, ounces: 21, seconds: time.minutes(7) }];
@@ -2226,7 +2225,7 @@ function inventoryKey(ingredient, byPackage) {
 }
 
 // PANTRY STAPLES
-// Always-on-hand ingredients, keyed by name so every unit of Water shares one mark.
+// Always-on-hand ingredients, keyed by name.
 const PANTRY_STAPLES_KEY = 'recipe-pantry-staples';
 const DEFAULT_PANTRY_STAPLES = ['Water', 'Ice Cube'];
 /** @type {Set<string>} */
@@ -2753,11 +2752,7 @@ function unlockAudioContext() {
     state.audioUnlocked = true;
     audio = getAudio();
     const alarm = /** @type {HTMLAudioElement} */ (audio);
-    // Prime the *actual* alarm element with a direct, gesture-triggered play(), not a
-    // per media element based on it having been played directly during a user gesture at
-    // least once, rather than unlocking playback page-wide. Without this, the alarm's
-    // audio.play() call - which always fires later from a setInterval callback, not a
-    // tries to ring.
+    // Prime the shared alarm element during a user gesture so later timer play() calls work.
     const wasMuted = alarm.muted;
     alarm.muted = true;
     audio.play().then(() => {
@@ -3203,6 +3198,12 @@ function applyPendingTrackerUrl(mode) {
     if (!trackerPendingUrl) return;
     trackerSelected = mode === 'merge' ? mergeTrackerSelections(trackerSelected, trackerPendingUrl) : { ...trackerPendingUrl };
     trackerPendingUrl = null;
+    if (mode !== 'merge') {
+        state.selectedRecipeIds = [];
+        state.nutritionServings = {};
+        nutritionExclusions.clear();
+        saveAppState();
+    }
     persistTrackerSelection();
     announce(mode === 'merge' ? 'Merged link foods into the log.' : 'Replaced the log with link foods.');
     renderNutritionScreen();
@@ -5138,16 +5139,19 @@ function restoreScreenFromHistory(hint) {
 function loadTrackerSelection() {
     if (trackerLoaded) return;
     trackerLoaded = true;
-    const loaded = resolveTrackerLoad({
-        search: typeof location === 'undefined' ? '' : location.search,
-        storage: trackerStorage(),
-        foods: trackerFoods(),
-        day: trackerDay,
-    });
+    const storage = trackerStorage(), foods = trackerFoods();
+    const stored = resolveTrackerLoad({ search: '', storage, foods, day: trackerDay }).selected;
+    const loaded = resolveTrackerLoad({ search: typeof location === 'undefined' ? '' : location.search, storage, foods, day: trackerDay });
     trackerSelected = loaded.selected;
     trackerUnknown = loaded.unknown;
     trackerPendingUrl = loaded.pendingUrl;
-    if (loaded.fromUrl) writeTrackerSelection(trackerStorage(), trackerSelected, trackerDay);
+    if (loaded.fromUrl) writeTrackerSelection(storage, trackerSelected, trackerDay);
+    const urlItems = trackerPendingUrl ?? (typeof location !== 'undefined' && new URLSearchParams(location.search).has('items') ? trackerSelected : null);
+    if (urlItems && getSelectedRecipes().some((recipe) => (urlItems[`recipe:${recipe.id}`] || 0) !== getNutritionServings(recipe.id))) {
+        trackerSelected = stored;
+        trackerPendingUrl = urlItems;
+        writeTrackerSelection(storage, stored, trackerDay);
+    }
 }
 
 function persistTrackerSelection() {
@@ -5547,15 +5551,13 @@ function playSound(panel) {
     });
 }
 
-// A timer/gate step that reaches zero shows a 30s countdown ("in case the
-// initial sound is missed"), then rings continuously until the user taps
+// A finished timer/gate shows a 30s countdown, then rings until the user taps
 // anywhere on the site or hits Stop Alarm.
 const ALARM_WARNING_SECONDS = 30;
 
-// Steps whose alarm is currently ringing (countdown or continuous phase),
-// keyed by step id, so a click anywhere on the page can dismiss them.
+// Ringing alarms, keyed by step id.
 const activeAlarms = /** @type {Map<number, { panel: HTMLElement; onAcknowledge: () => void; dueAt?: number; gateRetry?: boolean }>} */ (new Map());
-// Steps currently in the continuous-loop phase - the shared `audio` element only
+// Continuous-loop alarm steps; the shared `audio` element only
 // truly stops once none of them are ringing anymore.
 const continuousRingSteps = /** @type {Set<number>} */ (new Set());
 
@@ -5669,8 +5671,7 @@ function acknowledgeAlarm(stepId) {
     alarm.onAcknowledge();
 }
 
-// Any interaction anywhere on the page - any button, any click - dismisses
-// whatever alarm(s) are currently ringing.
+// Any click dismisses ringing alarms.
 if (typeof document !== 'undefined') {
     document.addEventListener('click', () => {
         // it - not for every future unrelated click for the rest of the session.
@@ -6376,8 +6377,7 @@ export const stores = {
 // INGREDIENT FACTORY
 /** @typedef {Partial<IngredientFields>} IngredientDefaults */
 
-// Nutrition is required. The overloads below accept one ingredient-level label
-// (the same product sold at several stores) or a label on every product when
+// Nutrition is required: one ingredient label, or a label on every product when
 // the variants differ. Passing neither is a compile error.
 /**
  * @overload
@@ -10093,12 +10093,9 @@ registerRecipe(createRecipe(
 ));
 
 // TESTING
-// Not a real dish - exercises every step type, equipment method, and
-// nutrition/cost edge case in one flow so app changes can be manually smoke
-// tested end to end. Hidden from the default Select list; reachable via
-// search, "Show hidden recipes", or ?recipe=test-recipe-all-features.
-// Timers/gates are kept short (≤10s) - tap 3× rapidly on any of them to skip
-// instantly anyway.
+// Hidden smoke-test recipe covering step types and nutrition edge cases.
+// Reachable via search, Show hidden, or ?recipe=test-recipe-all-features.
+// Timers/gates are ≤10s; tap 3× to skip.
 
 registerRecipe(withPlan(createRecipe(
     'test-recipe-all-features',
