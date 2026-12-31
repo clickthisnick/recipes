@@ -2091,7 +2091,6 @@ function buildCookingPlan(recipes) {
         } else setClaims(step);
     }
     if (!steps.some((step) => step.oneIn)) return addCookCleanupSteps(steps);
-    // Drop random steps this session left out; whatever waited on one waits on its dependencies instead.
     const excluded = new Set(steps.filter((step) => !randomStepIncluded(step)).map((step) => step.id));
     const kept = steps.filter((step) => !excluded.has(step.id));
     /**
@@ -2742,7 +2741,6 @@ function createCopyButton(recipeId, extraClass) {
         on: {
             click: (ev) => {
                 ev.stopPropagation();
-                // Wrapped so a missing Clipboard API (plain-http LAN address) also reads "Copy failed".
                 Promise.resolve().then(() => navigator.clipboard.writeText(getRecipeURL(recipeId))).then(
                     () => flash('Copied', `Copied link to ${recipeName}`),
                     () => flash('Copy failed', `Copy failed for ${recipeName}`),
@@ -2758,11 +2756,9 @@ function unlockAudioContext() {
     if (state.audioUnlocked) return;
     state.audioUnlocked = true;
     // Prime the *actual* alarm element with a direct, gesture-triggered play(), not a
-    // separate throwaway one - some browsers (notably Safari) grant "allowed to autoplay"
     // per media element based on it having been played directly during a user gesture at
     // least once, rather than unlocking playback page-wide. Without this, the alarm's
     // audio.play() call - which always fires later from a setInterval callback, not a
-    // gesture - gets rejected with NotAllowedError the first time a real (non-test) timer
     // tries to ring.
     const wasMuted = audio.muted;
     audio.muted = true;
@@ -3084,8 +3080,6 @@ function renderShoppingScreen(keepChecks = false) {
         ));
 
         const products = ingredient.products ?? [];
-        // One row per (product, listing) pair - a single product can have several listings
-        // (e.g. the same item sold on Amazon and on the brand's own site at different prices).
         const pairs = products.flatMap((product) => (product.listings ?? []).map((listing) => ({ product, listing })));
         if (pairs.length > 0) {
             const chosenProduct = selectedProduct(ingredient);
@@ -3995,7 +3989,6 @@ function undoLastCookStep() {
         if (previous.status === 'paused' || (previous.status === 'running' && previous.endAt > Date.now())) {
             cookingTimers.set(id, previous);
         } else {
-            // An expired timer returns to unstarted, so discard its now-obsolete start action.
             for (let index = cookingUndo.length - 1; index >= 0; index--) {
                 if (cookingUndo[index] !== id) continue;
                 if (cookingUndoDetails[index]?.kind === 'start') {
@@ -4436,7 +4429,6 @@ function renderCookingScreen() {
     addCookFeedbackNotes(root);
     createCookSections(root, selected);
 
-    // One ticker keeps every recipe's "actual" elapsed time current until no step is left.
     if (state.cookingElapsedInterval !== null) window.clearInterval(state.cookingElapsedInterval);
     state.cookingElapsedInterval = window.setInterval(() => {
         refreshCookChrome();
@@ -4817,7 +4809,6 @@ function renderStep(step, onDone) {
     }
 
     if (step.type === 'gate') {
-        // No countdown yet means it is waiting for a Yes/No answer, so a plain tap does nothing.
         onTimerTaps(panel, step, () => {
             const saved = cookingTimers.get(step.id);
             if (saved?.status === 'paused' && saved.remainingMs > 0) {
@@ -5404,7 +5395,6 @@ function startSingleTimer(step, panel, onDone) {
         step, panel, step.durationSeconds,
         (dueAt) => {
             if (panel.classList.contains('sound-check-btn')) {
-                // Quick sound test button - beep once and reset immediately, no alarm loop.
                 playSound(panel);
                 completeTimer(step, panel, onDone, dueAt);
             } else {
@@ -5676,8 +5666,6 @@ function acknowledgeAlarm(stepId) {
 // whatever alarm(s) are currently ringing.
 if (typeof document !== 'undefined') {
     document.addEventListener('click', () => {
-        // Capture before dismissing: retry blocked playback only when this click is actually
-        // dismissing a still-active (blocked) alarm, so the user hears at least one beep for
         // it - not for every future unrelated click for the rest of the session.
         const retryBlockedSound = activeAlarms.size > 0 && soundBlockedBanner !== null;
         for (const stepId of [...activeAlarms.keys()]) acknowledgeAlarm(stepId);
@@ -6414,6 +6402,16 @@ function scoop(calories, carbs, sodium = 0, fiber = 0) {
     return { [u.unit.name]: { servings: 30, servingSize: 1, calories, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs, sodium, sugar: 0, protein: 0, fiber } };
 }
 
+/** @param {string} name @param {number} [calories] @param {number} [fat] */
+function blueprintPill(name, calories = 0, fat = 0) {
+    return ingredientFactory(name, {
+        products: [{
+            brand: 'Blueprint', variant: name, size: 60, sizeUnit: u.unit,
+            nutrition: { [u.unit.name]: { servings: 30, servingSize: 1, calories, fat, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 } },
+        }],
+    });
+}
+
 // ITEMS
 export const i = {
     grapefruit: ingredientFactory('Pink Grapefruit', {
@@ -6550,7 +6548,6 @@ export const i = {
             listings: [{ price: 14.99, link: 'https://www.amazon.com/CHOSEN-FOODS-Organic-100-Avocado/dp/B0CTCXXG2J' }],
             nutrition: {
                 [u.spray.name]: { servings: 1, servingSize: 1, calories: 0, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
-                // USDA FoodData Central: oil, avocado. 1 tbsp (14 g) = 124 kcal, 14 g fat.
                 [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 124, fat: 14, saturatedFat: 1.6, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
             },
         }],
@@ -6593,9 +6590,6 @@ export const i = {
         }],
     }),
 
-    // Cholesterol left at 0 - the scraped nutrition table for this listing didn't include a
-    // cholesterol line at all (dairy sour cream normally has some), so that field specifically
-    // is unconfirmed rather than a verified zero. Everything else here is real scraped data.
     sourCream: ingredientFactory('Sour Cream', {
         products: [{
             brand: '365', variant: 'Organic', size: 16, sizeUnit: u.ounce, organic: true,
@@ -6695,8 +6689,6 @@ export const i = {
             brand: '365', variant: 'Organic 4 Cheese Pasta Sauce', size: 25, sizeUnit: u.ounce, organic: true,
             listings: [{ store: stores.wholeFoods, price: 3.49, link: 'https://www.amazon.com/365-Everyday-Value-Organic-Cheese/dp/B074H66176' }],
             nutrition: {
-                // Recipe consumes this as "1 bag" (the whole 25oz jar) - label is 1/2 cup
-                // (118g), 6 servings/container, so these are the per-jar totals (per-serving × 6).
                 [u.bag.name]: { servings: 1, servingSize: 1, calories: 420, fat: 21, saturatedFat: 6, transFat: 0, cholesterol: 30, carbs: 48, sodium: 2460, sugar: 24, protein: 18, fiber: 12 },
             },
         }],
@@ -6787,7 +6779,6 @@ export const i = {
             brand: '365', variant: 'Organic Asian Inspired (12 oz)', listings: [{ store: stores.wholeFoods, price: 5.99, link: 'https://www.amazon.com/dp/B07B67Y9MH' }], size: 1, sizeUnit: u.unit,
         }],
         nutrition: {
-            // per whole bag (2 × 1-cup servings): 170 cal × 2, estimated fat/carbs from ingredients
             [u.unit.name]: { servings: 1, servingSize: 1, calories: 340, fat: 18, saturatedFat: 2, transFat: 0, cholesterol: 0, carbs: 28, sodium: 780, sugar: 12, protein: 6, fiber: 6 },
         },
     }),
@@ -7082,7 +7073,6 @@ export const i = {
         }],
         nutrition: { [u.unit.name]: { servings: 1, servingSize: 1, calories: 6, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1.5, sodium: 32, sugar: 1, protein: 0.3, fiber: 1 } },
         conversions: {
-            // 1 medium stalk chopped ≈ ½ cup (8 tbsp) - lets tbsp-measured amounts resolve nutrition.
             [u.tbsp.name]: { to: u.unit, factor: 0.125 },
             [u.unit.name]: { to: u.cup, factor: 0.5 },
         },
@@ -8594,7 +8584,6 @@ export const i = {
         ],
     }),
 
-    // Goodles mac & cheese boxes. Label values are per serving of dry mix (about 2.6 oz / 75 g); servingSize is the fraction of a box per serving.
     goodlesMacAndCheese: ingredientFactory('Goodles Assortment', {
         products: [
             {
@@ -8797,6 +8786,12 @@ export const i = {
             [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 102, fat: 11.52, saturatedFat: 7.29, transFat: 0.47, cholesterol: 30.53, carbs: 0.01, sodium: 2, sugar: 0.01, protein: 0.12, fiber: 0 },
         },
     }),
+
+    essentialCapsules: blueprintPill('Essential Capsules'),
+    advancedAntioxidants: blueprintPill('Advanced Antioxidants'),
+    omega3: blueprintPill('Omega-3', 6, 0.675),
+    ashwagandhaRhodiola: blueprintPill('Ashwagandha + Rhodiola'),
+    essentialMicrobiome: blueprintPill('Essential Microbiome'),
 
 };
 
@@ -9452,9 +9447,6 @@ registerGroup('Dinner', [
         const CARROTS      = i.carrot(1, u.cup);
         CARROTS.defaultBrand = 'CAL ORGANIC';  // this recipe shreds whole carrots itself, not pre-shredded
         const CABBAGE      = i.cabbage(2, u.cup);
-        // Real-world prep buys 3 packages of each (1.5 cups/package) and splits them across 4
-        // single-recipe batches, so this recipe's true share is 3/4 package = 1.125 cups - used
-        // here for accurate nutrition/shopping totals even though the step below still says the
         // whole-can "1.5 cups" that's actually measured out per batch.
         const CHICKPEAS    = i.chickpeas(1.125, u.cup);
         const CANNELLINI   = i.cannelliniBean(1.125, u.cup);
@@ -10056,6 +10048,16 @@ registerGroup('Ingredients', [
             ingredients: [i.psyllium(1, u.tbsp)],
         }),
     ]), { planMinutes: 3, portable: false }),
+    withPlan(createRecipe('blueprint-pills', 'Blueprint Pills', (() => {
+        const capsules = i.essentialCapsules(2, u.unit);
+        const antioxidants = i.advancedAntioxidants(1, u.unit);
+        const omega3 = i.omega3(2, u.unit);
+        const ashwagandha = i.ashwagandhaRhodiola(1, u.unit);
+        const microbiome = i.essentialMicrobiome(1, u.unit);
+        return [instruction(`Have ${formatIngredient(capsules)}, ${formatIngredient(antioxidants)}, ${formatIngredient(omega3)} (400 mg EPA + 400 mg DHA), ${formatIngredient(ashwagandha)}, and ${formatIngredient(microbiome)} on hand`, {
+            ingredients: [capsules, antioxidants, omega3, ashwagandha, microbiome],
+        })];
+    })()), { planMinutes: 1, portable: true }),
 ]);
 
 registerRecipe(createRecipe(
@@ -10106,15 +10108,11 @@ registerRecipe(withPlan(createRecipe(
 
         // requiresDateLabel: true - exercises the auto-inserted put-away/date-label step
         const MACADAMIA_MILK = i.macadamiaNutMilk(1, u.cup);
-        // ok nutrition + ok cost, via a chained density conversion (cup → pound → ounce)
         const CARROT_OK      = i.carrot(1, u.cup);
-        // uncomputable nutrition: its recipe unit has no conversion to the label's keyed unit
         const CARROT_NO_UNIT = i.carrot(1, u.unit);
-        // uncomputable nutrition + cost: recipe unit ("bag") has no conversion path to the label's keyed unit
         const CHICKPEAS_BAG  = i.chickpeas(1, u.bag);
         // missing nutrition + missing cost: no nutrition block, no products at all
         const OIL_SPRAY       = i.avocadoOil(1, u.spray);
-        // missing nutrition, but ok cost - exercises the split ok/missing state on one ingredient
         const PEPPER_OZ        = i.blackPepper(1, u.ounce);
         const MUSHROOM         = i.kingOysterMushroom(1, u.unit);
 
@@ -10142,8 +10140,6 @@ registerRecipe(withPlan(createRecipe(
         s(pan.add([i.oliveOil(1, u.tbsp)]));
         s(cuttingBoard.slice(MUSHROOM));
         s(pan.add([MUSHROOM]));
-        // pot gets contents *before* being nested/broiled so the steps below actually exercise
-        // place()/broil()'s auto-inheritance of a nested vessel's contents, not an empty snapshot.
         s(pot.add([i.seaSalt(0.25, u.tsp), i.water(8, u.fluidOunce)]));
         s(oven.place(pan, 'Bake test pan', time.seconds(8), 375));
         s(oven.place(pot));  // label/duration-less overload - plain instruction step
