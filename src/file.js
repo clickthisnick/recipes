@@ -8884,6 +8884,19 @@ export const i = {
         nutrition: { [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 3.129, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0.13857, sodium: 0.745, sugar: 0.0596, protein: 0, fiber: 0, potassium: 10.877, magnesium: 0.745, calcium: 1.043, iron: 0.0298, zinc: 0.006, copper: 0.0012, selenium: 0.0149, manganese: 0.0371, phosphorus: 1.192 } },
     }),
 
+    // USDA FDC 170569, Nuts, brazilnuts, dried, unblanched. 1 kernel = 5 g. Folate is DFE. Trans fat is not reported. Vitamin A and vitamin K are reported as 0.
+    brazilNut: ingredientFactory('Brazil Nuts', {
+        nutrition: { [u.unit.name]: { servings: 1, servingSize: 1, calories: 32.95, fat: 3.355, saturatedFat: 0.805, cholesterol: 0, carbs: 0.585, sodium: 0.15, sugar: 0.1165, protein: 0.715, fiber: 0.375, potassium: 32.95, magnesium: 18.8, calcium: 8, iron: 0.1215, zinc: 0.203, copper: 0.087, selenium: 96, manganese: 0.061, phosphorus: 36.25, folate: 1.1, thiamin: 0.0308, riboflavin: 0.0018, niacin: 0.0147, vitaminB6: 0.005, vitaminC: 0.035, vitaminE: 0.2825, choline: 1.44 } },
+    }),
+
+    // USDA FDC 170556, Seeds, pumpkin and squash seed kernels, dried. 1 cup = 129 g, so 1 tbsp = 8.0625 g and 1/4 cup = 32.25 g. Folate is DFE.
+    pumpkinSeed: ingredientFactory('Pumpkin Seeds (Pepitas)', {
+        nutrition: {
+            [u.tbsp.name]: { servings: 1, servingSize: 1, calories: 45.0694, fat: 3.9506, saturatedFat: 0.6982, transFat: 0.0052, cholesterol: 0, carbs: 0.8627, sodium: 0.5644, sugar: 0.1129, protein: 2.4349, fiber: 0.4838, potassium: 65.2256, magnesium: 47.73, calcium: 3.7088, iron: 0.7111, zinc: 0.6297, copper: 0.108, selenium: 0.7579, manganese: 0.366, phosphorus: 99.1688, folate: 4.6762, thiamin: 0.022, riboflavin: 0.0123, niacin: 0.4023, vitaminB6: 0.0115, vitaminA: 0.0806, vitaminC: 0.1532, vitaminE: 0.1758, vitaminK1: 0.5886, choline: 5.0794 },
+            [u.cup.name]: { servings: 1, servingSize: 0.25, calories: 180.2775, fat: 15.8025, saturatedFat: 2.7929, transFat: 0.0206, cholesterol: 0, carbs: 3.4507, sodium: 2.2575, sugar: 0.4515, protein: 9.7395, fiber: 1.935, potassium: 260.9025, magnesium: 190.92, calcium: 14.835, iron: 2.8445, zinc: 2.5187, copper: 0.4322, selenium: 3.0315, manganese: 1.4641, phosphorus: 396.675, folate: 18.705, thiamin: 0.088, riboflavin: 0.0493, niacin: 1.6093, vitaminB6: 0.0461, vitaminA: 0.3225, vitaminC: 0.6128, vitaminE: 0.7031, vitaminK1: 2.3542, choline: 20.3175 },
+        },
+    }),
+
 };
 
 // RECIPES
