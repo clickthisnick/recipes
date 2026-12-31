@@ -18,11 +18,11 @@ import {
     trackerTotalsForItems,
     trackerUnknownNotice,
     writeTrackerDay,
+    writeTrackerItemsSearch,
     writeTrackerSelection,
 } from './site-logic.js';
 
 // RECIPE SYSTEM
-// Single-file architecture optimized for readability and AI context
 
 // TYPES
 /** @typedef {'instruction' | 'timer' | 'cleanup' | 'info' | 'gate' | 'feedback'} StepType */
@@ -1219,10 +1219,7 @@ function tagNuwaveHeat(step, temperature, wattage) {
     return step;
 }
 
-// The one stovetop pan. Every recipe pan is this NuWave induction pan.
-// A label overrides the displayed name (granola's 8×8, the panko pan, the test pan)
-// without changing preheat timings. Instances stay separate so contents and the
-// preheat target do not leak between recipes.
+// Shared NuWave pan; a label changes the name, not preheat timing.
 class Pan extends Equipment {
     /** @param {string} [label] */
     constructor(label) { super('Nuwave pan', label); }
@@ -2181,8 +2178,7 @@ function buildShoppingList() {
 }
 
 // PANTRY INVENTORY
-// How much of each ingredient (name + unit) is already on hand, independent of
-// which recipes are selected. Persisted in localStorage so it survives reloads.
+// On-hand quantities, persisted in localStorage.
 const INVENTORY_KEY = 'recipe-inventory';
 
 /**
@@ -2755,18 +2751,20 @@ function createCopyButton(recipeId, extraClass) {
 function unlockAudioContext() {
     if (state.audioUnlocked) return;
     state.audioUnlocked = true;
+    audio = getAudio();
+    const alarm = /** @type {HTMLAudioElement} */ (audio);
     // Prime the *actual* alarm element with a direct, gesture-triggered play(), not a
     // per media element based on it having been played directly during a user gesture at
     // least once, rather than unlocking playback page-wide. Without this, the alarm's
     // audio.play() call - which always fires later from a setInterval callback, not a
     // tries to ring.
-    const wasMuted = audio.muted;
-    audio.muted = true;
+    const wasMuted = alarm.muted;
+    alarm.muted = true;
     audio.play().then(() => {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.muted = wasMuted;
-    }).catch(() => { audio.muted = wasMuted; });
+        alarm.pause();
+        alarm.currentTime = 0;
+        alarm.muted = wasMuted;
+    }).catch(() => { alarm.muted = wasMuted; });
 }
 
 // SCREEN: SELECT
@@ -5090,9 +5088,12 @@ function urlForScreen(screen) {
             else params.delete('servings');
         }
     }
-    const search = params.toString();
+    let search = params.toString();
+    if (trackerLoaded && !trackerPendingUrl && (screen === 'nutrition' || params.has('items'))) {
+        search = writeTrackerItemsSearch(`?${search}`, trackerSelected).slice(1);
+    }
     const hash = screen === 'nutrition' ? (location.hash === '#tracker' || location.hash === '#custom' ? location.hash : '#nutrition')
-        : screen === 'select' ? (/(?:^|[?&])items=/.test(location.search) ? '#select' : '')
+        : screen === 'select' ? (/(?:^|[?&])items=/.test(search ? `?${search}` : location.search) ? '#select' : '')
         : `#${screen}`;
     return `${location.pathname}${search ? `?${search}` : ''}${hash}`;
 }
@@ -5494,7 +5495,10 @@ function createAlarmAudio() {
     });
 }
 
-const audio = createAlarmAudio();
+/** @type {HTMLAudioElement | null} */
+let audio = null;
+/** @returns {HTMLAudioElement} */
+function getAudio() { return audio ?? (audio = createAlarmAudio()); }
 
 /**
  * audio.play() can silently reject (e.g. autoplay blocked after the page has sat idle/
@@ -5533,8 +5537,10 @@ function showSoundErrorOnPanel(panel, err) {
 
 /** @param {HTMLElement} [panel] */
 function playSound(panel) {
-    audio.currentTime = 0;
-    audio.play().then(hideSoundBlockedBanner).catch((err) => {
+    const alarm = getAudio();
+    audio = alarm;
+    alarm.currentTime = 0;
+    alarm.play().then(hideSoundBlockedBanner).catch((err) => {
         console.error(err);
         showSoundBlockedBanner();
         if (panel) showSoundErrorOnPanel(panel, err);
@@ -5627,7 +5633,7 @@ function startAlarm(step, panel, dueAt, onAcknowledge) {
 /** @param {number} stepId */
 function startContinuousRing(stepId) {
     continuousRingSteps.add(stepId);
-    audio.loop = true;
+    getAudio().loop = true;
     playSound(activeAlarms.get(stepId)?.panel);
 }
 
@@ -5635,9 +5641,10 @@ function startContinuousRing(stepId) {
 function stopContinuousRing(stepId) {
     continuousRingSteps.delete(stepId);
     if (continuousRingSteps.size === 0) {
-        audio.loop = false;
-        audio.pause();
-        audio.currentTime = 0;
+        const alarm = getAudio();
+        alarm.loop = false;
+        alarm.pause();
+        alarm.currentTime = 0;
     }
 }
 

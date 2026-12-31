@@ -7,6 +7,6 @@ test('?items= still opens nutrition and keeps the items query', async () => {
         search: '?items=raspberry_bar',
     });
     assert.match(document.querySelector('h1').textContent, /Nutrition/);
-    assert.equal(window.location.search, '?items=raspberry_bar');
+    assert.equal(window.location.search, '?items=product:macadamiaBar:0');
     assert.equal(window.location.hash, '#nutrition');
 });
