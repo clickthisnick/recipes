@@ -10220,15 +10220,25 @@ registerGroup('Blueprint', [
         const colander = e.colander();
         const spatula = e.rubberSpatula();
         s(info('Bryan Johnson Super Veggie, 1 serving. https://blueprint.bryanjohnson.com/blogs/news/how-to-make-my-anti-aging-lunch-live-to-120. 45 g dry black lentils (~150 g cooked). Shiitake or maitake; nutrition uses shiitake. Cook the frozen vegetables in the NuWave pan. Do not boil or steam them.'));
-        s(info('Wattage: 700W, the default Nicholas uses on the NuWave. The pan is about 275°F if this model is set by temperature. Lentils simmer separately at 215°F and 700W, the induction lentil heat.'));
+        s(info('Wattage: 700W, the default Nicholas uses on the NuWave. The pan is about 275°F if this model is set by temperature. There is one NuWave induction cooktop, and it is used for the vegetable pan. Start the black lentils first on the stove and simmer them 18-20 min. About 8 minutes after the lentils start, preheat the NuWave pan at 700W and cook the frozen vegetables so the lentils and vegetables finish together.'));
         s(prepOnly(`Weigh frozen ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, and ${formatIngredient(MUSHROOMS)}`, {
             ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS],
         }));
         s(prepOnly(`Weigh dry ${formatIngredient(LENTILS)} before cooking`, { ingredients: [LENTILS] }));
         s(instruction(`Weigh ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, ${formatIngredient(MUSHROOMS)}, ${formatIngredient(GINGER)}, and ${formatIngredient(GARLIC)}`, { ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
         s(instruction(`Mince ${formatIngredient(GARLIC)} and ${formatIngredient(GINGER)}`, { ingredients: [GARLIC, GINGER] }));
-        s(pan.preheat(275, 700));
-        s(instruction('Confirm the NuWave is at 700W, about 275°F if this model is set by temperature', { equipment: [pan.name] }));
+        s(instruction(`Put ${formatIngredient(LENTILS)} in the lentil pot and cover them with water`, { equipment: [lentilPot.name], ingredients: [LENTILS] }));
+        s(instruction("Place the lid on the lentil pot, slid slightly to one side so there's a small gap for steam to escape.", { equipment: [lentilPot.name] }));
+        s(instruction(`Set the lentil pot on the stove, not the NuWave, and bring ${formatIngredient(LENTILS)} to a simmer. The NuWave stays free for the vegetable pan.`, { equipment: [lentilPot.name], ingredients: [LENTILS] }));
+        const lentilSimmer = Timer.set(20, 'm', 'Simmer the lentils on the stove until al dente, 18-20 min', { equipment: [lentilPot.name], ingredients: [LENTILS] });
+        s(lentilSimmer);
+        const panDelay = Timer.set(8, 'm', 'Wait 8 minutes after the lentils start simmering. Leave the lentil timer running, then preheat the NuWave pan.');
+        panDelay.startWhen(lentilSimmer);
+        s(panDelay);
+        const panPreheat = pan.preheat(275, 700);
+        panPreheat.waitFor(panDelay);
+        s(panPreheat);
+        s(instruction('Confirm the NuWave is at 700W, about 275°F if this model is set by temperature. The lentils keep simmering on the stove.', { equipment: [pan.name] }));
         s(pan.add([
             [BROCCOLI, 'weighed frozen'],
             [CAULIFLOWER, 'weighed frozen'],
@@ -10249,11 +10259,9 @@ registerGroup('Blueprint', [
         s(pan.add([GARLIC, GINGER, CUMIN], 'stir into the vegetables'));
         s(pan.cook('Cook uncovered until the garlic and ginger smell fragrant, 1-2 min', time.minutes(2), 275, 700));
         s(instruction('Turn off the NuWave and take the pan off the heat', { equipment: [pan.name] }));
-        s(instruction(`Put ${formatIngredient(LENTILS)} in the lentil pot and cover them with water`, { equipment: [lentilPot.name], ingredients: [LENTILS] }));
-        s(instruction("Place the lid on the lentil pot, slid slightly to one side so there's a small gap for steam to escape.", { equipment: [lentilPot.name] }));
-        s(instruction('Set the NuWave to 215°F and 700W and bring the lentils to a simmer', { equipment: [lentilPot.name], ingredients: [LENTILS] }));
-        s(Timer.set(20, 'm', 'Simmer the lentils until al dente, 18-20 min', { equipment: [lentilPot.name], ingredients: [LENTILS] }));
-        s(instruction(`Drain ${formatIngredient(LENTILS)} in a colander and rinse under a cold tap`, { equipment: [lentilPot.name, colander.name], ingredients: [LENTILS] }));
+        const drainLentils = instruction(`Drain ${formatIngredient(LENTILS)} in a colander and rinse under a cold tap`, { equipment: [lentilPot.name, colander.name], ingredients: [LENTILS] });
+        drainLentils.waitFor(lentilSimmer);
+        s(drainLentils);
         s(instruction(`Add the drained ${formatIngredient(LENTILS)} to the pan`, { equipment: [pan.name, lentilPot.name], ingredients: [LENTILS] }));
         s(instruction(`Off the heat, finish with ${formatIngredient(LIME)}, ${formatIngredient(VINEGAR)}, ${formatIngredient(HEMP)}, and ${formatIngredient(OIL)}`, {
             equipment: [pan.name],
@@ -10265,7 +10273,8 @@ registerGroup('Blueprint', [
 
 /**
  * Exact induction black-lentil steps for one allowed batch scale.
- * Water, cook time, yield notes, and portioning stay at the original 1× / 3× values.
+ * The 1× batch stays at 15 fl oz water and 21 min. The 3× batch uses 18 fl oz water and 21 min.
+ * Dry lentils are 45 g per serving: 45 g at 1× and 135 g at 3×.
  * @param {1 | 3} scale
  * @returns {Step[]}
  */
@@ -10277,8 +10286,8 @@ function blackLentilsInductionSteps(scale) {
     const batch = scale === 3
         ? {
             lentils: 135,
-            water: 24,
-            cookMinutes: 24,
+            water: 18,
+            cookMinutes: 21,
             heat: 215,
             yieldNote: '135g dry lentils → about 289g cooked (~96g per portion), scaled from the measured 195g → 418g yield. Keeps in the fridge for 3 days.',
             portion: 'Portion cooked lentils into thirds (~96g each) into three stainless steel containers',

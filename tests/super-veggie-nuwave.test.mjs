@@ -14,7 +14,13 @@ test('Super Veggie cooks frozen vegetables in the NuWave pan instead of boiling 
     assert.match(text, /2 tbsp Water/);
     assert.match(text, /Cook covered until the vegetables are thawed and tender-crisp, 10-12 min, stirring halfway/);
     assert.match(text, /Cook uncovered until the garlic and ginger smell fragrant, 1-2 min \(275°, 700W\)/);
-    assert.match(text, /Set the NuWave to 215°F and 700W and bring the lentils to a simmer/);
+    assert.match(text, /Set the lentil pot on the stove, not the NuWave, and bring 45 g Black Lentils to a simmer/);
+    assert.match(text, /Simmer the lentils on the stove until al dente, 18-20 min/);
+    assert.match(text, /Wait 8 minutes after the lentils start simmering/);
+    assert.equal(text.includes('Set the NuWave to 215°F'), false);
+    assert.ok(text.indexOf('Simmer the lentils on the stove') < text.indexOf('Wait 8 minutes after the lentils start simmering'));
+    assert.ok(text.indexOf('Wait 8 minutes after the lentils start simmering') < text.indexOf('Preheat Nuwave pan to 275° (700W)'));
+    assert.ok(text.indexOf('Turn off the NuWave and take the pan off the heat') < text.indexOf('Drain 45 g Black Lentils'));
     assert.match(text, /Off the heat, finish with 1 Lime, 1 tbsp Apple Cider Vinegar, 1 tbsp Hemp Seed, and 1 tbsp Extra Virgin Olive Oil/);
     assert.equal(/Boil until tender|place in boiling water|steaming is also acceptable/.test(text), false);
     assert.equal(text.includes('vegetable pot'), false);
@@ -57,9 +63,11 @@ test('Super Veggie cooks frozen vegetables in the NuWave pan instead of boiling 
     document.querySelector('[data-testid="recipe-super-veggie"]').click();
     document.querySelector('[data-testid="start-cooking"]').click();
     const cook = document.body.textContent;
+    assert.match(cook, /stove/);
     assert.match(cook, /275°/);
     assert.match(cook, /700W/);
     assert.equal(/Boil until tender/.test(cook), false);
+    assert.equal(/Set the NuWave to 215/.test(cook), false);
     const timerLabels = [...document.querySelectorAll('.timer-label, .step-timer, [data-testid="cook-timer"]')]
         .map((el) => el.textContent);
     assert.equal(timerLabels.filter((label) => /stirring halfway/.test(label)).length <= 1, true);

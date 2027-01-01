@@ -26,8 +26,8 @@ test('unified induction black lentils keep the original 1× and 3× batches', as
 
     click('go-shopping');
     assert.match(text(), /135g Black Lentils|135 g Black Lentils/);
-    assert.match(text(), /24 fl oz Water|24 fl oz/);
-    assert.equal(/45 fl oz/.test(text()), false);
+    assert.match(text(), /18 fl oz Water|18 fl oz/);
+    assert.equal(/24 fl oz/.test(text()), false);
 
     [...document.querySelectorAll('button')].find((button) => /Back/.test(button.textContent)).click();
     click('open-nutrition');
@@ -43,10 +43,11 @@ test('unified induction black lentils keep the original 1× and 3× batches', as
     click('start-cooking');
     assert.equal(document.querySelector('[data-testid="cook-servings-ing-black-lentils-induction"]').textContent, '×3');
     assert.match(text(), /135g dry lentils/);
-    assert.match(text(), /24 fl oz Water|24 fl oz/);
+    assert.match(text(), /18 fl oz Water|18 fl oz/);
     assert.match(text(), /Set induction stovetop to 215°/);
     assert.match(text(), /Cook lentils/);
-    assert.equal([...document.querySelectorAll('.timer-duration-badge')].some((badge) => badge.textContent === '24m'), true);
+    assert.equal([...document.querySelectorAll('.timer-duration-badge')].some((badge) => badge.textContent === '21m'), true);
+    assert.equal([...document.querySelectorAll('.timer-duration-badge')].some((badge) => badge.textContent === '24m'), false);
     assert.equal(document.querySelector('[data-testid="cook-add-ing-black-lentils-induction"]').getAttribute('aria-disabled'), 'true');
 
     click('cook-remove-ing-black-lentils-induction');
@@ -61,7 +62,8 @@ test('unified induction black lentils keep the original 1× and 3× batches', as
 
     click('cook-add-ing-black-lentils-induction');
     assert.equal(document.querySelector('[data-testid="cook-servings-ing-black-lentils-induction"]').textContent, '×3');
-    assert.equal([...document.querySelectorAll('.timer-duration-badge')].some((badge) => badge.textContent === '24m'), true);
+    assert.equal([...document.querySelectorAll('.timer-duration-badge')].some((badge) => badge.textContent === '21m'), true);
+    assert.equal([...document.querySelectorAll('.timer-duration-badge')].some((badge) => badge.textContent === '24m'), false);
 
     [...document.querySelectorAll('button')].find((button) => /Back/.test(button.textContent)).click();
     document.querySelector('[data-testid="clear-selection"]')?.click();
