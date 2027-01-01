@@ -176,7 +176,7 @@ test('the recipe screens render from the select list through cooking', async () 
     coolsBeforePortion('Portion cooked lentils into thirds');
     assert.deepEqual(
         [...document.querySelectorAll('.container-children .panel')].map((panel) => panel.textContent),
-        ['135 g Black Lentils', '~24 fl oz Water'],
+        ['135 g Black Lentils', '~18 fl oz Water'],
     );
     assert.match(lentilBatch, /135g Black Lentils|135 g Black Lentils|135g/);
     assert.ok(lentilBatch.indexOf('Portion cooked lentils into thirds') < lentilBatch.indexOf(lentilLabel));
