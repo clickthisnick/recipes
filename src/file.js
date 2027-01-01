@@ -9072,6 +9072,30 @@ export const i = {
         }],
     }),
 
+    // USDA FDC 171890, Beverages, coffee, brewed, prepared with tap water, per 100 g. 8 fl oz = 237 g. Folate is DFE.
+    brewedCoffee: ingredientFactory('Brewed Coffee', {
+        conversions: {
+            [u.fluidOunce.name]: { to: u.gram, factor: 29.625 }, // USDA portion: 8 fl oz = 237 g
+        },
+        nutrition: {
+            [u.fluidOunce.name]: { servings: 1, servingSize: 8, calories: 2.37, fat: 0.0474, saturatedFat: 0.00474, transFat: 0, cholesterol: 0, carbs: 0, sodium: 4.74, sugar: 0, protein: 0.2844, fiber: 0, potassium: 116.13, magnesium: 7.11, calcium: 4.74, iron: 0.0237, zinc: 0.0474, copper: 0.00474, selenium: 0, manganese: 0.05451, phosphorus: 7.11, folate: 4.74, thiamin: 0.03318, riboflavin: 0.18012, niacin: 0.45267, vitaminB6: 0.00237, vitaminA: 0, vitaminC: 0, vitaminE: 0.0237, vitaminK1: 0.237, choline: 6.162 },
+        },
+    }),
+
+    // Generic granulated allulose. No purchased product is recorded. 1 tsp is about 4 g.
+    // FDA guidance, October 2020, "The Declaration of Allulose and Calories from Allulose on Nutrition and Supplement Facts Labels": 0.4 kcal/g; exclude allulose from Total Sugars and Added Sugars; include it in Total Carbohydrate.
+    alluloseGranulated: ingredientFactory('Allulose (granulated)', {
+        conversions: {
+            [u.tsp.name]: { to: u.gram, factor: 4 },
+        },
+        products: [{
+            brand: 'Generic', variant: 'Granulated, no product link',
+            nutrition: {
+                [u.gram.name]: { servings: 1, servingSize: 1, calories: 0.4, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 1, sodium: 0, sugar: 0, protein: 0, fiber: 0 },
+            },
+        }],
+    }),
+
     // USDA FDC 168568, Carrots, baby, raw, per 100 g. Folate is DFE. Vitamin E is not reported.
     babyCarrot: ingredientFactory('Baby Carrots', {
         products: [{
@@ -9214,6 +9238,44 @@ registerGroup('Breakfast', [
 
         return steps;
     })(), undefined, 2), { planMinutes: 2, portable: true }),
+    withPlan(createRecipe('macadamia-vanilla-coffee', 'Macadamia Vanilla Coffee', (() => {
+        const glass = e.glass();
+        const kettle = e.kettle();
+        /** @type {Step[]} */
+        const steps = [];
+        /** @param {...Step} newSteps */
+        const s = (...newSteps) => steps.push(...newSteps);
+        const COFFEE = i.brewedCoffee(8, u.fluidOunce);
+        const MILK = i.macadamiaNutMilk(0.25, u.cup);
+        const VANILLA = i.vanillaExtract(0.25, u.tsp);
+        const ALLULOSE = i.alluloseGranulated(1, u.tsp);
+        s(info('Macadamia Vanilla Coffee, 1 serving. Vegan. Brew the coffee, dissolve the allulose and vanilla in it, then add the macadamia milk. The milk can be warmed or frothed first if you want.'));
+        s(kettle.add([i.water(8, u.fluidOunce)]));
+        s(instruction(`Brew ${formatIngredient(COFFEE)} with the hot water. Use black coffee with nothing else in it.`, {
+            equipment: [kettle.name],
+            ingredients: [COFFEE],
+        }));
+        s(instruction(`Pour the brewed ${formatIngredient(COFFEE)} into the glass`, {
+            equipment: [glass.name, kettle.name],
+            ingredients: [COFFEE],
+        }));
+        s(glass.add([ALLULOSE, VANILLA]));
+        const dissolve = instruction(`Stir the ${formatIngredient(ALLULOSE)} and ${formatIngredient(VANILLA)} into the coffee until the allulose dissolves and no grains remain on the bottom of the glass`, {
+            equipment: [glass.name],
+            ingredients: [ALLULOSE, VANILLA, COFFEE],
+        });
+        s(dissolve);
+        const warmMilk = instruction(`Optional: warm or froth ${formatIngredient(MILK)} before adding it. Skip this if you want the milk cold.`, {
+            ingredients: [MILK],
+        });
+        warmMilk.waitFor(dissolve);
+        s(warmMilk);
+        s(instruction(`Add ${formatIngredient(MILK)} to the glass and stir once or twice to combine`, {
+            equipment: [glass.name],
+            ingredients: [MILK, COFFEE],
+        }));
+        return steps;
+    })()), { planMinutes: 5, portable: true }),
 
 withPlan(createRecipe(
     'shelf-stable-vanilla-chip-chewy-granola-bars',
