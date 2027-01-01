@@ -18,13 +18,13 @@ test('a nutrition items link prompts when recipes are selected, and Replace drop
     assert.match(document.querySelector('h1').textContent, /Nutrition/);
     assert.ok(document.querySelector('[data-testid="tracker-url-choice"]'));
     assert.deepEqual(
-        [...document.querySelectorAll('.nutrition-item-row th')].map((cell) => cell.textContent),
+        [...document.querySelectorAll('.nutrition-item-row .nutrition-item-name')].map((cell) => cell.textContent),
         ['Scrambled Eggs (NuWave, Stainless Steel)'],
     );
 
     document.querySelector('[data-testid="tracker-url-replace"]').click();
     assert.deepEqual(
-        [...document.querySelectorAll('.nutrition-item-row th')].map((cell) => cell.textContent),
+        [...document.querySelectorAll('.nutrition-item-row .nutrition-item-name')].map((cell) => cell.textContent),
         ['Organic Red Grapefruit Pink (1 unit)'],
     );
     assert.deepEqual(JSON.parse(storage.data['recipe-app-state']).selectedRecipeIds, []);

@@ -10,7 +10,7 @@ import {
 import { loadApp, memoryStorage } from './load-app.mjs';
 
 function itemNames(document) {
-    return [...document.querySelectorAll('.nutrition-item-row th')].map((cell) => cell.textContent);
+    return [...document.querySelectorAll('.nutrition-item-row .nutrition-item-name')].map((cell) => cell.textContent);
 }
 
 function fillSearch(document, window, value) {
