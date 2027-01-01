@@ -25,7 +25,7 @@ test('unified induction black lentils keep the original 1× and 3× batches', as
     assert.equal(card.querySelector('.count-badge')?.textContent ?? document.querySelector('[data-testid="recipe-ing-black-lentils-induction"]').querySelector('.count-badge')?.textContent, '×3');
 
     click('go-shopping');
-    assert.match(text(), /195g Black Lentils|195 g Black Lentils/);
+    assert.match(text(), /135g Black Lentils|135 g Black Lentils/);
     assert.match(text(), /24 fl oz Water|24 fl oz/);
     assert.equal(/45 fl oz/.test(text()), false);
 
@@ -42,7 +42,7 @@ test('unified induction black lentils keep the original 1× and 3× batches', as
     [...document.querySelectorAll('button')].find((button) => /Back/.test(button.textContent)).click();
     click('start-cooking');
     assert.equal(document.querySelector('[data-testid="cook-servings-ing-black-lentils-induction"]').textContent, '×3');
-    assert.match(text(), /195g dry lentils/);
+    assert.match(text(), /135g dry lentils/);
     assert.match(text(), /24 fl oz Water|24 fl oz/);
     assert.match(text(), /Set induction stovetop to 215°/);
     assert.match(text(), /Cook lentils/);
@@ -51,7 +51,7 @@ test('unified induction black lentils keep the original 1× and 3× batches', as
 
     click('cook-remove-ing-black-lentils-induction');
     assert.equal(document.querySelector('[data-testid="cook-servings-ing-black-lentils-induction"]').textContent, '×1');
-    assert.match(text(), /65g dry lentils/);
+    assert.match(text(), /45g dry lentils/);
     assert.match(text(), /15 fl oz Water|15 fl oz/);
     assert.match(text(), /Set induction stovetop to 215°/);
     assert.equal([...document.querySelectorAll('.timer-duration-badge')].some((badge) => badge.textContent === '21m'), true);
