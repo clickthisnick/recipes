@@ -389,6 +389,17 @@ function setShowHidden(value) {
 
 const APP_STATE_KEY = 'recipe-app-state';
 const nutritionExclusions = /** @type {Map<string, Set<Ingredient>>} */ (new Map());
+const NUTRITION_GROUPS_KEY = 'recipe-nutrition-groups';
+/** @type {string[]} */
+let nutritionBundleIds = [];
+/** @type {Record<string, { key: string, quantity: number }[]>} */
+let nutritionGroupAdds = {};
+/** @type {Record<string, string[]>} */
+let nutritionRemovedRecipes = {};
+/** @type {string | null} */
+let nutritionAddTarget = null;
+/** @type {string | null} */
+let nutritionResetTarget = null;
 let nutritionAddRecipeQuery = '';
 /** @type {'all' | 'bundles' | 'recipes' | 'ingredients'} */
 let nutritionTypeFilter = 'all';
@@ -432,6 +443,65 @@ function getNutritionExcluded(recipeId) {
         nutritionExclusions.set(recipeId, excluded);
     }
     return excluded;
+}
+
+function saveNutritionGroups() {
+    storageSet(NUTRITION_GROUPS_KEY, JSON.stringify({
+        bundles: nutritionBundleIds,
+        adds: nutritionGroupAdds,
+        removedRecipes: nutritionRemovedRecipes,
+        excluded: Object.fromEntries([...nutritionExclusions].map(([id, set]) => [id, [...set].map((ing) => ing.name)])),
+    }));
+}
+
+function loadNutritionGroups() {
+    const raw = storageGet(NUTRITION_GROUPS_KEY);
+    if (!raw) return;
+    try {
+        const parsed = JSON.parse(raw);
+        nutritionBundleIds = Array.isArray(parsed.bundles) ? parsed.bundles.filter((/** @type {unknown} */ id) => typeof id === 'string') : [];
+        nutritionGroupAdds = parsed.adds && typeof parsed.adds === 'object' ? parsed.adds : {};
+        nutritionRemovedRecipes = parsed.removedRecipes && typeof parsed.removedRecipes === 'object' ? parsed.removedRecipes : {};
+        nutritionExclusions.clear();
+        for (const [id, names] of Object.entries(parsed.excluded ?? {})) {
+            const recipe = state.recipes.get(id);
+            if (!recipe || !Array.isArray(names)) continue;
+            const excluded = getNutritionExcluded(id);
+            for (const ing of stepIngredients(recipe.steps)) {
+                if (/** @type {string[]} */ (names).includes(ing.name)) excluded.add(ing);
+            }
+        }
+    } catch { /* ignore corrupt group edits */ }
+}
+
+/** @param {string} groupKey @returns {boolean} */
+function nutritionGroupModified(groupKey) {
+    if ((nutritionGroupAdds[groupKey] ?? []).length) return true;
+    if (groupKey.startsWith('bundle:')) {
+        const bundleId = groupKey.slice('bundle:'.length);
+        if ((nutritionRemovedRecipes[bundleId] ?? []).length) return true;
+        const bundle = state.bundles.get(bundleId);
+        return [...new Set(bundle?.recipeIds ?? [])].some((id) => nutritionGroupModified(`recipe:${resolveRecipeRef(id).id}`));
+    }
+    if (groupKey.startsWith('recipe:')) return getNutritionExcluded(groupKey.slice('recipe:'.length)).size > 0;
+    return false;
+}
+
+/** @param {string} recipeId @param {number} servings */
+function recipeGroupTotals(recipeId, servings) {
+    const recipe = state.recipes.get(recipeId);
+    if (!recipe) return emptyTotals();
+    const excluded = getNutritionExcluded(recipeId);
+    const nutrition = recipeNutrition(recipe);
+    let totals = scaleTotals(nutrition.breakdown.reduce(
+        (acc, row) => excluded.has(row.ing) || row.result.status !== 'ok' ? acc : addTotals(acc, row.result.totals),
+        emptyTotals(),
+    ), servings);
+    for (const add of nutritionGroupAdds[`recipe:${recipeId}`] ?? []) {
+        const food = trackerFoods()[add.key];
+        if (food) totals = addTotals(totals, trackerFoodTotals(food, add.quantity));
+    }
+    return totals;
 }
 
 // ID HELPERS
@@ -3468,6 +3538,192 @@ function nutritionTypeVisible(type) {
     return type === 'ingredient';
 }
 
+/**
+ * @param {HTMLTableSectionElement} body
+ * @param {Recipe} recipe
+ * @param {number} servings
+ * @param {NutritionTotals} totals
+ * @param {string | null} bundleId
+ */
+function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId) {
+    const groupKey = `recipe:${recipe.id}`;
+    const modified = nutritionGroupModified(groupKey);
+    const excluded = getNutritionExcluded(recipe.id);
+    body.appendChild(h('tr', {
+        class: `nutrition-item-row nutrition-type-recipe nutrition-group-header${modified ? ' nutrition-group-modified' : ''}`,
+        testid: `nutrition-row-${recipe.id}`,
+    },
+        h('th', { attrs: { scope: 'row' } },
+            h('span', { class: 'nutrition-item-name', text: recipe.name }),
+            nutritionTypeBadge('recipe'),
+            modified ? h('span', { class: 'nutrition-modified-tag', text: 'Modified' }) : null,
+        ),
+        ...nutritionMetricCells(totals),
+    ));
+    body.appendChild(h('tr', { class: `nutrition-controls-row nutrition-group-controls${modified ? ' nutrition-group-modified' : ''}` },
+        h('td', { colSpan: 5 },
+            h('div', { class: 'nutrition-serving-controls' },
+                nutritionMinusOrTrash(isLowestScale(recipe, servings) ? 1 : servings, recipe.name, () => {
+                    if (bundleId) {
+                        nutritionRemovedRecipes[bundleId] = [...new Set([...(nutritionRemovedRecipes[bundleId] ?? []), recipe.id])];
+                        saveNutritionGroups();
+                        renderNutritionScreen();
+                        return;
+                    }
+                    dropNutritionRecipe(recipe.id);
+                }, () => {
+                    setNutritionServings(recipe.id, steppedScale(recipe, servings, -1));
+                    renderNutritionScreen();
+                }, `nutrition-remove-${recipe.id}`),
+                h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `nutrition-servings-${recipe.id}` }),
+                (() => {
+                    const plus = nutritionControl('nutrition-serving-btn', '+', `Add a serving of ${recipe.name}`, () => {
+                        if (plus.getAttribute('aria-disabled') === 'true') return;
+                        setNutritionServings(recipe.id, steppedScale(recipe, servings, 1));
+                        renderNutritionScreen();
+                    }, `nutrition-add-${recipe.id}`);
+                    const allowed = recipeAllowedScales(recipe);
+                    setStepperDisabled(plus, allowed.length > 0 && servings >= allowed[allowed.length - 1]);
+                    return plus;
+                })(),
+                modified ? h('button', {
+                    class: 'nutrition-reset-btn',
+                    text: 'Reset to original',
+                    testid: `nutrition-reset-${recipe.id}`,
+                    on: { click: () => { nutritionResetTarget = groupKey; renderNutritionScreen(); } },
+                }) : null,
+            ),
+        ),
+    ));
+    const nutrition = recipeNutrition(recipe);
+    nutrition.breakdown.forEach(({ ing, result }) => {
+        const removed = excluded.has(ing);
+        const kcal = result.status === 'ok' ? Math.round(scaleTotals(result.totals, servings).calories) : null;
+        body.appendChild(h('tr', {
+            class: `nutrition-group-ingredient${removed ? ' nutrition-group-removed' : ''}${modified ? ' nutrition-group-modified' : ''}`,
+            testid: `nutrition-group-ing-${recipe.id}-${ing.name}`,
+        },
+            h('th', { attrs: { scope: 'row', colspan: '5' } }, h('div', { class: 'nutrition-group-line' },
+                removed
+                    ? nutritionControl('nutrition-restore-btn', 'Undo', `Restore ${ing.name}`, () => {
+                        excluded.delete(ing);
+                        saveNutritionGroups();
+                        renderNutritionScreen();
+                    }, `nutrition-restore-${recipe.id}-${ing.name}`)
+                    : h('button', {
+                        class: 'nutrition-ingredient-toggle nutrition-trash-btn',
+                        testid: `nutrition-exclude-${recipe.id}-${ing.name}`,
+                        on: { click: () => {
+                            excluded.add(ing);
+                            saveNutritionGroups();
+                            renderNutritionScreen();
+                        } },
+                    }, nutritionTrashIcon(), srOnly(`Remove ${ing.name} from ${recipe.name}`)),
+                h('span', { class: 'nutrition-group-ingredient-name', text: formatIngredient(/** @type {Ingredient} */ ({ ...ing, quantity: (ing.quantity ?? 0) * servings })) }),
+                h('span', { class: 'nutrition-group-kcal', text: `${kcal === null ? '—' : kcal} kcal${removed ? ' · Removed' : ''}` }),
+            )),
+        ));
+    });
+    for (const add of nutritionGroupAdds[groupKey] ?? []) {
+        const food = trackerFoods()[add.key];
+        if (!food) continue;
+        const addTotalsForFood = trackerFoodTotals(food, add.quantity);
+        body.appendChild(h('tr', { class: `nutrition-group-ingredient nutrition-group-added${modified ? ' nutrition-group-modified' : ''}`, testid: `nutrition-group-added-${recipe.id}-${add.key}` },
+            h('th', { attrs: { scope: 'row', colspan: '5' } }, h('div', { class: 'nutrition-group-line' },
+                h('button', {
+                    class: 'nutrition-ingredient-toggle nutrition-trash-btn',
+                    on: { click: () => {
+                        nutritionGroupAdds[groupKey] = (nutritionGroupAdds[groupKey] ?? []).filter((item) => item.key !== add.key);
+                        saveNutritionGroups();
+                        renderNutritionScreen();
+                    } },
+                }, nutritionTrashIcon(), srOnly(`Remove ${food.name} from ${recipe.name}`)),
+                h('span', { class: 'nutrition-group-ingredient-name', text: `${food.name} ×${formatTrackerQty(add.quantity)}` }),
+                h('span', { class: 'nutrition-added-tag', text: 'Added' }),
+                h('span', { class: 'nutrition-group-kcal', text: `${Math.round(addTotalsForFood.calories)} kcal` }),
+            )),
+        ));
+    }
+    body.appendChild(h('tr', { class: `nutrition-group-add-row${modified ? ' nutrition-group-modified' : ''}` },
+        h('td', { colSpan: 5 },
+            h('button', {
+                class: 'nutrition-add-to-group',
+                text: `+ Add ingredient to ${recipe.name}`,
+                testid: `nutrition-add-to-${recipe.id}`,
+                on: { click: () => {
+                    nutritionAddTarget = groupKey;
+                    renderNutritionScreen();
+                    document.getElementById('nutrition-recipe-search')?.focus();
+                } },
+            }),
+        ),
+    ));
+}
+
+/**
+ * @param {HTMLTableSectionElement} body
+ * @param {{ bundle: { id: string, name: string, recipeIds: string[] }, recipeIds: string[], removed: Set<string>, totals: NutritionTotals }} row
+ */
+function appendNutritionBundleGroup(body, row) {
+    const modified = nutritionGroupModified(`bundle:${row.bundle.id}`);
+    body.appendChild(h('tr', {
+        class: `nutrition-item-row nutrition-type-bundle nutrition-group-header${modified ? ' nutrition-group-modified' : ''}`,
+        testid: `nutrition-row-bundle-${row.bundle.id}`,
+    },
+        h('th', { attrs: { scope: 'row' } },
+            h('span', { class: 'nutrition-item-name', text: row.bundle.name }),
+            nutritionTypeBadge('bundle'),
+            modified ? h('span', { class: 'nutrition-modified-tag', text: 'Modified' }) : null,
+        ),
+        ...nutritionMetricCells(row.totals),
+    ));
+    if (modified) {
+        body.appendChild(h('tr', { class: 'nutrition-controls-row nutrition-group-modified' },
+            h('td', { colSpan: 5 }, h('button', {
+                class: 'nutrition-reset-btn',
+                text: 'Reset to original',
+                testid: `nutrition-reset-bundle-${row.bundle.id}`,
+                on: { click: () => { nutritionResetTarget = `bundle:${row.bundle.id}`; renderNutritionScreen(); } },
+            })),
+        ));
+    }
+    for (const recipeId of row.recipeIds) {
+        const recipe = state.recipes.get(recipeId);
+        if (!recipe) continue;
+        if (row.removed.has(recipeId)) {
+            body.appendChild(h('tr', { class: 'nutrition-group-ingredient nutrition-group-removed nutrition-group-modified' },
+                h('th', { attrs: { scope: 'row' } },
+                    nutritionControl('nutrition-restore-btn', 'Undo', `Restore ${recipe.name}`, () => {
+                        nutritionRemovedRecipes[row.bundle.id] = (nutritionRemovedRecipes[row.bundle.id] ?? []).filter((id) => id !== recipeId);
+                        saveNutritionGroups();
+                        renderNutritionScreen();
+                    }, `nutrition-restore-bundle-${row.bundle.id}-${recipeId}`),
+                    h('span', { class: 'nutrition-group-ingredient-name', text: recipe.name }),
+                ),
+                h('td', { colSpan: 4, text: 'Removed' }),
+            ));
+            continue;
+        }
+        appendNutritionRecipeGroup(body, recipe, getNutritionServings(recipeId) || 1, recipeGroupTotals(recipeId, getNutritionServings(recipeId) || 1), row.bundle.id);
+    }
+}
+
+/** @param {string} groupKey */
+function resetNutritionGroup(groupKey) {
+    if (groupKey.startsWith('bundle:')) {
+        const bundleId = groupKey.slice('bundle:'.length);
+        const bundle = state.bundles.get(bundleId);
+        delete nutritionRemovedRecipes[bundleId];
+        for (const id of bundle?.recipeIds ?? []) resetNutritionGroup(`recipe:${resolveRecipeRef(id).id}`);
+        saveNutritionGroups();
+        return;
+    }
+    const recipeId = groupKey.slice('recipe:'.length);
+    nutritionExclusions.delete(recipeId);
+    delete nutritionGroupAdds[groupKey];
+    saveNutritionGroups();
+}
+
 function renderNutritionScreen() {
     readNutritionTypeFilter();
     loadTrackerSelection();
@@ -3496,14 +3752,12 @@ function renderNutritionScreen() {
         return [{ key, food, quantity: trackerSelected[key] }];
     });
 
-    const recipeRows = recipes.map((recipe) => {
+    const bundledRecipeIds = new Set(nutritionBundleIds.flatMap((id) => (state.bundles.get(id)?.recipeIds ?? []).map((recipeId) => resolveRecipeRef(recipeId).id)));
+    const recipeRows = recipes.filter((recipe) => !bundledRecipeIds.has(recipe.id)).map((recipe) => {
         const servings = getNutritionServings(recipe.id);
         const nutrition = recipeNutrition(recipe);
         const excluded = getNutritionExcluded(recipe.id);
-        const totals = scaleTotals(nutrition.breakdown.reduce(
-            (acc, row) => excluded.has(row.ing) || row.result.status !== 'ok' ? acc : addTotals(acc, row.result.totals),
-            emptyTotals(),
-        ), servings);
+        const totals = recipeGroupTotals(recipe.id, servings);
         const cost = nutrition.breakdown.reduce(
             (acc, row) => excluded.has(row.ing) || row.costResult.status !== 'ok' ? acc : acc + row.costResult.cost,
             0,
@@ -3515,7 +3769,16 @@ function renderNutritionScreen() {
         key, food, quantity, totals: trackerFoodTotals(food, quantity),
     }));
 
-    const grand = [...recipeRows, ...foodRows].reduce((acc, row) => addTotals(acc, row.totals), emptyTotals());
+    const bundleRows = nutritionBundleIds.flatMap((id) => {
+        const bundle = state.bundles.get(id);
+        if (!bundle) return [];
+        const removed = new Set(nutritionRemovedRecipes[id] ?? []);
+        const recipeIds = [...new Set(bundle.recipeIds.map((recipeId) => resolveRecipeRef(recipeId).id))];
+        const totals = recipeIds.reduce((acc, recipeId) => removed.has(recipeId) ? acc : addTotals(acc, recipeGroupTotals(recipeId, getNutritionServings(recipeId) || 1)), emptyTotals());
+        return [{ bundle, recipeIds, removed, totals }];
+    });
+
+    const grand = [...bundleRows, ...recipeRows, ...foodRows].reduce((acc, row) => addTotals(acc, row.totals), emptyTotals());
     const gCovered = recipeRows.reduce((sum, row) => sum + row.nutrition.covered, 0);
     const gFlagged = recipeRows.reduce((sum, row) => sum + row.nutrition.missing + row.nutrition.uncomputable, 0);
     const gTotal = recipeRows.reduce((sum, row) => sum + row.nutrition.total, 0);
@@ -3542,39 +3805,20 @@ function renderNutritionScreen() {
     ));
 
     const listedRows = [
+        ...bundleRows.map((row) => ({ type: /** @type {const} */ ('bundle'), row })),
         ...recipeRows.map((row) => ({ type: /** @type {const} */ ('recipe'), row })),
         ...foodRows.map((row) => ({ type: nutritionItemType(row.key, row.food), row })),
     ].filter((entry) => nutritionTypeVisible(entry.type))
         .sort((a, b) => ['bundle', 'recipe', 'ingredient'].indexOf(a.type) - ['bundle', 'recipe', 'ingredient'].indexOf(b.type));
 
     listedRows.forEach((entry) => {
+        if (entry.type === 'bundle' && 'bundle' in entry.row) {
+            appendNutritionBundleGroup(body, entry.row);
+            return;
+        }
         if (entry.type === 'recipe' && 'recipe' in entry.row) {
             const { recipe, servings, totals } = entry.row;
-            body.appendChild(h('tr', { class: 'nutrition-item-row nutrition-type-recipe', testid: `nutrition-row-${recipe.id}` },
-                h('th', { attrs: { scope: 'row' } }, h('span', { class: 'nutrition-item-name', text: recipe.name }), nutritionTypeBadge('recipe')),
-                ...nutritionMetricCells(totals),
-            ));
-            body.appendChild(h('tr', { class: 'nutrition-controls-row' },
-                h('td', { colSpan: 5 },
-                    h('div', { class: 'nutrition-serving-controls' },
-                        nutritionMinusOrTrash(isLowestScale(recipe, servings) ? 1 : servings, recipe.name, () => dropNutritionRecipe(recipe.id), () => {
-                            setNutritionServings(recipe.id, steppedScale(recipe, servings, -1));
-                            renderNutritionScreen();
-                        }, `nutrition-remove-${recipe.id}`),
-                        h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `nutrition-servings-${recipe.id}` }),
-                        (() => {
-                            const plus = nutritionControl('nutrition-serving-btn', '+', `Add a serving of ${recipe.name}`, () => {
-                                if (plus.getAttribute('aria-disabled') === 'true') return;
-                                setNutritionServings(recipe.id, steppedScale(recipe, servings, 1));
-                                renderNutritionScreen();
-                            }, `nutrition-add-${recipe.id}`);
-                            const allowed = recipeAllowedScales(recipe);
-                            setStepperDisabled(plus, allowed.length > 0 && servings >= allowed[allowed.length - 1]);
-                            return plus;
-                        })(),
-                    ),
-                ),
-            ));
+            appendNutritionRecipeGroup(body, recipe, servings, totals, null);
             return;
         }
         if (!('food' in entry.row)) return;
@@ -3690,6 +3934,50 @@ function renderNutritionScreen() {
     advanced.addEventListener('toggle', () => { nutritionAdvancedOpen = advanced.open; });
     root.appendChild(advanced);
 
+    if (nutritionAddTarget) {
+        const targetName = nutritionAddTarget.startsWith('recipe:')
+            ? state.recipes.get(nutritionAddTarget.slice('recipe:'.length))?.name ?? 'group'
+            : 'group';
+        root.appendChild(h('p', {
+            class: 'nutrition-add-target',
+            testid: 'nutrition-add-target',
+            text: `Adding an ingredient to ${targetName}`,
+        }));
+        root.appendChild(h('button', {
+            class: 'nutrition-reset-btn',
+            text: 'Cancel add',
+            on: { click: () => { nutritionAddTarget = null; renderNutritionScreen(); } },
+        }));
+    }
+    if (nutritionResetTarget) {
+        const dialog = h('dialog', { class: 'nutrition-reset-dialog', testid: 'nutrition-reset-dialog', attrs: { 'aria-labelledby': 'nutrition-reset-title' } },
+            h('h1', { id: 'nutrition-reset-title', text: 'Reset to original?' }),
+            h('p', { text: 'This restores the original ingredients for this nutrition group. The recipe itself stays unchanged.' }),
+            h('form', { attrs: { method: 'dialog' } },
+                h('button', {
+                    text: 'Keep changes',
+                    attrs: { value: 'cancel', autofocus: '' },
+                    on: { click: () => dialog.close('cancel') },
+                }),
+                h('button', {
+                    text: 'Reset',
+                    testid: 'nutrition-reset-confirm',
+                    attrs: { value: 'reset' },
+                    on: { click: () => dialog.close('reset') },
+                }),
+            ),
+        );
+        dialog.addEventListener('close', () => {
+            const choice = dialog.returnValue;
+            dialog.returnValue = '';
+            if (choice === 'reset' && nutritionResetTarget) resetNutritionGroup(nutritionResetTarget);
+            nutritionResetTarget = null;
+            renderNutritionScreen();
+        });
+        root.appendChild(dialog);
+        queueMicrotask(() => { if (dialog.isConnected && typeof dialog.showModal === 'function') dialog.showModal(); });
+    }
+
     root.append(
         h('search', { class: 'nutrition-add' },
             h('h2', { text: 'Add ingredient / recipe' }),
@@ -3732,11 +4020,13 @@ function renderNutritionAddList() {
                 h('button', {
                     class: 'suggestion-add-btn', text: '+ Add', testid: `nutrition-add-bundle-${bundle.id}`,
                     on: { click: () => {
+                        if (!nutritionBundleIds.includes(bundle.id)) nutritionBundleIds.push(bundle.id);
                         for (const id of bundle.recipeIds) {
                             const recipe = state.recipes.get(resolveRecipeRef(id).id);
                             if (recipe && !recipe.scalable && getNutritionServings(recipe.id) >= 1) continue;
                             addServing(id);
                         }
+                        saveNutritionGroups();
                         renderNutritionScreen();
                     } },
                 }, srOnly(bundle.name)),
@@ -3770,7 +4060,17 @@ function renderNutritionAddList() {
                 ),
                 h('button', {
                     class: 'suggestion-add-btn', text: '+ Add', testid: `tracker-add-${food.key}`,
-                    on: { click: () => addTrackerFood(food.key) },
+                    on: { click: () => {
+                        if (nutritionAddTarget) {
+                            const adds = nutritionGroupAdds[nutritionAddTarget] ?? [];
+                            if (!adds.some((item) => item.key === food.key)) adds.push({ key: food.key, quantity: 1 });
+                            nutritionGroupAdds[nutritionAddTarget] = adds;
+                            saveNutritionGroups();
+                            renderNutritionScreen();
+                            return;
+                        }
+                        addTrackerFood(food.key);
+                    } },
                 }, srOnly(food.name)),
             ),
         });
@@ -3789,6 +4089,14 @@ function renderNutritionAddList() {
                             const factory = /** @type {(q?: number, u?: Unit) => Ingredient} */ ((/** @type {any} */ (i))[key]);
                             const recipe = createAdhocRecipe(factory(1, pickDefaultUnit(sample)));
                             registerRecipe(recipe);
+                            if (nutritionAddTarget) {
+                                const adds = nutritionGroupAdds[nutritionAddTarget] ?? [];
+                                adds.push({ key: `recipe:${recipe.id}`, quantity: 1 });
+                                nutritionGroupAdds[nutritionAddTarget] = adds;
+                                saveNutritionGroups();
+                                renderNutritionScreen();
+                                return;
+                            }
                             addServing(recipe.id);
                             renderNutritionScreen();
                         },
@@ -6299,6 +6607,7 @@ function bootstrap() {
     });
 
     loadAppState();
+    loadNutritionGroups();
     trackerDay = localIsoDate();
     loadTrackerSelection();
     const recipeIdFromURL = getRecipeIdFromURL();
