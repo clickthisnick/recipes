@@ -23,7 +23,7 @@ test('nutrition Merge writes the combined foods back into ?items=', async () => 
     document.querySelector('[data-testid="tracker-url-merge"]').click();
     assert.equal(document.querySelector('[data-testid="tracker-url-choice"]'), null);
     assert.deepEqual(
-        [...document.querySelectorAll('.nutrition-item-row th')].map((cell) => cell.textContent).sort(),
+        [...document.querySelectorAll('.nutrition-item-row .nutrition-item-name')].map((cell) => cell.textContent).sort(),
         ['Almonds (1 handful)', 'Organic Red Grapefruit Pink (1 unit)'],
     );
     assert.deepEqual(parseTrackerItemsSearch(window.location.search).selected, {

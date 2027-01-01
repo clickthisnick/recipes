@@ -57,7 +57,7 @@ test('nutrition stepper moves by 1×, shows trash at ×1, minus at ×2+, and tra
     const almondLeft = () => document.querySelector('[data-testid="tracker-minus-product:almond"]');
     assert.equal(qty(), '×1');
     assert.ok(almondLeft().querySelector('svg'));
-    const almondName = document.querySelector('[data-testid="nutrition-row-product:almond"] th').textContent;
+    const almondName = document.querySelector('[data-testid="nutrition-row-product:almond"] .nutrition-item-name').textContent;
     assert.equal(almondLeft().getAttribute('aria-label'), `Remove ${almondName}`);
     assert.equal(document.querySelector('[data-testid="tracker-remove-product:almond"]'), null);
 

@@ -1052,6 +1052,105 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     font-size: 16px;
 }
 
+.nutrition-type-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.nutrition-type-filter {
+    min-block-size: 44px;
+    min-width: 44px;
+    padding: 8px 12px;
+    border: 1px solid #666;
+    border-radius: 999px;
+    background: #1c1c1c;
+    color: #f0f0f0;
+    font-size: 16px;
+}
+
+.nutrition-type-filter[aria-pressed="true"] {
+    background: #f0f0f0;
+    color: #111;
+    border-color: #f0f0f0;
+}
+
+.nutrition-type-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid #777;
+    font-size: inherit;
+    font-weight: 600;
+    line-height: 1.3;
+    vertical-align: middle;
+}
+
+.nutrition-type-bundle .nutrition-type-badge,
+.nutrition-type-badge.nutrition-type-bundle {
+    background: #3b2f14;
+    color: #f6e7b2;
+    border-color: #c4a24a;
+}
+
+.nutrition-type-recipe .nutrition-type-badge,
+.nutrition-type-badge.nutrition-type-recipe {
+    background: #143024;
+    color: #c9f0d6;
+    border-color: #3d9a62;
+}
+
+.nutrition-type-ingredient .nutrition-type-badge,
+.nutrition-type-badge.nutrition-type-ingredient {
+    background: #1a2433;
+    color: #d5e4f7;
+    border-color: #6d8fb3;
+}
+
+.nutrition-item-row.nutrition-type-bundle th,
+.suggestion-row.nutrition-type-bundle {
+    box-shadow: inset 3px 0 0 #c4a24a;
+}
+
+.nutrition-item-row.nutrition-type-recipe th,
+.suggestion-row.nutrition-type-recipe {
+    box-shadow: inset 3px 0 0 #3d9a62;
+}
+
+.nutrition-item-row.nutrition-type-ingredient th,
+.suggestion-row.nutrition-type-ingredient {
+    box-shadow: inset 3px 0 0 #6d8fb3;
+}
+
+@media (prefers-color-scheme: light) {
+    .nutrition-type-filter {
+        background: #f4f4f4;
+        color: #111;
+        border-color: #444;
+    }
+    .nutrition-type-filter[aria-pressed="true"] {
+        background: #111;
+        color: #fff;
+    }
+    .nutrition-type-badge.nutrition-type-bundle {
+        background: #fff4d6;
+        color: #5c4300;
+        border-color: #8a6a12;
+    }
+    .nutrition-type-badge.nutrition-type-recipe {
+        background: #e5f6eb;
+        color: #0d4d28;
+        border-color: #1f7a45;
+    }
+    .nutrition-type-badge.nutrition-type-ingredient {
+        background: #e8f0fa;
+        color: #16375c;
+        border-color: #3d628c;
+    }
+}
+
 .nutrition-controls-row td {
     text-align: left;
     padding-top: 0;
