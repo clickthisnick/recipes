@@ -10214,28 +10214,53 @@ registerGroup('Blueprint', [
         const VINEGAR = i.appleCiderVinegar(1, u.tbsp);
         const HEMP = i.hempSeed(1, u.tbsp);
         const OIL = i.oliveOil(1, u.tbsp);
-        const vegPot = e.pot('vegetable pot');
+        const WATER = i.water(2, u.tbsp);
+        const pan = e.pan();
         const lentilPot = e.pot('lentil pot');
-        const mixer = e.bulletMixer();
         const colander = e.colander();
-        s(info('Bryan Johnson Super Veggie, 1 serving. https://blueprint.bryanjohnson.com/blogs/news/how-to-make-my-anti-aging-lunch-live-to-120. 45 g dry black lentils (~150 g cooked). Shiitake or maitake; nutrition uses shiitake.'));
+        const spatula = e.rubberSpatula();
+        s(info('Bryan Johnson Super Veggie, 1 serving. https://blueprint.bryanjohnson.com/blogs/news/how-to-make-my-anti-aging-lunch-live-to-120. 45 g dry black lentils (~150 g cooked). Shiitake or maitake; nutrition uses shiitake. Cook the frozen vegetables in the NuWave pan. Do not boil or steam them.'));
+        s(info('Wattage: 700W, the default Nicholas uses on the NuWave. The pan is about 275°F if this model is set by temperature. Lentils simmer separately at 215°F and 700W, the induction lentil heat.'));
         s(prepOnly(`Weigh frozen ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, and ${formatIngredient(MUSHROOMS)}`, {
             ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS],
         }));
+        s(prepOnly(`Weigh dry ${formatIngredient(LENTILS)} before cooking`, { ingredients: [LENTILS] }));
         s(instruction(`Weigh ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, ${formatIngredient(MUSHROOMS)}, ${formatIngredient(GINGER)}, and ${formatIngredient(GARLIC)}`, { ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
-        s(vegPot.add([BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC], 'place in boiling water; steaming is also acceptable'));
-        s(Timer.set(9, 'm', 'Boil until tender (7-9 min)', { equipment: [vegPot.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
-        s(instruction(`Drain ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, ${formatIngredient(MUSHROOMS)}, ${formatIngredient(GINGER)}, and ${formatIngredient(GARLIC)}, and keep some of the cooking liquid for thinning`, { equipment: [vegPot.name, colander.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
-        s(instruction(`Bring a medium saucepan to a boil, then add ${formatIngredient(LENTILS)}`, { equipment: [lentilPot.name], ingredients: [LENTILS] }));
-        s(Timer.set(20, 'm', 'Reduce heat to low and cook uncovered until al dente (18-20 min)', { equipment: [lentilPot.name], ingredients: [LENTILS] }));
+        s(instruction(`Mince ${formatIngredient(GARLIC)} and ${formatIngredient(GINGER)}`, { ingredients: [GARLIC, GINGER] }));
+        s(pan.preheat(275, 700));
+        s(instruction('Confirm the NuWave is at 700W, about 275°F if this model is set by temperature', { equipment: [pan.name] }));
+        s(pan.add([
+            [BROCCOLI, 'weighed frozen'],
+            [CAULIFLOWER, 'weighed frozen'],
+            [MUSHROOMS, 'weighed frozen'],
+            [WATER, '2 tbsp, just enough to keep the frozen vegetables from scorching'],
+        ], 'spread the frozen vegetables in the pan'));
+        s(instruction('Cover the pan with the lid', { equipment: [pan.name] }));
+        s(...pan.cookWithPeriodicStirs(
+            'Cook covered until the vegetables are thawed and tender-crisp, 10-12 min, stirring halfway',
+            time.minutes(12),
+            2,
+            275,
+            700,
+            spatula,
+        ));
+        s(Timer.gate('Are the vegetables thawed and tender-crisp?', 2, 'm', { equipment: [pan.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS] }));
+        s(instruction('Uncover the pan', { equipment: [pan.name] }));
+        s(pan.add([GARLIC, GINGER, CUMIN], 'stir into the vegetables'));
+        s(pan.cook('Cook uncovered until the garlic and ginger smell fragrant, 1-2 min', time.minutes(2), 275, 700));
+        s(instruction('Turn off the NuWave and take the pan off the heat', { equipment: [pan.name] }));
+        s(instruction(`Put ${formatIngredient(LENTILS)} in the lentil pot and cover them with water`, { equipment: [lentilPot.name], ingredients: [LENTILS] }));
+        s(instruction("Place the lid on the lentil pot, slid slightly to one side so there's a small gap for steam to escape.", { equipment: [lentilPot.name] }));
+        s(instruction('Set the NuWave to 215°F and 700W and bring the lentils to a simmer', { equipment: [lentilPot.name], ingredients: [LENTILS] }));
+        s(Timer.set(20, 'm', 'Simmer the lentils until al dente, 18-20 min', { equipment: [lentilPot.name], ingredients: [LENTILS] }));
         s(instruction(`Drain ${formatIngredient(LENTILS)} in a colander and rinse under a cold tap`, { equipment: [lentilPot.name, colander.name], ingredients: [LENTILS] }));
-        s(mixer.add([CUMIN, VINEGAR, LIME, LENTILS, BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC], 'puree or keep whole'));
-        s(mixer.mix('super veggie'));
-        s(instruction(`Puree ${formatIngredient(mixer.result)} until it becomes a thick puree. If needed, add some of the reserved cooking liquid to thin the texture. The vegetables can also be served whole`, { equipment: [mixer.name], ingredients: [mixer.result] }));
-        s(instruction(`Top with ${formatIngredient(HEMP)}`, { ingredients: [HEMP] }));
-        s(instruction(`Drizzle ${formatIngredient(OIL)} after cooking`, { ingredients: [OIL] }));
+        s(instruction(`Add the drained ${formatIngredient(LENTILS)} to the pan`, { equipment: [pan.name, lentilPot.name], ingredients: [LENTILS] }));
+        s(instruction(`Off the heat, finish with ${formatIngredient(LIME)}, ${formatIngredient(VINEGAR)}, ${formatIngredient(HEMP)}, and ${formatIngredient(OIL)}`, {
+            equipment: [pan.name],
+            ingredients: [LIME, VINEGAR, HEMP, OIL],
+        }));
         return steps;
-    })()), { planMinutes: 25, portable: false }),
+    })()), { planMinutes: 40, portable: false }),
 ]);
 
 /**
@@ -10251,26 +10276,27 @@ function blackLentilsInductionSteps(scale) {
     const s = (...newSteps) => steps.push(...newSteps);
     const batch = scale === 3
         ? {
-            lentils: 195,
+            lentils: 135,
             water: 24,
             cookMinutes: 24,
             heat: 215,
-            yieldNote: '195g dry lentils → ~418g cooked (~139g per portion, measured). Keeps in the fridge for 3 days.',
-            portion: 'Portion cooked lentils into thirds (~139g each) into three stainless steel containers',
+            yieldNote: '135g dry lentils → about 289g cooked (~96g per portion), scaled from the measured 195g → 418g yield. Keeps in the fridge for 3 days.',
+            portion: 'Portion cooked lentils into thirds (~96g each) into three stainless steel containers',
         }
         : {
-            lentils: 65,
+            lentils: 45,
             water: 15,
             cookMinutes: 21,
             heat: 215,
-            yieldNote: '65g dry lentils → 165g cooked. Keeps in the fridge for 3 days.',
-            portion: 'Portion 65g cooked lentils into stainless steel container',
+            yieldNote: '45g dry lentils → about 114g cooked, scaled from the measured 65g → 165g yield. Keeps in the fridge for 3 days.',
+            portion: 'Portion the cooked lentils (about 114g) into a stainless steel container',
         };
     const LENTILS = i.blackLentils(batch.lentils, u.gram);
     const WATER = i.water(batch.water, u.fluidOunce);
     const pot = e.pot();
     const colander = e.colander();
     s(info(batch.yieldNote));
+    s(prepOnly(`Weigh dry ${formatIngredient(LENTILS)} before cooking`, { ingredients: [LENTILS] }));
     s(pot.add([LENTILS, WATER]));
     s(instruction("Place the lid on the pot, slid slightly to one side so there's a small gap (about a finger's width) at the edge for steam to escape.", { equipment: [pot.name] }));
     s(instruction(`Set induction stovetop to ${batch.heat}°`, { equipment: [pot.name] }));
@@ -10310,17 +10336,18 @@ const blackLentilsInduction = withPlan(
 
 registerGroup('Lentils', [
     blackLentilsInduction,
-    withPlan(createRecipe('ing-black-lentils-induction-130g', 'Black Lentils (130g ×2) (Induction Stovetop)', (() => {
+    withPlan(createRecipe('ing-black-lentils-induction-130g', 'Black Lentils (90g ×2) (Induction Stovetop)', (() => {
         /** @type {Step[]} */
         const steps = [];
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
-        const LENTILS = i.blackLentils(130, u.gram);
+        const LENTILS = i.blackLentils(90, u.gram);
         const WATER = i.water(24, u.fluidOunce);
         const pot = e.pot();
         const colander = e.colander();
-        s(info('130g dry lentils → ~330g cooked. Keeps in the fridge for 3 days.'));
+        s(info('90g dry lentils → about 228g cooked. Keeps in the fridge for 3 days.'));
         s(info('Tip: you can cook 3 days worth in one batch instead.', { linkRecipeId: 'ing-black-lentils-induction' }));
+        s(prepOnly(`Weigh dry ${formatIngredient(LENTILS)} before cooking`, { ingredients: [LENTILS] }));
         s(pot.add([LENTILS, WATER]));
         s(instruction("Place the lid on the pot, slid slightly to one side so there's a small gap (about a finger's width) at the edge for steam to escape.", { equipment: [pot.name] }));
         s(instruction('Set induction stovetop to 215°', { equipment: [pot.name] }));
@@ -10331,7 +10358,7 @@ registerGroup('Lentils', [
         Object.assign(cookTimer, { estimate: true, checkAfter: strainStep });
         s(strainStep);
         s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
-        const portionStep = instruction('Portion cooked lentils in half (~165g each) into two stainless steel containers', { ingredients: [LENTILS] });
+        const portionStep = instruction('Portion cooked lentils in half (~114g each) into two stainless steel containers', { ingredients: [LENTILS] });
         s(portionStep);
         const portionCoolStep = Timer.set(10, 'm', 'Let portioned lentils cool before refrigerating', { ingredients: [LENTILS] }).waitFor(portionStep);
         s(portionCoolStep);
@@ -10339,17 +10366,18 @@ registerGroup('Lentils', [
         s(instruction('Rinse pot and wipe dry with a paper towel (Otherwise Pot Stains)', { equipment: [pot.name] }));
         return steps;
     })()), { planMinutes: 3, portable: true, prepMinutes: 24, perishableDays: 3, sortOrder: 1, hidden: true }),
-    withPlan(createRecipe('ing-black-lentils-gas', 'Black Lentils (65g ×1) (Gas Stovetop)', (() => {
+    withPlan(createRecipe('ing-black-lentils-gas', 'Black Lentils (45g ×1) (Gas Stovetop)', (() => {
         /** @type {Step[]} */
         const steps = [];
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
-        const LENTILS = i.blackLentils(65, u.gram);
+        const LENTILS = i.blackLentils(45, u.gram);
         const WATER = i.water(15, u.fluidOunce);
         const pot = e.pot();
         const colander = e.colander();
-        s(info('65g dry lentils → 165g cooked. Keeps in the fridge for 3 days.'));
+        s(info('45g dry lentils → about 114g cooked. Keeps in the fridge for 3 days.'));
         s(info('Tip: you can cook 3 days worth in one batch instead.', { linkRecipeId: 'ing-black-lentils-induction' }));
+        s(prepOnly(`Weigh dry ${formatIngredient(LENTILS)} before cooking`, { ingredients: [LENTILS] }));
         s(pot.add([LENTILS]));
         s(instruction(`Add ${formatIngredient(WATER)} to pot`, { equipment: [pot.name], ingredients: [WATER] }));
         const cookTimer = Timer.set(21, 'm', 'Cook lentils', { equipment: [pot.name], ingredients: [LENTILS, WATER] });
@@ -10359,7 +10387,7 @@ registerGroup('Lentils', [
         Object.assign(cookTimer, { estimate: true, checkAfter: strainStep });
         s(strainStep);
         s(Timer.set(15, 'm', 'Let lentils cool before portioning', { ingredients: [LENTILS] }));
-        const portionStep = instruction('Portion 65g cooked lentils into stainless steel container', { ingredients: [LENTILS] });
+        const portionStep = instruction('Portion the cooked lentils (about 114g) into a stainless steel container', { ingredients: [LENTILS] });
         s(portionStep);
         const portionCoolStep = Timer.set(10, 'm', 'Let portioned lentils cool before refrigerating', { ingredients: [LENTILS] }).waitFor(portionStep);
         s(portionCoolStep);
