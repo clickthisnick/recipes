@@ -8,7 +8,7 @@ test('a nutrition items link prompts when recipes are selected, and Replace drop
         'recipe-app-state': JSON.stringify({
             selectedRecipeIds: ['scrambled-eggs'],
             nutritionServings: { 'scrambled-eggs': 2 },
-            screen: 'select',
+            screen: 'nutrition',
         }),
     });
     const { document, window } = await loadApp(storage, {

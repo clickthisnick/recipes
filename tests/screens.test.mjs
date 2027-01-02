@@ -260,7 +260,7 @@ test('the recipe screens render from the select list through cooking', async () 
     assert.match(document.body.textContent, /1½ tsp Extra Virgin Olive Oil/);
     back();
     assert.match(heading(), /Recipes/);
-    assert.equal(document.querySelectorAll('.recipe-btn.selected').length, 1);
+    assert.equal(document.querySelectorAll('.recipe-btn.selected').length, 0);
 
     startOver();
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();

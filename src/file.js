@@ -440,6 +440,7 @@ let cookingUndo = [];
 /** @typedef {{ kind: 'start' } | { kind: 'end', previous?: import('./site-logic.js').CookingTimerRecord } | { kind: 'feedback', key: string, previous: CookFeedback | null }} CookUndoDetail */
 /** @type {(CookUndoDetail | null)[]} */
 let cookingUndoDetails = [];
+let selectMultiple = false;
 /** @type {Map<number, { status: 'running', endAt: number, startedAt?: number, gateRetry?: boolean } | { status: 'paused', remainingMs: number, startedAt?: number, gateRetry?: boolean } | { status: 'completed' }>} */
 const cookingTimers = new Map();
 let historyReady = false;
@@ -3062,6 +3063,7 @@ function renderRecipeList() {
                     class: 'bundle-btn', testid: `bundle-${bundle.id}`, text: bundle.name,
                     on: {
                         click: () => {
+                            if (!selectMultiple) clearSelectChoices();
                             for (const id of bundle.recipeIds) {
                                 const recipe = state.recipes.get(resolveRecipeRef(id).id);
                                 if (recipe && !recipe.scalable && getServings(recipe.id) >= 1) continue;
@@ -3093,6 +3095,7 @@ function renderRecipeList() {
                 class: 'recipe-btn', testid: `recipe-${recipe.id}`,
                 on: {
                     click: () => {
+                        if (!selectMultiple) keepOnlyRecipe(recipe.id);
                         addServing(recipe.id);
                         unlockAudioContext();
                         announce(recipe.scalable
@@ -3108,6 +3111,8 @@ function renderRecipeList() {
                 (count > 1 || (count === 1 && recipeDefaultScale(recipe) > 1)) && h('span', { class: 'count-badge', text: `×${count}` }),
             );
             btn.classList.toggle('selected', count > 0);
+            btn.setAttribute('aria-pressed', count > 0 ? 'true' : 'false');
+            if (count > 0) btn.appendChild(h('span', { class: 'selected-mark', text: 'Selected' }));
 
             const removeSelectRecipe = isLowestScale(recipe, getServings(recipe.id));
             const minusBtn = h('button', {
@@ -3205,10 +3210,20 @@ function updateActionButtons() {
             on: { click: () => testid === 'log-selected-recipes' ? logSelectedRecipes() : navigateTo(screen) },
         }));
     }
-    actions.appendChild(h('button', {
-        class: 'action-btn', testid: 'clear-selection', text: 'Clear selection',
-        on: { click: () => clearRecipeSelection() },
-    }));
+    const distinct = new Set(state.selectedRecipeIds).size;
+    actions.prepend(h('div', { class: 'selection-bar', testid: 'selection-bar' },
+        h('span', { class: 'selection-count', testid: 'selection-count', text: `${distinct} selected ·` }),
+        h('button', {
+            class: 'selection-clear', testid: 'clear-selection', text: 'Clear',
+            attrs: { 'aria-label': `${distinct} selected · Clear` },
+            on: { click: () => clearRecipeSelection() },
+        }),
+        h('button', {
+            class: 'selection-multi', testid: 'select-multiple', text: 'Select multiple',
+            attrs: { 'aria-pressed': selectMultiple ? 'true' : 'false' },
+            on: { click: () => { selectMultiple = !selectMultiple; refreshSelect(); } },
+        }),
+    ));
 }
 
 function logSelectedRecipes() {
@@ -4357,6 +4372,7 @@ function renderAdhocDetail() {
                     const unit     = Object.values(u).find(uu => uu.name === adhocUnitName) ?? u.unit;
                     const recipe   = createAdhocRecipe(factory(adhocQuantity, unit));
                     registerRecipe(recipe);
+                    if (!selectMultiple && adhocReturnScreen === 'select') clearSelectChoices();
                     addServing(recipe.id);
                     resetAdhoc();
                     navigateTo(adhocReturnScreen);
@@ -5584,7 +5600,9 @@ function loadAppState() {
     if (!raw) return;
     try {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.selectedRecipeIds)) {
+        const hashScreen = typeof location !== 'undefined' ? location.hash.replace(/^#/, '') : '';
+        const activeFlow = (parsed.screen && parsed.screen !== 'select') || /^(cooking|prep|plan|shopping)$/.test(hashScreen);
+        if (Array.isArray(parsed.selectedRecipeIds) && (activeFlow || !parsed.screen)) {
             state.selectedRecipeIds = expandSelectedIds(parsed.selectedRecipeIds);
         }
         if (parsed.nutritionServings && typeof parsed.nutritionServings === 'object') {
@@ -5643,8 +5661,21 @@ function goBack() {
     navigateTo('select', { push: false });
 }
 
+function clearSelectChoices() {
+    state.selectedRecipeIds = [];
+    selectMultiple = false;
+}
+
+/** @param {string} recipeId */
+function keepOnlyRecipe(recipeId) {
+    const id = resolveRecipeRef(recipeId).id;
+    if (state.selectedRecipeIds.every((selected) => selected === id)) return;
+    state.selectedRecipeIds = state.selectedRecipeIds.filter((selected) => selected === id);
+}
+
 function clearRecipeSelection() {
     resetCookSectionExpansion();
+    selectMultiple = false;
     state.selectedRecipeIds = [];
     state.nutritionServings = {};
     cookingDone.clear();
@@ -5719,6 +5750,15 @@ function urlForScreen(screen) {
 function navigateTo(screen, opts = {}) {
     screen = resolveScreen(screen);
     const leavingCook = state.screen === 'cooking' && screen !== 'cooking';
+    if (state.screen === 'cooking' && screen === 'select') {
+        state.selectedRecipeIds = [];
+        selectMultiple = false;
+        state.cookingStartedAt = null;
+        cookingDone.clear();
+        cookingSkipped.clear();
+        cookingUndo = [];
+        cookingTimers.clear();
+    }
     if ((state.screen === 'cooking' || state.screen === 'prep') && screen !== 'cooking' && screen !== 'prep') clearPreparedSessions();
     state.screen = screen;
     if (typeof document !== 'undefined') document.title = SCREEN_TITLES[screen];
