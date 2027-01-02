@@ -2,24 +2,29 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadApp, memoryStorage } from './load-app.mjs';
 
-test('Super Veggie cooks frozen vegetables in the NuWave pan instead of boiling them', async () => {
+test('Super Veggie thaws frozen vegetables in the NuWave pan instead of cooking them', async () => {
     const { document, window } = await loadApp(memoryStorage());
     const app = await import('../src/file.js');
     const recipe = app.recipeById('super-veggie');
     const text = [...app.walkSteps(recipe.steps)].map((step) => step.text).join('\n');
 
     assert.match(text, /Weigh frozen 250 g Broccoli, 150 g Cauliflower, and 50 g Shiitake Mushroom/);
-    assert.match(text, /Preheat Nuwave pan to 275° \(700W\)/);
-    assert.match(text, /700W, about 275°F/);
+    assert.match(text, /Set Nuwave pan to 225° \(1500W\)/);
+    assert.match(text, /1500W and 225°F/);
     assert.match(text, /2 tbsp Water/);
-    assert.match(text, /Cook covered until the vegetables are thawed and tender-crisp, 10-12 min, stirring halfway/);
-    assert.match(text, /Cook uncovered until the garlic and ginger smell fragrant, 1-2 min \(275°, 700W\)/);
+    assert.match(text, /Thaw covered until nothing is icy in the middle, 8-12 min, stirring halfway. Check the broccoli stems/);
+    assert.match(text, /Do not drain the vegetables; keep any liquid in the pan/);
+    assert.match(text, /Keep the same NuWave setting and warm the garlic, ginger, and cumin, 1-2 min \(225°, 1500W\)/);
     assert.match(text, /Set the lentil pot on the stove, not the NuWave, and bring 45 g Black Lentils to a simmer/);
     assert.match(text, /Simmer the lentils on the stove until al dente, 18-20 min/);
     assert.match(text, /Wait 8 minutes after the lentils start simmering/);
+    assert.equal(text.includes('Preheat Nuwave pan'), false);
+    assert.equal(/Preheat Nuwave pan to 275/.test(text), false);
+    assert.equal(text.includes('700W'), false);
+    assert.equal(/tender-crisp|browning|Cook covered until the vegetables/.test(text), false);
     assert.equal(text.includes('Set the NuWave to 215°F'), false);
     assert.ok(text.indexOf('Simmer the lentils on the stove') < text.indexOf('Wait 8 minutes after the lentils start simmering'));
-    assert.ok(text.indexOf('Wait 8 minutes after the lentils start simmering') < text.indexOf('Preheat Nuwave pan to 275° (700W)'));
+    assert.ok(text.indexOf('Wait 8 minutes after the lentils start simmering') < text.indexOf('Set Nuwave pan to 225° (1500W)'));
     assert.ok(text.indexOf('Turn off the NuWave and take the pan off the heat') < text.indexOf('Drain 45 g Black Lentils'));
     assert.match(text, /Off the heat, finish with 1 Lime, 1 tbsp Apple Cider Vinegar, 1 tbsp Hemp Seed, and 1 tbsp Extra Virgin Olive Oil/);
     assert.equal(/Boil until tender|place in boiling water|steaming is also acceptable/.test(text), false);
@@ -28,8 +33,8 @@ test('Super Veggie cooks frozen vegetables in the NuWave pan instead of boiling 
 
     const stirTimers = recipe.steps.filter((step) => step.periodicStir?.role === 'timer');
     assert.deepEqual(stirTimers.map((step) => [step.durationSeconds, step.temperature, step.wattage]), [
-        [360, 275, 700],
-        [720, 275, 700],
+        [360, 225, 1500],
+        [720, 225, 1500],
     ]);
     assert.equal(recipe.steps.filter((step) => step.periodicStir?.role === 'stir').length, 2);
 
@@ -64,9 +69,10 @@ test('Super Veggie cooks frozen vegetables in the NuWave pan instead of boiling 
     document.querySelector('[data-testid="start-cooking"]').click();
     const cook = document.body.textContent;
     assert.match(cook, /stove/);
-    assert.match(cook, /275°/);
-    assert.match(cook, /700W/);
+    assert.match(cook, /225°/);
+    assert.match(cook, /1500W/);
     assert.equal(/Boil until tender/.test(cook), false);
+    assert.equal(/Preheat Nuwave pan/.test(cook), false);
     assert.equal(/Set the NuWave to 215/.test(cook), false);
     const timerLabels = [...document.querySelectorAll('.timer-label, .step-timer, [data-testid="cook-timer"]')]
         .map((el) => el.textContent);

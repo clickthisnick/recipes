@@ -10712,8 +10712,8 @@ registerGroup('Blueprint', [
         const lentilPot = e.pot('lentil pot');
         const colander = e.colander();
         const spatula = e.rubberSpatula();
-        s(info('Bryan Johnson Super Veggie, 1 serving. https://blueprint.bryanjohnson.com/blogs/news/how-to-make-my-anti-aging-lunch-live-to-120. 45 g dry black lentils (~150 g cooked). Shiitake or maitake; nutrition uses shiitake. Cook the frozen vegetables in the NuWave pan. Do not boil or steam them.'));
-        s(info('Wattage: 700W, the default Nicholas uses on the NuWave. The pan is about 275°F if this model is set by temperature. There is one NuWave induction cooktop, and it is used for the vegetable pan. Start the black lentils first on the stove and simmer them 18-20 min. About 8 minutes after the lentils start, preheat the NuWave pan at 700W and cook the frozen vegetables so the lentils and vegetables finish together.'));
+        s(info('Bryan Johnson Super Veggie, 1 serving. https://blueprint.bryanjohnson.com/blogs/news/how-to-make-my-anti-aging-lunch-live-to-120. 45 g dry black lentils (~150 g cooked). Shiitake or maitake; nutrition uses shiitake. Thaw the frozen vegetables in the NuWave pan. Do not boil, steam, or brown them.'));
+        s(info('For this pan, Nicholas uses 1500W set to 225°F. There is one NuWave induction cooktop, and it is used for the vegetable pan. Start the black lentils first on the stove and simmer them 18-20 min. About 8 minutes after the lentils start, set the NuWave to 225°F at 1500W and thaw the frozen vegetables so the lentils and vegetables finish together. Do not preheat the pan to 275°F.'));
         s(prepOnly(`Weigh frozen ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, and ${formatIngredient(MUSHROOMS)}`, {
             ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS],
         }));
@@ -10725,32 +10725,32 @@ registerGroup('Blueprint', [
         s(instruction(`Set the lentil pot on the stove, not the NuWave, and bring ${formatIngredient(LENTILS)} to a simmer. The NuWave stays free for the vegetable pan.`, { equipment: [lentilPot.name], ingredients: [LENTILS] }));
         const lentilSimmer = Timer.set(20, 'm', 'Simmer the lentils on the stove until al dente, 18-20 min', { equipment: [lentilPot.name], ingredients: [LENTILS] });
         s(lentilSimmer);
-        const panDelay = Timer.set(8, 'm', 'Wait 8 minutes after the lentils start simmering. Leave the lentil timer running, then preheat the NuWave pan.');
+        const panDelay = Timer.set(8, 'm', 'Wait 8 minutes after the lentils start simmering. Leave the lentil timer running, then set the NuWave pan to 225°F at 1500W.');
         panDelay.startWhen(lentilSimmer);
         s(panDelay);
-        const panPreheat = pan.preheat(275, 700);
-        panPreheat.waitFor(panDelay);
-        s(panPreheat);
-        s(instruction('Confirm the NuWave is at 700W, about 275°F if this model is set by temperature. The lentils keep simmering on the stove.', { equipment: [pan.name] }));
+        const panHeat = pan.setTemp(225, 1500);
+        panHeat.waitFor(panDelay);
+        s(panHeat);
+        s(instruction('Confirm the NuWave is at 1500W and 225°F. Do not preheat it to 275°F. The lentils keep simmering on the stove.', { equipment: [pan.name] }));
         s(pan.add([
             [BROCCOLI, 'weighed frozen'],
             [CAULIFLOWER, 'weighed frozen'],
             [MUSHROOMS, 'weighed frozen'],
-            [WATER, '2 tbsp, just enough to keep the frozen vegetables from scorching'],
+            [WATER, 'about 2 tbsp'],
         ], 'spread the frozen vegetables in the pan'));
         s(instruction('Cover the pan with the lid', { equipment: [pan.name] }));
         s(...pan.cookWithPeriodicStirs(
-            'Cook covered until the vegetables are thawed and tender-crisp, 10-12 min, stirring halfway',
+            'Thaw covered until nothing is icy in the middle, 8-12 min, stirring halfway. Check the broccoli stems',
             time.minutes(12),
             2,
-            275,
-            700,
+            225,
+            1500,
             spatula,
         ));
-        s(Timer.gate('Are the vegetables thawed and tender-crisp?', 2, 'm', { equipment: [pan.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS] }));
-        s(instruction('Uncover the pan', { equipment: [pan.name] }));
-        s(pan.add([GARLIC, GINGER, CUMIN], 'stir into the vegetables'));
-        s(pan.cook('Cook uncovered until the garlic and ginger smell fragrant, 1-2 min', time.minutes(2), 275, 700));
+        s(Timer.gate('Is nothing icy in the middle? Check the broccoli stems.', 2, 'm', { equipment: [pan.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS] }));
+        s(instruction('Uncover the pan. Do not drain the vegetables; keep any liquid in the pan.', { equipment: [pan.name] }));
+        s(pan.add([GARLIC, GINGER, CUMIN], 'stir into the thawed vegetables'));
+        s(pan.cook('Keep the same NuWave setting and warm the garlic, ginger, and cumin, 1-2 min', time.minutes(2), 225, 1500));
         s(instruction('Turn off the NuWave and take the pan off the heat', { equipment: [pan.name] }));
         const drainLentils = instruction(`Drain ${formatIngredient(LENTILS)} in a colander and rinse under a cold tap`, { equipment: [lentilPot.name, colander.name], ingredients: [LENTILS] });
         drainLentils.waitFor(lentilSimmer);
