@@ -540,6 +540,31 @@ h2 {
     border-top: 1px dashed #374151;
 }
 
+.prepared-components {
+    margin: 8px 0 12px;
+}
+
+.prepared-component {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.prepared-component input {
+    inline-size: 1.25em;
+    aspect-ratio: 1;
+    margin: 0;
+    accent-color: #7dcea0;
+}
+
+.prepared-component input:focus-visible {
+    outline: 2px solid #f0f0f0;
+    outline-offset: 2px;
+}
+
 /* ── Info step (cooking screen) ── */
 .info-step {
     cursor: default !important;
