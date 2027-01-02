@@ -13,7 +13,7 @@ test('Goodles uses reusable parallel stirring timers and cleans up the rubber sp
     assert.equal(ingredients.find((ing) => ing.name === 'Unsalted Butter').quantity, 1.5);
     assert.equal(ingredients.find((ing) => ing.name === 'Water').quantity, 30);
     const boil = recipe.steps.find((step) => /Bring water to a boil/.test(step.text));
-    assert.equal(boil.durationSeconds, 9 * 60 + 30);
+    assert.equal(boil.durationSeconds, 10 * 60 + 10);
     const timers = recipe.steps.filter((s) => s.periodicStir?.role === 'timer');
     const stirs = recipe.steps.filter((s) => s.periodicStir?.role === 'stir');
     assert.deepEqual(timers.map((s) => s.durationSeconds), [135, 270, 405]);

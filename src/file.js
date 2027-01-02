@@ -10483,7 +10483,7 @@ registerGroup('Dinner', [
             ingredients: [WATER, MILK, BUTTER],
         }));
         s(pot.add([WATER]));
-        const boil = pot.boilWater(575, 30);
+        const boil = pot.boilWater(575, 32);
         const boilSeconds = (boil.durationSeconds ?? 0) - 30;
         boil.durationSeconds = boilSeconds;
         boil.text = `Bring water to a boil in ${pot.name} (575°) Estimated ~${Math.floor(boilSeconds / 60)} min ${boilSeconds % 60} sec`;
