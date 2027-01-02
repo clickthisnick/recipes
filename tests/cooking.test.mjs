@@ -141,7 +141,7 @@ test('cooking screen covers wash, uncheck, servings, timers, wake lock, and wait
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
     document.querySelector('[data-testid="start-cooking"]').click();
-    assert.match(document.getElementById('app').textContent, /3½ cups Macadamia Nut Milk/);
+    assert.match(document.getElementById('app').textContent, /840 g Macadamia Nut Milk \(= 3½ cups\)/);
     assert.equal(document.querySelectorAll('.step-ings, .step-ing-pill, .step-ing-more').length, 0);
 
     startOver();
@@ -206,10 +206,10 @@ test('scaled cook-mode steps show ingredient amounts in text without pills', () 
     document.querySelector('[data-testid="start-cooking"]').click();
     const stepText = (panel) => panel.childNodes[0]?.textContent ?? '';
     const milk = [...document.querySelectorAll('.panel')].find((panel) =>
-        /3½ cups Macadamia Nut Milk/.test(stepText(panel)),
+        /840 g Macadamia Nut Milk \(= 3½ cups\)/.test(stepText(panel)),
     );
     assert.ok(milk, 'Blueprint Smoothie should show the scaled macadamia milk add step');
-    assert.equal(milk.textContent.trim(), '3½ cups Macadamia Nut Milk');
+    assert.equal(milk.textContent.trim(), '840 g Macadamia Nut Milk (= 3½ cups)');
 
     const mixes = [...document.querySelectorAll('.panel')].filter((panel) => stepText(panel) === 'Mix bullet mixer');
     assert.ok(mixes.length >= 2, 'Blueprint Smoothie should keep both mix steps');
@@ -229,7 +229,7 @@ test('cook mode hides finished steps and groups, and Undo restores the last one'
 
     const stepText = (panel) => panel.childNodes[0]?.textContent ?? '';
     const milk = [...document.querySelectorAll('.panel')].find((panel) =>
-        /3½ cups Macadamia Nut Milk/.test(stepText(panel)),
+        /840 g Macadamia Nut Milk \(= 3½ cups\)/.test(stepText(panel)),
     );
     assert.ok(milk);
     milk.click();

@@ -14,10 +14,10 @@ test('scalable recipes multiply for cooking, while nutrition servings can change
     click('start-cooking');
     assert.match(document.body.textContent, /3 Eggs/);
     assert.equal(document.body.textContent.includes('6 Eggs'), false);
-    assert.match(document.body.textContent, /3½ cups Macadamia Nut Milk/);
+    assert.match(document.body.textContent, /840 g Macadamia Nut Milk \(= 3½ cups\)/);
     click('cook-add-blueprint-smoothie');
     assert.equal(document.querySelector('[data-testid="cook-servings-blueprint-smoothie"]').textContent, '×3');
-    assert.match(document.body.textContent, /5¼ cups Macadamia Nut Milk/);
+    assert.match(document.body.textContent, /1260 g Macadamia Nut Milk \(= 5¼ cups\)/);
 
     [...document.querySelectorAll('button')].find((button) => /Back/.test(button.textContent)).click();
     assert.equal(document.querySelectorAll('.recipe-btn.selected').length, 0);
@@ -37,6 +37,6 @@ test('scalable recipes multiply for cooking, while nutrition servings can change
     click('start-cooking');
     assert.match(document.body.textContent, /3 Eggs/);
     assert.equal(document.body.textContent.includes('6 Eggs'), false);
-    assert.match(document.body.textContent, /3½ cups Macadamia Nut Milk/);
+    assert.match(document.body.textContent, /840 g Macadamia Nut Milk \(= 3½ cups\)/);
 });
 
