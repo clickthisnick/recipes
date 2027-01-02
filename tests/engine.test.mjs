@@ -334,11 +334,11 @@ test('blueprint smoothie is scalable, uses more milk, and keeps the old 2x id as
     assert.equal(recipeById('scrambled-eggs')?.scalable, undefined);
 
     const milk = firstIngredient(single, 'Macadamia Nut Milk');
-    assert.equal(milk.quantity, 1.75);
-    assert.equal(milk.unit, u.cup);
+    assert.equal(milk.quantity, 420);
+    assert.equal(milk.unit, u.gram);
 
     const text = stepText(single);
-    assert.match(text, /1¾ cups Macadamia Nut Milk/);
+    assert.match(text, /420 g Macadamia Nut Milk \(= 1¾ cups\)/);
     assert.match(text, /1 Organic Banana/);
     assert.match(text, /¼ cup Macadamia Nut/);
     assert.match(text, /Macadamia Nut Milk bottle/);

@@ -11,6 +11,6 @@ test('the old nuwave smoothie id restores as two Blueprint Smoothie servings', a
         }),
     });
     const { document } = await loadApp(storage);
-    assert.match(document.body.textContent, /3½ cups Macadamia Nut Milk/);
+    assert.match(document.body.textContent, /840 g Macadamia Nut Milk \(= 3½ cups\)/);
     assert.equal(document.querySelector('[data-testid="cook-servings-blueprint-smoothie"]').textContent, '×2');
 });
