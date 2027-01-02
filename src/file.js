@@ -375,6 +375,7 @@ function savePlanConfig(cfg) {
 
 // GLOBAL STATE
 const SHOW_HIDDEN_RECIPES_KEY = 'recipe-show-hidden';
+const SHOW_VOLUME_EQUIVALENTS_KEY = 'recipe-show-volume-equivalents';
 
 const state = {
     recipes:           /** @type {Map<string, Recipe>} */ (new Map()),
@@ -391,12 +392,39 @@ const state = {
     cookingElapsedInterval: /** @type {number | null} */ (null),
     audioUnlocked:     false,
     showHidden:        storageGet(SHOW_HIDDEN_RECIPES_KEY) === 'true',
+    showVolumeEquivalents: storageGet(SHOW_VOLUME_EQUIVALENTS_KEY) === 'true',
 };
 
 /** @param {boolean} value */
 function setShowHidden(value) {
     state.showHidden = value;
     storageSet(SHOW_HIDDEN_RECIPES_KEY, String(value));
+}
+
+/** @param {boolean} value */
+function setShowVolumeEquivalents(value) {
+    state.showVolumeEquivalents = value;
+    storageSet(SHOW_VOLUME_EQUIVALENTS_KEY, String(value));
+}
+
+/**
+ * One app-wide switch for optional volume equivalents next to gram weights.
+ * @returns {HTMLFormElement}
+ */
+function volumeEquivalentToggle() {
+    const inputId = 'show-volume-equivalents';
+    const form = h('form', { class: 'volume-equivalent-toggle' });
+    const input = h('input', {
+        testid: 'volume-equivalent-toggle',
+        attrs: { type: 'checkbox', id: inputId, name: 'volume-equivalents' },
+    });
+    input.checked = state.showVolumeEquivalents;
+    input.addEventListener('change', () => {
+        setShowVolumeEquivalents(input.checked);
+        render();
+    });
+    form.appendChild(h('label', { attrs: { for: inputId } }, input, 'Show volume equivalents'));
+    return form;
 }
 
 const APP_STATE_KEY = 'recipe-app-state';
@@ -677,16 +705,103 @@ export function formatIngredient(ingredient) {
     const { quantity, unit, name } = ingredient;
     if (!unit || !unit.name) return name;
     const amount = quantity ?? 0;
-    if (name === 'Macadamia Nut Milk' && unit.name === u.gram.name) {
-        const cups = amount / 240;
-        const cupUnit = Math.abs(cups) <= 1 ? 'cup' : 'cups';
-        return `${formatQuantity(amount, unit)} g ${name} (= ${formatQuantity(cups, u.cup)} ${cupUnit})`;
-    }
     if (unit.name === 'unit') return `${formatQuantity(amount, unit)} ${pluralize(name, amount)}`;
     // Abbreviations with no explicit plural (tsp, tbsp) stay as written.
     // "2 tbsps" and "½ tsps" were display bugs, not recipe wording.
     const unitText = Math.abs(amount) <= 1 ? unit.name : (unit.plural || unit.name);
     return `${formatQuantity(amount, unit)} ${unitText} ${name}`;
+}
+
+const VOLUME_EQUIVALENT_UNITS = [u.cup, u.tbsp, u.tsp, u.fluidOunce];
+const KITCHEN_FRACTIONS = ['⅛', '⅙', '¼', '⅓', '½', '⅔', '¾'];
+
+/**
+ * Grams represented by one of `unitName`, using only this ingredient's catalog
+ * conversions (including inverted hops) and the physical volume/weight tables.
+ * @param {string} unitName
+ * @param {IngredientConversions} [conversions]
+ * @param {Set<string>} [seen]
+ * @returns {number | null}
+ */
+function gramsPerUnit(unitName, conversions, seen = new Set()) {
+    if (unitName === u.gram.name) return 1;
+    if (unitName === u.ounce.name) return 28.3495;
+    if (unitName === u.pound.name) return 453.592;
+    if (!unitName || seen.has(unitName)) return null;
+    seen.add(unitName);
+
+    const direct = conversions?.[unitName];
+    if (direct?.factor) {
+        const next = gramsPerUnit(direct.to.name, conversions, seen);
+        if (next != null) return direct.factor * next;
+    }
+
+    if (conversions) {
+        for (const [from, conv] of Object.entries(conversions)) {
+            if (conv.to.name !== unitName || !conv.factor) continue;
+            const fromGrams = gramsPerUnit(from, conversions, new Set(seen));
+            if (fromGrams != null) return fromGrams / conv.factor;
+        }
+    }
+
+    for (const other of VOLUME_EQUIVALENT_UNITS) {
+        if (other.name === unitName) continue;
+        const factor = convertUnits(1, unitName, other.name);
+        if (factor == null) continue;
+        const otherGrams = gramsPerUnit(other.name, conversions, new Set(seen));
+        if (otherGrams != null) return factor * otherGrams;
+    }
+    return null;
+}
+
+/**
+ * @param {number} amount
+ * @param {Unit} unit
+ * @returns {string | null}
+ */
+function kitchenVolumeLabel(amount, unit) {
+    if (!(amount >= 0.125) || !Number.isFinite(amount)) return null;
+    const formatted = formatQuantity(amount, unit);
+    const nice = /^\d+$/.test(formatted) || KITCHEN_FRACTIONS.some((fraction) => formatted.endsWith(fraction));
+    if (!nice) return null;
+    const unitText = Math.abs(amount) <= 1 ? unit.name : (unit.plural || unit.name);
+    return `${formatted} ${unitText}`;
+}
+
+/**
+ * Optional kitchen-volume equivalent for a gram weight. Returns null when the
+ * catalog has no reliable conversion or the result is not a kitchen measure.
+ * @param {Ingredient} ingredient
+ * @returns {string | null}
+ */
+function volumeEquivalent(ingredient) {
+    if (ingredient.unit?.name !== u.gram.name) return null;
+    const grams = ingredient.quantity ?? 0;
+    if (!(grams > 0)) return null;
+    /** @type {Record<string, number>} */
+    const minAmount = { [u.cup.name]: 0.25, [u.tbsp.name]: 1, [u.tsp.name]: 0.125, [u.fluidOunce.name]: 1 };
+    for (const unit of VOLUME_EQUIVALENT_UNITS) {
+        const per = gramsPerUnit(unit.name, ingredient.conversions);
+        if (!per) continue;
+        const amount = grams / per;
+        if (amount < (minAmount[unit.name] ?? 0.125)) continue;
+        const label = kitchenVolumeLabel(amount, unit);
+        if (label) return label;
+    }
+    return null;
+}
+
+/**
+ * Ingredient text for the UI. Volume equivalents appear only when the app-wide
+ * toggle is on.
+ * @param {Ingredient} ingredient
+ * @returns {string}
+ */
+function formatIngredientDisplay(ingredient) {
+    const base = formatIngredient(ingredient);
+    if (!state.showVolumeEquivalents) return base;
+    const equivalent = volumeEquivalent(ingredient);
+    return equivalent ? `${base} (≈ ${equivalent})` : base;
 }
 
 /**
@@ -3110,6 +3225,7 @@ function renderSelectScreen() {
         state.searchQuery = value;
         renderRecipeList();
     })));
+    root.appendChild(volumeEquivalentToggle());
 
     if ([...state.recipes.values()].some(r => r.hidden)) {
         const toggleBtn = h('button', {
@@ -3330,6 +3446,7 @@ function logSelectedRecipes() {
 function renderShoppingScreen(keepChecks = false) {
     const root = screen('Shopping List');
     prependScreenBackButton(root);
+    root.appendChild(volumeEquivalentToggle());
     const inventory = loadInventory();
     const staples = loadPantryStaples();
     if (!keepChecks) shoppingChecked.clear();
@@ -3358,7 +3475,7 @@ function renderShoppingScreen(keepChecks = false) {
 
     active.forEach((ingredient) => {
         const checkKey = shoppingCheckKey(ingredient);
-        const panel = h('div', { class: shoppingChecked.has(checkKey) ? 'panel shopping-item completed' : 'panel shopping-item' }, h('span', { text: formatIngredient(ingredient) }));
+        const panel = h('div', { class: shoppingChecked.has(checkKey) ? 'panel shopping-item completed' : 'panel shopping-item' }, h('span', { text: formatIngredientDisplay(ingredient) }));
 
         const required    = ingredient.quantity ?? 0;
         const product      = preferredPurchase(ingredient)?.product ?? selectedProduct(ingredient);
@@ -3501,7 +3618,7 @@ function renderShoppingScreen(keepChecks = false) {
         details.addEventListener('toggle', () => { pantrySectionOpen = details.hasAttribute('open'); });
         pantry.forEach((ingredient) => {
             details.appendChild(h('div', { class: 'pantry-row' },
-                h('span', { text: formatIngredient(ingredient) }),
+                h('span', { text: formatIngredientDisplay(ingredient) }),
                 h('button', {
                     class: 'pantry-unmark',
                     text: 'Need it',
@@ -3912,7 +4029,7 @@ function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId, lo
                             renderNutritionScreen();
                         } },
                     }, nutritionTrashIcon(), srOnly(`Remove ${ing.name} from ${recipe.name}`)),
-                h('span', { class: 'nutrition-group-ingredient-name', text: formatIngredient(/** @type {Ingredient} */ ({ ...ing, quantity: (ing.quantity ?? 0) * servings })) }),
+                h('span', { class: 'nutrition-group-ingredient-name', text: formatIngredientDisplay(/** @type {Ingredient} */ ({ ...ing, quantity: (ing.quantity ?? 0) * servings })) }),
                 h('span', { class: 'nutrition-group-kcal', text: `${kcal === null ? '—' : kcal} kcal${removed ? ' · Removed' : ''}` }),
             )),
         ));
@@ -4171,6 +4288,7 @@ function renderNutritionScreen() {
     const root = screen('Nutrition');
     root.classList.add('nutrition-screen');
     prependScreenBackButton(root);
+    root.appendChild(volumeEquivalentToggle());
 
     if (trackerPendingUrl) {
         root.appendChild(h('div', { class: 'nutrition-url-choice', testid: 'tracker-url-choice' },
@@ -4360,7 +4478,7 @@ function renderNutritionScreen() {
                         },
                     },
                 }, isExcluded ? null : nutritionTrashIcon(), srOnly(isExcluded ? `Include ${ing.name} in totals` : `Exclude ${ing.name} from totals`)),
-                h('span', { class: 'nutrition-ingredient-name', text: formatIngredient(/** @type {Ingredient} */ (scaledIng)) }),
+                h('span', { class: 'nutrition-ingredient-name', text: formatIngredientDisplay(/** @type {Ingredient} */ (scaledIng)) }),
                 detail,
                 !isExcluded && result.status === 'uncomputable' && h('div', { class: 'nutrition-flag-reason', text: result.reason }),
                 !isExcluded && result.status === 'ok' && costResult.status !== 'ok' && h('div', {
@@ -5325,6 +5443,7 @@ function renderCookingScreen() {
     );
     root.querySelector('h1')?.remove();
     root.appendChild(topBar);
+    root.appendChild(volumeEquivalentToggle());
 
     state.cookingPlanSteps = buildCookingPlan(selected);
     beginCookWakeSession();
@@ -5615,8 +5734,8 @@ function scaledStepText(step) {
     for (const ing of step.ingredients ?? []) {
         if (!ing.estimate) continue;
         const displayed = recipe && !recipeHasExplicitScales(recipe) && servings > 1
-            ? formatIngredient(/** @type {Ingredient} */ ({ ...ing, quantity: ing.quantity * servings }))
-            : formatIngredient(ing);
+            ? formatIngredientDisplay(/** @type {Ingredient} */ ({ ...ing, quantity: ing.quantity * servings }))
+            : formatIngredientDisplay(ing);
         text = text.replace(displayed, `~${displayed}`);
     }
     if (step.estimate) text += ' (est.)';
@@ -5626,14 +5745,16 @@ function scaledStepText(step) {
 /** @param {Step} step @returns {string} */
 function baseScaledStepText(step) {
     const recipe = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
-    if (recipe && recipeHasExplicitScales(recipe)) return step.text;
     const servings = step.recipeId ? getCookServings(step.recipeId) : 1;
-    if (!(servings > 1) || !step.ingredients?.length) return step.text;
+    const scale = recipe && recipeHasExplicitScales(recipe) ? 1 : servings;
+    if (!step.ingredients?.length) return step.text;
     let text = step.text;
     for (const ing of step.ingredients) {
         const from = formatIngredient(ing);
-        const to = formatIngredient(/** @type {Ingredient} */ ({ ...ing, quantity: (ing.quantity ?? 0) * servings }));
-        if (from && from !== to) text = text.split(from).join(to);
+        const shown = scale > 1
+            ? formatIngredientDisplay(/** @type {Ingredient} */ ({ ...ing, quantity: (ing.quantity ?? 0) * scale }))
+            : formatIngredientDisplay(ing);
+        if (from && from !== shown) text = text.split(from).join(shown);
     }
     return text;
 }
@@ -6808,6 +6929,7 @@ function getRecipeIdFromURL() {
 function renderPrepScreen() {
     const root = screen('Prep');
     prependScreenBackButton(root, () => navigateTo('select'));
+    root.appendChild(volumeEquivalentToggle());
 
     let anyFound = false;
     getSelectedRecipes().filter(r => !r.adhoc).forEach(recipe => {
@@ -6832,7 +6954,7 @@ function renderPrepScreen() {
                 h('span', { text: scaledStepText(step) }),
                 step.ingredients && step.ingredients.length > 0 && h('div', {
                     class: 'prep-step-ingredients',
-                    text: step.ingredients.map((ing) => formatIngredient(/** @type {Ingredient} */ ({
+                    text: step.ingredients.map((ing) => formatIngredientDisplay(/** @type {Ingredient} */ ({
                         ...ing, quantity: (ing.quantity ?? 0) * (recipeHasExplicitScales(recipe) ? 1 : (getCookServings(step.recipeId ?? '') || 1)),
                     }))).join(', '),
                 }),
@@ -8117,6 +8239,11 @@ export const i = {
     }),
 
     vanillaExtract: ingredientFactory('Vanilla Extract', {
+        conversions: {
+            // USDA SR Legacy vanilla extract: 1 tsp = 4.2 g, so 1 fl oz = 6 tsp = 25.2 g.
+            [u.tsp.name]: { to: u.gram, factor: 4.2 },
+            [u.gram.name]: { to: u.fluidOunce, factor: 1 / 25.2 },
+        },
         products: [{
             brand: 'Frontier Co-op', variant: 'Organic Pure Vanilla Extract (4 fl oz)', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B00JRCCXRU' }],
             nutrition: { [u.fluidOunce.name]: { servings: 2, servingSize: 2, calories: 0, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 } }, size: 4, sizeUnit: u.fluidOunce, organic: true,
@@ -10024,6 +10151,7 @@ export const i = {
     brewedCoffee: ingredientFactory('Brewed Coffee', {
         conversions: {
             [u.fluidOunce.name]: { to: u.gram, factor: 29.625 }, // USDA portion: 8 fl oz = 237 g
+            [u.gram.name]: { to: u.fluidOunce, factor: 1 / 29.625 },
         },
         nutrition: {
             [u.fluidOunce.name]: { servings: 1, servingSize: 8, calories: 2.37, fat: 0.0474, saturatedFat: 0.00474, transFat: 0, cholesterol: 0, carbs: 0, sodium: 4.74, sugar: 0, protein: 0.2844, fiber: 0, potassium: 116.13, magnesium: 7.11, calcium: 4.74, iron: 0.0237, zinc: 0.0474, copper: 0.00474, selenium: 0, manganese: 0.05451, phosphorus: 7.11, folate: 4.74, thiamin: 0.03318, riboflavin: 0.18012, niacin: 0.45267, vitaminB6: 0.00237, vitaminA: 0, vitaminC: 0, vitaminE: 0.0237, vitaminK1: 0.237, choline: 6.162 },
@@ -10188,26 +10316,25 @@ registerGroup('Breakfast', [
     })(), undefined, 2), { planMinutes: 2, portable: true }),
     withPlan(createRecipe('macadamia-vanilla-coffee', 'Macadamia Vanilla Coffee', (() => {
         const glass = e.glass();
-        const kettle = e.kettle();
+        const scale = e.scale();
         /** @type {Step[]} */
         const steps = [];
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
-        const COFFEE = i.brewedCoffee(8, u.fluidOunce);
+        // Same serving as before, weighed. Coffee: USDA 8 fl oz = 237 g. Allulose: catalog 1 tsp = 4 g.
+        // Vanilla: USDA 1 tsp = 4.2 g, so ¼ tsp = 1.05 g. Milk: ¼ cup of the 240 g / 8 fl oz label serving = 60 g.
+        const COFFEE = i.brewedCoffee(237, u.gram);
         const MILK = i.macadamiaNutMilk(60, u.gram);
-        const VANILLA = i.vanillaExtract(0.25, u.tsp);
-        const ALLULOSE = i.alluloseGranulated(1, u.tsp);
-        s(info('Macadamia Vanilla Coffee, 1 serving. Vegan. Brew the coffee, dissolve the allulose and vanilla in it, then add the macadamia milk. The milk can be warmed or frothed first if you want.'));
-        s(kettle.add([i.water(8, u.fluidOunce)]));
-        s(instruction(`Brew ${formatIngredient(COFFEE)} with the hot water. Use black coffee with nothing else in it.`, {
-            equipment: [kettle.name],
-            ingredients: [COFFEE],
-        }));
-        s(instruction(`Pour the brewed ${formatIngredient(COFFEE)} into the glass`, {
-            equipment: [glass.name, kettle.name],
-            ingredients: [COFFEE],
-        }));
-        s(glass.add([ALLULOSE, VANILLA]));
+        const VANILLA = i.vanillaExtract(1.05, u.gram);
+        const ALLULOSE = i.alluloseGranulated(4, u.gram);
+        s(info('Macadamia Vanilla Coffee, 1 serving. Vegan. Start with brewed black coffee. Weigh each ingredient on the kitchen scale, dissolve the allulose and vanilla in the coffee, then add the macadamia milk. The milk can be warmed or frothed first if you want.'));
+        s(instruction('Get out the kitchen scale.', { equipment: [scale.name] }));
+        s(instruction(`Put the ${glass.name} on the scale and tare it to zero.`, { equipment: [scale.name, glass.name] }));
+        s(glass.add([
+            [COFFEE, 'weigh into the glass on the scale, then tare'],
+            [ALLULOSE, 'weigh into the glass on the scale, then tare'],
+            [VANILLA, 'weigh into the glass on the scale, then tare'],
+        ]));
         const dissolve = instruction(`Stir the ${formatIngredient(ALLULOSE)} and ${formatIngredient(VANILLA)} into the coffee until the allulose dissolves and no grains remain on the bottom of the glass`, {
             equipment: [glass.name],
             ingredients: [ALLULOSE, VANILLA, COFFEE],
@@ -10218,7 +10345,8 @@ registerGroup('Breakfast', [
         });
         warmMilk.waitFor(dissolve);
         s(warmMilk);
-        s(instruction(`Add ${formatIngredient(MILK)} to the glass and stir once or twice to combine`, {
+        s(glass.add([[MILK, 'weigh into the glass on the scale']]));
+        s(instruction(`Stir ${formatIngredient(MILK)} into the coffee once or twice to combine`, {
             equipment: [glass.name],
             ingredients: [MILK, COFFEE],
         }));
