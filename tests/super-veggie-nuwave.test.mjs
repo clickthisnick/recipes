@@ -17,7 +17,8 @@ test('Super Veggie thaws frozen vegetables in the NuWave pan instead of cooking 
     assert.equal(text.includes('2 tbsp Water'), false);
     assert.equal(text.includes('Confirm the NuWave'), false);
     assert.match(text, /Thaw covered until nothing is icy in the middle, 8-12 min, stirring halfway. Check the broccoli stems/);
-    assert.match(text, /grate or grind .* Ginger .* into the drained/);
+    assert.match(text, /grate .* Ginger .* into the drained .* and stir in 1 tbsp Hemp Seed/);
+    assert.match(text, /Keep the Hemp Seed unheated/);
     assert.match(text, /Do not drain the vegetables; keep any liquid in the pan/);
     assert.match(text, /Keep the same NuWave setting and warm the garlic and cumin, 1-2 min \(225°, 1500W\)/);
     assert.equal(text.includes('Weigh frozen 250 g Broccoli'), false);
@@ -33,9 +34,14 @@ test('Super Veggie thaws frozen vegetables in the NuWave pan instead of cooking 
     assert.ok(text.indexOf('Simmer the lentils on the stove') < text.indexOf('Wait 8 minutes after the lentils start simmering'));
     assert.ok(text.indexOf('Wait 8 minutes after the lentils start simmering') < text.indexOf('Get out the kitchen scale'));
     assert.ok(text.indexOf('Get out the kitchen scale') < text.indexOf('set it to 225°F at 1500W'));
-    assert.ok(text.indexOf('Thaw covered until nothing is icy') < text.indexOf('While the vegetables thaw, grate or grind 3 g'));
+    assert.ok(text.indexOf('Thaw covered until nothing is icy') < text.indexOf('While the vegetables thaw, grate 3 g'));
     assert.ok(text.indexOf('Turn off the NuWave and take the pan off the heat') < text.indexOf('mixture to the pan'));
-    assert.match(text, /Off the heat, finish with 1 Lime, 1 tbsp Apple Cider Vinegar, 1 tbsp Hemp Seed, and 1 tbsp Extra Virgin Olive Oil/);
+    assert.match(text, /Off the heat, finish with 1 Lime, 1 tbsp Apple Cider Vinegar, and 1 tbsp Extra Virgin Olive Oil/);
+    assert.equal(/Off the heat, finish with .* Hemp Seed/.test(text), false);
+    const hempSteps = [...app.walkSteps(recipe.steps)].filter((step) => (step.ingredients || []).some((ing) => ing.name === 'Hemp Seed'));
+    assert.equal(hempSteps.length, 2);
+    assert.equal(hempSteps.every((step) => step.ingredients.find((ing) => ing.name === 'Hemp Seed').quantity === 1), true);
+    assert.equal(hempSteps.some((step) => /warm the garlic|225/.test(step.text)), false);
     assert.equal(/Boil until tender|place in boiling water|steaming is also acceptable/.test(text), false);
     assert.equal(text.includes('vegetable pot'), false);
     assert.equal(text.includes('bullet mixer'), false);
