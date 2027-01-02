@@ -209,6 +209,8 @@ function preferredPurchase(ing) {
  * @property {string} [recipeId]
  * @property {number[]} [waitForIds]
  * @property {number[]} [startWhenIds]
+ * @property {string} [component] prepared-component id; the step is removed when that component is already made
+ * @property {Record<string, string>} [preparedWhen] replacement text keyed by prepared-component id
  * @property {boolean} [prep]
  * @property {boolean} [prepOnly]
  * @property {string[]} [tools] optional washable tools; otherwise inferred from text and equipment
@@ -245,6 +247,15 @@ function preferredPurchase(ing) {
  * @property {number[]} [allowedScales] discrete cook scales; the stepper visits only these values
  * @property {number} [defaultScale] servings selected on the first Select tap; defaults to 1
  * @property {Record<number, Step[]>} [stepsByScale] exact steps for each allowed scale, including heat and timers
+ * @property {PreparedComponent[]} [preparedComponents] optional portions that can already be made
+ */
+
+/**
+ * A separately made portion a recipe can skip when it is already prepared.
+ * @typedef {Object} PreparedComponent
+ * @property {string} id
+ * @property {string} label shown as "I already have the {label} made"
+ * @property {string} [ingredientName] ingredient marked "(already made)" while the component is checked
  */
 
 /**
@@ -1798,7 +1809,7 @@ export function recipeById(id) {
 
 /**
  * @param {Recipe} recipe
- * @param {{ planMinutes?: number; portable?: boolean; prepMinutes?: number; perishableDays?: number; sortOrder?: number; hidden?: boolean; scalable?: boolean; allowedScales?: number[]; defaultScale?: number; stepsByScale?: Record<number, Step[]> }} opts
+ * @param {{ planMinutes?: number; portable?: boolean; prepMinutes?: number; perishableDays?: number; sortOrder?: number; hidden?: boolean; scalable?: boolean; allowedScales?: number[]; defaultScale?: number; stepsByScale?: Record<number, Step[]>; preparedComponents?: PreparedComponent[] }} opts
  * @returns {Recipe}
  */
 function withPlan(recipe, opts) {
@@ -1958,6 +1969,106 @@ function cookSteps(recipe, servings = getCookServings(recipe.id) || recipeDefaul
     return recipe.stepsByScale?.[servings] ?? recipe.steps;
 }
 
+/** @type {Map<string, { checked: Set<string>, locked: boolean }>} */
+const preparedSessions = new Map();
+
+/** @param {string} recipeId */
+function preparedSession(recipeId) {
+    let session = preparedSessions.get(recipeId);
+    if (!session) {
+        session = { checked: new Set(), locked: false };
+        preparedSessions.set(recipeId, session);
+    }
+    return session;
+}
+
+/** @param {string} recipeId */
+function lockPreparedChoice(recipeId) {
+    const recipe = state.recipes.get(recipeId);
+    if (!recipe?.preparedComponents?.length) return;
+    preparedSession(recipeId).locked = true;
+    if (typeof document !== 'undefined') {
+        document.querySelector(`[data-testid="prepared-${recipeId}"]`)?.remove();
+    }
+}
+
+function clearPreparedSessions() {
+    preparedSessions.clear();
+}
+
+/**
+ * @param {Step} step
+ * @returns {Step}
+ */
+function copyStepTree(step) {
+    return { ...step, children: step.children?.map(copyStepTree), waitForIds: step.waitForIds ? [...step.waitForIds] : undefined, startWhenIds: step.startWhenIds ? [...step.startWhenIds] : undefined };
+}
+
+/**
+ * Cook and prep steps with already-made components removed. Shopping and nutrition keep the original steps.
+ * @param {Recipe} recipe
+ * @param {number} [servings]
+ * @returns {Step[]}
+ */
+function preparedCookSteps(recipe, servings = getCookServings(recipe.id) || recipeDefaultScale(recipe)) {
+    const steps = cookSteps(recipe, servings);
+    const checked = preparedSessions.get(recipe.id)?.checked;
+    if (!checked?.size || !recipe.preparedComponents?.length) return steps;
+    const copies = steps.map(copyStepTree);
+    const removed = new Set();
+    for (const step of walkSteps(copies)) {
+        if (step.component && checked.has(step.component)) removed.add(step.id);
+    }
+    /** @param {Step} step */
+    const rewrite = (step) => {
+        for (const id of checked) {
+            const replacement = step.preparedWhen?.[id];
+            if (replacement) step.text = replacement;
+        }
+        for (const component of recipe.preparedComponents ?? []) {
+            if (!checked.has(component.id) || !component.ingredientName) continue;
+            if (step.preparedWhen?.[component.id]) continue;
+            const needle = component.ingredientName;
+            if (step.text.includes(needle) && !step.text.includes('(already made)')) {
+                step.text = step.text.replace(needle, `${needle} (already made)`);
+            }
+        }
+        if (step.waitForIds) step.waitForIds = step.waitForIds.filter((id) => !removed.has(id));
+        if (step.startWhenIds) step.startWhenIds = step.startWhenIds.filter((id) => !removed.has(id));
+        step.children?.forEach(rewrite);
+    };
+    const kept = copies.filter((step) => !removed.has(step.id));
+    kept.forEach(rewrite);
+    return kept;
+}
+
+/**
+ * @param {Recipe} recipe
+ * @param {() => void} rerender
+ * @returns {HTMLElement | null}
+ */
+function preparedComponentChecks(recipe, rerender) {
+    if (!recipe.preparedComponents?.length) return null;
+    const session = preparedSession(recipe.id);
+    if (session.locked) return null;
+    const form = h('form', { class: 'prepared-components', testid: `prepared-${recipe.id}` });
+    for (const component of recipe.preparedComponents) {
+        const inputId = `prepared-${recipe.id}-${component.id}`;
+        const input = h('input', {
+            testid: `prepared-check-${recipe.id}-${component.id}`,
+            attrs: { type: 'checkbox', id: inputId, name: component.id },
+        });
+        input.checked = session.checked.has(component.id);
+        input.addEventListener('change', () => {
+            if (input.checked) session.checked.add(component.id);
+            else session.checked.delete(component.id);
+            rerender();
+        });
+        form.appendChild(h('label', { class: 'prepared-component', attrs: { for: inputId } }, input, `I already have the ${component.label} made`));
+    }
+    return form;
+}
+
 /**
  * @param {Recipe} recipe
  * @returns {boolean}
@@ -2106,7 +2217,7 @@ function recipeCookSeconds(recipe) {
     let totalTime = 0;
     let parallelStart = 0;
     let parallelEnd = 0;
-    for (const step of cookSteps(recipe)) {
+    for (const step of preparedCookSteps(recipe)) {
         if (step.prepOnly) continue;
         if (!randomStepIncluded(step)) continue;
         if (step.type !== 'timer' && step.type !== 'gate') continue;
@@ -2136,7 +2247,7 @@ function recipeCookSeconds(recipe) {
  * @returns {Step[]}
  */
 function buildCookingPlan(recipes) {
-    const steps = recipes.flatMap(r => cookSteps(r).filter(s => !s.prepOnly));
+    const steps = recipes.flatMap(r => preparedCookSteps(r).filter(s => !s.prepOnly));
     const manualWaits = /** @type {Map<number, number[]>} */ (new Map());
     const manualStartWhens = /** @type {Map<number, number[]>} */ (new Map());
     steps.forEach(s => {
@@ -4608,6 +4719,7 @@ function cookScaleControls(recipe) {
         : h('button', {
             class: 'nutrition-serving-btn', text: '−', testid: `cook-remove-${recipe.id}`,
             on: { click: () => {
+                lockPreparedChoice(recipe.id);
                 removeServing(recipe.id);
                 if (getServings(recipe.id)) renderCookingScreen();
                 else navigateTo('select');
@@ -4617,6 +4729,7 @@ function cookScaleControls(recipe) {
         class: 'nutrition-serving-btn', text: '+', testid: `cook-add-${recipe.id}`,
         on: { click: () => {
             if (plus.getAttribute('aria-disabled') === 'true') return;
+            lockPreparedChoice(recipe.id);
             addServing(recipe.id);
             renderCookingScreen();
         } },
@@ -4910,6 +5023,9 @@ function renderCookingScreen() {
                 group.push(state.cookingPlanSteps[idx]);
             }
             root.appendChild(notesBox('info', group));
+            const recipeForChecks = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
+            const checks = recipeForChecks ? preparedComponentChecks(recipeForChecks, () => renderCookingScreen()) : null;
+            if (checks) root.appendChild(checks);
             continue;
         }
 
@@ -5324,6 +5440,7 @@ function renderStep(step, onDone) {
     }
 
     panel.addEventListener('click', () => {
+        if (step.recipeId) lockPreparedChoice(step.recipeId);
         if (panel.classList.contains('step-locked')) return;
         if (panel.classList.contains('completed')) {
             panel.classList.remove('completed', 'done-child');
@@ -5595,6 +5712,7 @@ function urlForScreen(screen) {
 function navigateTo(screen, opts = {}) {
     screen = resolveScreen(screen);
     const leavingCook = state.screen === 'cooking' && screen !== 'cooking';
+    if ((state.screen === 'cooking' || state.screen === 'prep') && screen !== 'cooking' && screen !== 'prep') clearPreparedSessions();
     state.screen = screen;
     if (typeof document !== 'undefined') document.title = SCREEN_TITLES[screen];
     saveAppState();
@@ -5851,6 +5969,7 @@ function resumeCountdown(step, panel, endAt, gateRetry, onDone) {
  * @param {() => void} [onDone]
  */
 function startTimer(step, panel, onDone) {
+    if (step.recipeId) lockPreparedChoice(step.recipeId);
     const previous = cookingTimers.get(step.id);
     startSingleTimer(step, panel, onDone);
     if (step.periodicStir?.role !== 'timer' || step.periodicStir.index !== 1 || previous) return;
@@ -6308,17 +6427,21 @@ function renderPrepScreen() {
     let anyFound = false;
     getSelectedRecipes().filter(r => !r.adhoc).forEach(recipe => {
         const count = getCookServings(recipe.id);
-        const prepSteps = [...walkSteps(cookSteps(recipe, count))].filter(s => s.prep);
-        if (prepSteps.length === 0) return;
+        const visibleSteps = preparedCookSteps(recipe, count);
+        const prepSteps = [...walkSteps(visibleSteps)].filter(s => s.prep);
+        if (prepSteps.length === 0 && !recipe.preparedComponents?.length) return;
         anyFound = true;
 
         root.appendChild(h('div', { class: 'prep-recipe-title', text: recipe.name + (count > 1 ? ` ×${count}` : '') }));
 
-        const infoSteps = [...walkSteps(cookSteps(recipe, count))].filter(s => s.type === 'info');
+        const infoSteps = [...walkSteps(visibleSteps)].filter(s => s.type === 'info');
         if (infoSteps.length > 0) root.appendChild(notesBox('prep', infoSteps));
+        const checks = preparedComponentChecks(recipe, () => renderPrepScreen());
+        if (checks) root.appendChild(checks);
+        if (prepSteps.length === 0) return;
 
         prepSteps.forEach(step => {
-            const card = h('div', { class: 'panel prep-step', on: { click: () => card.classList.toggle('prep-done') } },
+            const card = h('div', { class: 'panel prep-step', on: { click: () => { lockPreparedChoice(recipe.id); card.classList.toggle('prep-done'); } } },
                 h('span', { text: scaledStepText(step) }),
                 step.ingredients && step.ingredients.length > 0 && h('div', {
                     class: 'prep-step-ingredients',
@@ -10717,21 +10840,25 @@ registerGroup('Blueprint', [
         s(prepOnly(`Weigh frozen ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, and ${formatIngredient(MUSHROOMS)}`, {
             ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS],
         }));
-        s(prepOnly(`Weigh dry ${formatIngredient(LENTILS)} before cooking`, { ingredients: [LENTILS] }));
+        const weighLentils = prepOnly(`Weigh dry ${formatIngredient(LENTILS)} before cooking`, { ingredients: [LENTILS] });
+        weighLentils.component = 'lentils';
+        s(weighLentils);
         s(instruction(`Weigh ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, ${formatIngredient(MUSHROOMS)}, ${formatIngredient(GINGER)}, and ${formatIngredient(GARLIC)}`, { ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
         s(instruction(`Mince ${formatIngredient(GARLIC)} and ${formatIngredient(GINGER)}`, { ingredients: [GARLIC, GINGER] }));
-        s(instruction(`Put ${formatIngredient(LENTILS)} in the lentil pot and cover them with water`, { equipment: [lentilPot.name], ingredients: [LENTILS] }));
-        s(instruction("Place the lid on the lentil pot, slid slightly to one side so there's a small gap for steam to escape.", { equipment: [lentilPot.name] }));
-        s(instruction(`Set the lentil pot on the stove, not the NuWave, and bring ${formatIngredient(LENTILS)} to a simmer. The NuWave stays free for the vegetable pan.`, { equipment: [lentilPot.name], ingredients: [LENTILS] }));
+        const lentilPotStep = instruction(`Put ${formatIngredient(LENTILS)} in the lentil pot and cover them with water`, { equipment: [lentilPot.name], ingredients: [LENTILS] });
+        const lentilLid = instruction("Place the lid on the lentil pot, slid slightly to one side so there's a small gap for steam to escape.", { equipment: [lentilPot.name] });
+        const lentilSimmerStart = instruction(`Set the lentil pot on the stove, not the NuWave, and bring ${formatIngredient(LENTILS)} to a simmer. The NuWave stays free for the vegetable pan.`, { equipment: [lentilPot.name], ingredients: [LENTILS] });
         const lentilSimmer = Timer.set(20, 'm', 'Simmer the lentils on the stove until al dente, 18-20 min', { equipment: [lentilPot.name], ingredients: [LENTILS] });
-        s(lentilSimmer);
         const panDelay = Timer.set(8, 'm', 'Wait 8 minutes after the lentils start simmering. Leave the lentil timer running, then set the NuWave pan to 225°F at 1500W.');
         panDelay.startWhen(lentilSimmer);
-        s(panDelay);
+        for (const step of [lentilPotStep, lentilLid, lentilSimmerStart, lentilSimmer, panDelay]) step.component = 'lentils';
+        s(lentilPotStep, lentilLid, lentilSimmerStart, lentilSimmer, panDelay);
         const panHeat = pan.setTemp(225, 1500);
         panHeat.waitFor(panDelay);
         s(panHeat);
-        s(instruction('Confirm the NuWave is at 1500W and 225°F. Do not preheat it to 275°F. The lentils keep simmering on the stove.', { equipment: [pan.name] }));
+        const confirmPan = instruction('Confirm the NuWave is at 1500W and 225°F. Do not preheat it to 275°F. The lentils keep simmering on the stove.', { equipment: [pan.name] });
+        confirmPan.preparedWhen = { lentils: 'Confirm the NuWave is at 1500W and 225°F. Do not preheat it to 275°F.' };
+        s(confirmPan);
         s(pan.add([
             [BROCCOLI, 'weighed frozen'],
             [CAULIFLOWER, 'weighed frozen'],
@@ -10754,14 +10881,17 @@ registerGroup('Blueprint', [
         s(instruction('Turn off the NuWave and take the pan off the heat', { equipment: [pan.name] }));
         const drainLentils = instruction(`Drain ${formatIngredient(LENTILS)} in a colander and rinse under a cold tap`, { equipment: [lentilPot.name, colander.name], ingredients: [LENTILS] });
         drainLentils.waitFor(lentilSimmer);
+        drainLentils.component = 'lentils';
         s(drainLentils);
-        s(instruction(`Add the drained ${formatIngredient(LENTILS)} to the pan`, { equipment: [pan.name, lentilPot.name], ingredients: [LENTILS] }));
+        const addLentils = instruction(`Add the drained ${formatIngredient(LENTILS)} to the pan`, { equipment: [pan.name, lentilPot.name], ingredients: [LENTILS] });
+        addLentils.preparedWhen = { lentils: 'Add your already-cooked lentils (about 150 g cooked) to the pan' };
+        s(addLentils);
         s(instruction(`Off the heat, finish with ${formatIngredient(LIME)}, ${formatIngredient(VINEGAR)}, ${formatIngredient(HEMP)}, and ${formatIngredient(OIL)}`, {
             equipment: [pan.name],
             ingredients: [LIME, VINEGAR, HEMP, OIL],
         }));
         return steps;
-    })()), { planMinutes: 40, portable: false }),
+    })()), { planMinutes: 40, portable: false, preparedComponents: [{ id: 'lentils', label: 'lentils', ingredientName: 'Black Lentils' }] }),
 ]);
 
 /**
