@@ -43,7 +43,9 @@ test('bean salad shreds whole carrots and the smoothie uses frozen produce', asy
 
     const veggie = app.recipeById('super-veggie');
     const veggieText = veggie.steps.map((step) => step.text).join('\n');
-    assert.match(veggieText, /Weigh frozen 250 g Broccoli, 150 g Cauliflower, and 50 g Shiitake Mushroom/);
+    assert.match(veggieText, /Add 250 g Broccoli frozen to the pan, then tare the scale/);
+    assert.match(veggieText, /Add 150 g Cauliflower frozen to the pan, then tare the scale/);
+    assert.match(veggieText, /Add 50 g Shiitake Mushroom frozen to the pan/);
     const broccoli = [...veggie.steps].flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Broccoli');
     const cauliflower = [...veggie.steps].flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Cauliflower');
     const shiitake = [...veggie.steps].flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Shiitake Mushroom');
@@ -65,8 +67,8 @@ test('bean salad shreds whole carrots and the smoothie uses frozen produce', asy
     assert.equal(recipe.fiber.value, 14.993276738174885);
     const superVeggie = foods['recipe:super-veggie'];
     assert.equal(superVeggie.calories.value, 496.629);
-    assert.equal(superVeggie.protein.value, 27.3836);
-    assert.equal(superVeggie.carbs.value, 61.27257);
+    assert.equal(superVeggie.protein.value, 27.383600000000005);
+    assert.equal(superVeggie.carbs.value, 61.272570000000016);
     assert.equal(superVeggie.total_fat.value, 21.5315);
     assert.equal(superVeggie.fiber.value, 19.836000000000002);
 

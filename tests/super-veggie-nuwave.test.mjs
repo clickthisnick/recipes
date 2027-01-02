@@ -8,13 +8,20 @@ test('Super Veggie thaws frozen vegetables in the NuWave pan instead of cooking 
     const recipe = app.recipeById('super-veggie');
     const text = [...app.walkSteps(recipe.steps)].map((step) => step.text).join('\n');
 
-    assert.match(text, /Weigh frozen 250 g Broccoli, 150 g Cauliflower, and 50 g Shiitake Mushroom/);
-    assert.match(text, /Set Nuwave pan to 225° \(1500W\)/);
-    assert.match(text, /1500W and 225°F/);
-    assert.match(text, /2 tbsp Water/);
+    assert.match(text, /Get out the kitchen scale/);
+    assert.match(text, /Put the cold, empty Nuwave pan on the scale and tare it to zero/);
+    assert.match(text, /Add 250 g Broccoli frozen to the pan, then tare the scale/);
+    assert.match(text, /Add 150 g Cauliflower frozen to the pan, then tare the scale/);
+    assert.match(text, /Add 50 g Shiitake Mushroom frozen to the pan/);
+    assert.match(text, /Put the lid on the Nuwave pan, move the pan to the NuWave, and set it to 225°F at 1500W/);
+    assert.equal(text.includes('2 tbsp Water'), false);
+    assert.equal(text.includes('Confirm the NuWave'), false);
     assert.match(text, /Thaw covered until nothing is icy in the middle, 8-12 min, stirring halfway. Check the broccoli stems/);
+    assert.match(text, /grate or grind .* Ginger .* into the drained/);
     assert.match(text, /Do not drain the vegetables; keep any liquid in the pan/);
-    assert.match(text, /Keep the same NuWave setting and warm the garlic, ginger, and cumin, 1-2 min \(225°, 1500W\)/);
+    assert.match(text, /Keep the same NuWave setting and warm the garlic and cumin, 1-2 min \(225°, 1500W\)/);
+    assert.equal(text.includes('Weigh frozen 250 g Broccoli'), false);
+    assert.equal(text.includes('warm the garlic, ginger, and cumin'), false);
     assert.match(text, /Set the lentil pot on the stove, not the NuWave, and bring 45 g Black Lentils to a simmer/);
     assert.match(text, /Simmer the lentils on the stove until al dente, 18-20 min/);
     assert.match(text, /Wait 8 minutes after the lentils start simmering/);
@@ -24,8 +31,10 @@ test('Super Veggie thaws frozen vegetables in the NuWave pan instead of cooking 
     assert.equal(/tender-crisp|browning|Cook covered until the vegetables/.test(text), false);
     assert.equal(text.includes('Set the NuWave to 215°F'), false);
     assert.ok(text.indexOf('Simmer the lentils on the stove') < text.indexOf('Wait 8 minutes after the lentils start simmering'));
-    assert.ok(text.indexOf('Wait 8 minutes after the lentils start simmering') < text.indexOf('Set Nuwave pan to 225° (1500W)'));
-    assert.ok(text.indexOf('Turn off the NuWave and take the pan off the heat') < text.indexOf('Drain 45 g Black Lentils'));
+    assert.ok(text.indexOf('Wait 8 minutes after the lentils start simmering') < text.indexOf('Get out the kitchen scale'));
+    assert.ok(text.indexOf('Get out the kitchen scale') < text.indexOf('set it to 225°F at 1500W'));
+    assert.ok(text.indexOf('Thaw covered until nothing is icy') < text.indexOf('While the vegetables thaw, grate or grind 3 g'));
+    assert.ok(text.indexOf('Turn off the NuWave and take the pan off the heat') < text.indexOf('mixture to the pan'));
     assert.match(text, /Off the heat, finish with 1 Lime, 1 tbsp Apple Cider Vinegar, 1 tbsp Hemp Seed, and 1 tbsp Extra Virgin Olive Oil/);
     assert.equal(/Boil until tender|place in boiling water|steaming is also acceptable/.test(text), false);
     assert.equal(text.includes('vegetable pot'), false);
@@ -33,9 +42,12 @@ test('Super Veggie thaws frozen vegetables in the NuWave pan instead of cooking 
 
     const stirTimers = recipe.steps.filter((step) => step.periodicStir?.role === 'timer');
     assert.deepEqual(stirTimers.map((step) => [step.durationSeconds, step.temperature, step.wattage]), [
-        [360, 225, 1500],
-        [720, 225, 1500],
+        [240, 225, 1500],
+        [480, 225, 1500],
     ]);
+    const doneTimer = recipe.steps.find((step) => step.periodicStir?.role === 'done');
+    assert.deepEqual([doneTimer.durationSeconds, doneTimer.temperature, doneTimer.wattage], [720, 225, 1500]);
+    assert.equal(recipe.steps.some((step) => step.periodicStir?.role === 'stir' && step.periodicStir.index === 2 && recipe.steps[recipe.steps.indexOf(step) + 1]?.periodicStir?.role === 'done'), true);
     assert.equal(recipe.steps.filter((step) => step.periodicStir?.role === 'stir').length, 2);
 
     const ingredients = [...app.walkSteps(recipe.steps)].flatMap((step) => step.ingredients || []);
@@ -57,8 +69,8 @@ test('Super Veggie thaws frozen vegetables in the NuWave pan instead of cooking 
     assert.equal(induction.total_fat.value, 0.5);
     assert.equal(induction.fiber.value, 5);
     assert.equal(foods['recipe:super-veggie'].calories.value, 496.629);
-    assert.equal(foods['recipe:super-veggie'].protein.value, 27.3836);
-    assert.equal(foods['recipe:super-veggie'].carbs.value, 61.27257);
+    assert.equal(foods['recipe:super-veggie'].protein.value, 27.383600000000005);
+    assert.equal(foods['recipe:super-veggie'].carbs.value, 61.272570000000016);
     assert.equal(foods['recipe:super-veggie'].total_fat.value, 21.5315);
     assert.equal(foods['recipe:super-veggie'].fiber.value, 19.836000000000002);
 

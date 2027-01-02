@@ -11,7 +11,10 @@ test('Goodles uses reusable parallel stirring timers and cleans up the rubber sp
     const recipe = app.recipeById('goodles-noodles');
     const timers = recipe.steps.filter((s) => s.periodicStir?.role === 'timer');
     const stirs = recipe.steps.filter((s) => s.periodicStir?.role === 'stir');
-    assert.deepEqual(timers.map((s) => s.durationSeconds), [180, 360, 540]);
+    assert.deepEqual(timers.map((s) => s.durationSeconds), [135, 270, 405]);
+    const done = recipe.steps.find((s) => s.periodicStir?.role === 'done');
+    assert.equal(done.durationSeconds, 540);
+    assert.equal(recipe.steps.some((s) => s.periodicStir?.role === 'stir' && s.periodicStir.index === 3 && recipe.steps[recipe.steps.indexOf(s) + 1] === done), true);
     assert.equal(recipe.steps.some((s) => s.type === 'gate'), false);
     const final = recipe.steps.filter((s) => s.text === 'Stir the pot with a rubber spatula').at(-1);
     assert.deepEqual(final.equipment, ['pot', 'rubber spatula']);
@@ -31,7 +34,11 @@ test('Goodles uses reusable parallel stirring timers and cleans up the rubber sp
     const pan = app.e.pan().cookWithPeriodicStirs('Cook', 120, 2, 350, 700);
     assert.equal(pan[0].temperature, 350);
     assert.equal(pan[2].wattage, 700);
-    assert.equal(app.e.pan().cookWithPeriodicStirs('Cook', 120, 1)[0].durationSeconds, 120);
+    const oneStir = app.e.pan().cookWithPeriodicStirs('Cook', 120, 1);
+    assert.equal(oneStir[0].durationSeconds, 60);
+    assert.equal(oneStir.at(-1).periodicStir.role, 'done');
+    assert.equal(oneStir.at(-1).durationSeconds, 120);
+    assert.equal(oneStir.filter((s) => s.periodicStir.role === 'stir').length, 1);
     const scaled = app.scale(recipe, 2);
     assert.deepEqual(scaled.steps.filter((s) => s.periodicStir).map((s) => s.periodicStir), recipe.steps.filter((s) => s.periodicStir).map((s) => s.periodicStir));
     assert.deepEqual(app.matchStepTools(app.instruction('Use a silicone spatula')), ['spatula']);
@@ -87,6 +94,13 @@ test('Goodles uses reusable parallel stirring timers and cleans up the rubber sp
         await settle();
         assert.equal(cleaner().closest('.cook-section').dataset.testid, 'cook-section-future');
     }
+    const donePanel = panel(done);
+    assert.ok(donePanel);
+    donePanel.classList.remove('step-locked');
+    click(done);
+    click(done);
+    click(done);
+    await settle();
     await advance(final);
     click(final);
     await settle();

@@ -5,13 +5,18 @@ import { e, matchStepTools, recipeById, walkSteps } from '../src/file.js';
 test('recipes use shared stirring steps while preserving cooking times and heat', () => {
     const abbot = recipeById('abbot-pea-protein-spaghetti');
     const abbotTimers = abbot.steps.filter((s) => s.periodicStir?.role === 'timer');
-    assert.deepEqual(abbotTimers.map((s) => s.durationSeconds), [420, 840]);
+    assert.deepEqual(abbotTimers.map((s) => s.durationSeconds), [280, 560]);
+    assert.equal(abbot.steps.find((s) => s.periodicStir?.role === 'done').durationSeconds, 840);
     for (const timer of abbotTimers) assert.match(timer.text, /^Cook spaghetti \(7°\)/);
 
     const nuwave = recipeById('spaghetti-nuwave-pan');
     const nuwaveTimers = nuwave.steps.filter((s) => s.periodicStir?.role === 'timer');
     assert.deepEqual(nuwaveTimers.map((s) => [s.durationSeconds, s.temperature, s.wattage]),
-        [195, 390, 585, 780].map((seconds) => [seconds, 575, 1500]));
+        [156, 312, 468, 624].map((seconds) => [seconds, 575, 1500]));
+    assert.deepEqual(
+        [nuwave.steps.find((s) => s.periodicStir?.role === 'done').durationSeconds, 575, 1500],
+        [780, 575, 1500],
+    );
     const tongs = nuwave.steps.filter((s) => s.periodicStir?.role === 'stir');
     assert.equal(tongs.length, 4);
     for (const stir of tongs) {
