@@ -9,6 +9,11 @@ test('Goodles uses reusable parallel stirring timers and cleans up the rubber sp
     const { document } = await loadApp(storage);
     const app = await import('../src/file.js');
     const recipe = app.recipeById('goodles-noodles');
+    const ingredients = [...app.walkSteps(recipe.steps)].flatMap((step) => step.ingredients || []);
+    assert.equal(ingredients.find((ing) => ing.name === 'Unsalted Butter').quantity, 1.5);
+    assert.equal(ingredients.find((ing) => ing.name === 'Water').quantity, 30);
+    const boil = recipe.steps.find((step) => /Bring water to a boil/.test(step.text));
+    assert.equal(boil.durationSeconds, 10 * 60 + 10);
     const timers = recipe.steps.filter((s) => s.periodicStir?.role === 'timer');
     const stirs = recipe.steps.filter((s) => s.periodicStir?.role === 'stir');
     assert.deepEqual(timers.map((s) => s.durationSeconds), [135, 270, 405]);
@@ -81,17 +86,15 @@ test('Goodles uses reusable parallel stirring timers and cleans up the rubber sp
         click(timer); click(timer); click(timer);
         await settle();
         assert.ok(panel(timer).classList.contains('skipped'));
-        assert.equal(section(stirs[index]), 'cook-section-next');
+        assert.equal(panel(stirs[index]).hidden, true);
+        assert.equal([...document.querySelectorAll('[data-testid="cook-section-next"] .panel')].some((el) => /Stir the pot/.test(el.textContent) && !el.hidden), false);
         if (index === 0) {
             undo();
             await settle();
             assert.equal(section(timer), 'cook-section-timers');
-            assert.equal(section(stirs[index]), 'cook-section-future');
             click(timer); click(timer); click(timer);
             await settle();
         }
-        click(stirs[index]);
-        await settle();
         assert.equal(cleaner().closest('.cook-section').dataset.testid, 'cook-section-future');
     }
     const donePanel = panel(done);

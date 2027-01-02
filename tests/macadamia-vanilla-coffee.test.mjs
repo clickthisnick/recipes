@@ -11,12 +11,12 @@ test('Macadamia Vanilla Coffee is one vegan serving weighed in grams, with no wa
     assert.match(text, /237 g Brewed Coffee/);
     assert.match(text, /4 g Allulose \(granulated\)/);
     assert.match(text, /1.05 g Vanilla Extract/);
-    assert.match(text, /60 g Macadamia Nut Milk/);
+    assert.match(text, /60 g Macadamia Nut Milk \(= ¼ cup\)/);
     assert.match(text, /weigh into the glass on the scale/);
     assert.match(text, /until the allulose dissolves/);
     assert.match(text, /Optional: warm or froth/);
     assert.equal(/\bwater\b/i.test(text), false);
-    assert.equal(/fl oz|¼ cup|1 tsp|tsp Vanilla/i.test(text), false);
+    assert.equal(/fl oz|1 tsp|tsp Vanilla/i.test(text), false);
     assert.equal(/medication|rosuvastatin|statin/i.test(text), false);
 
     const ingredients = [...app.walkSteps(recipe.steps)].flatMap((step) => step.ingredients || []);
@@ -24,6 +24,7 @@ test('Macadamia Vanilla Coffee is one vegan serving weighed in grams, with no wa
     assert.equal(ingredients.find((ing) => ing.name === 'Brewed Coffee').quantity, 237);
     assert.equal(ingredients.find((ing) => ing.name === 'Brewed Coffee').unit.name, 'g');
     assert.equal(ingredients.find((ing) => ing.name === 'Macadamia Nut Milk').quantity, 60);
+    assert.equal(ingredients.find((ing) => ing.name === 'Macadamia Nut Milk').unit.name, 'g');
     assert.equal(ingredients.find((ing) => ing.name === 'Vanilla Extract').quantity, 1.05);
     assert.equal(ingredients.find((ing) => ing.name === 'Allulose (granulated)').quantity, 4);
 
@@ -41,6 +42,6 @@ test('Macadamia Vanilla Coffee is one vegan serving weighed in grams, with no wa
     assert.match(cook, /237 g Brewed Coffee/);
     assert.match(cook, /weigh into the glass on the scale/);
     assert.match(cook, /allulose dissolves/);
-    assert.match(cook, /60 g Macadamia Nut Milk/);
+    assert.match(cook, /60 g Macadamia Nut Milk \(= ¼ cup\)/);
     assert.equal(/\bwater\b/i.test(cook), false);
 });

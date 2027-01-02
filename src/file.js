@@ -192,6 +192,7 @@ function preferredPurchase(ing) {
  * @property {number} [shimmerAt] Pan temp at which this fat reaches its shimmer point. Refined/high-smoke-point
  *     oils (e.g. avocado) shimmer hotter; delicate ones (e.g. extra-virgin olive oil) shimmer
  *     cooler. Heat steps read this to time how long the oil needs in a hot pan.
+ * @property {boolean} [milkSubstitute] dairy milk that can be swapped for macadamia milk
  * @property {boolean} [estimate] amount is an estimate to check during cooking
  * @property {Step} [checkAfter] step that reveals whether this estimate was right
  * @property {(newName: string) => void} rename
@@ -676,6 +677,11 @@ export function formatIngredient(ingredient) {
     const { quantity, unit, name } = ingredient;
     if (!unit || !unit.name) return name;
     const amount = quantity ?? 0;
+    if (name === 'Macadamia Nut Milk' && unit.name === u.gram.name) {
+        const cups = amount / 240;
+        const cupUnit = Math.abs(cups) <= 1 ? 'cup' : 'cups';
+        return `${formatQuantity(amount, unit)} g ${name} (= ${formatQuantity(cups, u.cup)} ${cupUnit})`;
+    }
     if (unit.name === 'unit') return `${formatQuantity(amount, unit)} ${pluralize(name, amount)}`;
     // Abbreviations with no explicit plural (tsp, tbsp) stay as written.
     // "2 tbsps" and "½ tsps" were display bugs, not recipe wording.
@@ -1578,6 +1584,27 @@ function periodicStirSteps(vessel, base, durationSeconds, stirs, utensil) {
 
 /**
  * @param {Step} step
+ * @returns {Step | null}
+ */
+function pairedPeriodicStir(step) {
+    if (step.periodicStir?.role !== 'timer') return null;
+    return periodicStirGroup(step, state.cookingPlanSteps).find((member) => member.periodicStir?.role === 'stir' && member.periodicStir.index === step.periodicStir?.index) ?? null;
+}
+
+/** @param {Step} step */
+function finishPairedPeriodicStir(step) {
+    const stir = pairedPeriodicStir(step);
+    if (!stir || cookingDone.has(stir.id)) return;
+    cookingDone.add(stir.id);
+    const panel = document.getElementById(`step-${stir.id}`);
+    if (panel) {
+        panel.classList.add('completed');
+        panel.hidden = true;
+    }
+}
+
+/**
+ * @param {Step} step
  * @param {Step[]} steps
  * @returns {Step[]}
  */
@@ -2009,6 +2036,66 @@ function lockPreparedChoice(recipeId) {
 
 function clearPreparedSessions() {
     preparedSessions.clear();
+    milkSwapSessions.clear();
+}
+
+/** @type {Map<string, boolean>} */
+const milkSwapSessions = new Map();
+
+/** @param {Recipe} recipe */
+function recipeUsesDairyMilk(recipe) {
+    return [...stepIngredients(recipe.steps)].some((ing) => ing.milkSubstitute);
+}
+
+/** @param {Ingredient} ing */
+function macadamiaMilkFromDairy(ing) {
+    const cups = convertUnits(ing.quantity ?? 0, ing.unit?.name ?? '', u.cup.name)
+        ?? convertWithDensity(ing.quantity ?? 0, ing.unit?.name ?? '', u.cup.name, ing.conversions);
+    const grams = (cups ?? 0) * 240;
+    return i.macadamiaNutMilk(grams, u.gram);
+}
+
+/**
+ * @param {Recipe} recipe
+ * @param {Step[]} steps
+ * @returns {Step[]}
+ */
+function milkSwapSteps(recipe, steps) {
+    if (!milkSwapSessions.get(recipe.id) || !recipeUsesDairyMilk(recipe)) return steps;
+    const copies = steps.map(copyStepTree);
+    for (const step of walkSteps(copies)) {
+        if (!step.ingredients?.some((ing) => ing.milkSubstitute)) continue;
+        const replacements = step.ingredients.map((ing) => ing.milkSubstitute ? macadamiaMilkFromDairy(ing) : ing);
+        for (let index = 0; index < step.ingredients.length; index++) {
+            const from = formatIngredient(step.ingredients[index]);
+            const to = formatIngredient(replacements[index]);
+            if (from && from !== to) step.text = step.text.split(from).join(to);
+        }
+        step.ingredients = replacements;
+    }
+    return copies;
+}
+
+/**
+ * @param {Recipe} recipe
+ * @param {() => void} rerender
+ * @returns {HTMLElement | null}
+ */
+function milkSwapCheck(recipe, rerender) {
+    if (!recipeUsesDairyMilk(recipe)) return null;
+    const form = h('form', { class: 'prepared-components milk-swap', testid: `milk-swap-${recipe.id}` });
+    const inputId = `milk-swap-${recipe.id}`;
+    const input = h('input', {
+        testid: `milk-swap-check-${recipe.id}`,
+        attrs: { type: 'checkbox', id: inputId, name: 'milk-swap' },
+    });
+    input.checked = milkSwapSessions.get(recipe.id) === true;
+    input.addEventListener('change', () => {
+        milkSwapSessions.set(recipe.id, input.checked);
+        rerender();
+    });
+    form.appendChild(h('label', { class: 'prepared-component', attrs: { for: inputId } }, input, 'Use macadamia milk instead'));
+    return form;
 }
 
 /**
@@ -2026,7 +2113,7 @@ function copyStepTree(step) {
  * @returns {Step[]}
  */
 function preparedCookSteps(recipe, servings = getCookServings(recipe.id) || recipeDefaultScale(recipe)) {
-    const steps = cookSteps(recipe, servings);
+    const steps = milkSwapSteps(recipe, cookSteps(recipe, servings));
     const checked = preparedSessions.get(recipe.id)?.checked;
     if (!checked?.size || !recipe.preparedComponents?.length) return steps;
     const copies = steps.map(copyStepTree);
@@ -2408,7 +2495,7 @@ function buildShoppingList() {
     getSelectedRecipes().forEach((recipe) => {
         const servings = getCookServings(recipe.id);
         const factor = recipeHasExplicitScales(recipe) ? 1 : servings;
-        for (const ingredient of stepIngredients(cookSteps(recipe, servings))) {
+        for (const ingredient of stepIngredients(milkSwapSteps(recipe, cookSteps(recipe, servings)))) {
             if (isComposite(ingredient)) continue;
             const key      = `${ingredient.name}-${ingredient.unit?.name ?? ''}${ingredient.defaultVariant ?? ''}`;
             const addQty   = (ingredient.quantity ?? 0) * factor;
@@ -2714,7 +2801,7 @@ function unitsPerPackage(ing, product) {
  * @returns {RecipeNutrition}
  */
 function recipeNutrition(recipe) {
-    const breakdown = [...stepIngredients(recipe.steps)]
+    const breakdown = [...stepIngredients(milkSwapSteps(recipe, recipe.steps))]
         .filter(ing => !isComposite(ing))
         .map(ing => ({ ing, result: ingredientNutrition(ing), costResult: ingredientCost(ing) }));
 
@@ -3749,6 +3836,12 @@ function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId, lo
         h('th', { attrs: { scope: 'row' } }, nutritionGroupToggle(groupKey, recipe.name, 'recipe', modified)),
         ...nutritionMetricCells(totals),
     ));
+    const milkSwap = milkSwapCheck(recipe, () => renderNutritionScreen());
+    if (milkSwap) {
+        body.appendChild(h('tr', { class: 'nutrition-controls-row' },
+            h('td', { colSpan: 5 }, milkSwap),
+        ));
+    }
     body.appendChild(h('tr', { class: `nutrition-controls-row nutrition-group-controls${modified ? ' nutrition-group-modified' : ''}` },
         h('td', { colSpan: 5 },
             h('div', { class: 'nutrition-serving-controls' },
@@ -4803,6 +4896,7 @@ function hideFinishedCookSteps() {
         if ((step.periodicStir?.role === 'timer' || step.periodicStir?.role === 'done') && step.periodicStir.index > 1 && !cookingTimers.has(step.id)) {
             panel.hidden = true;
         }
+        if (step.periodicStir?.role === 'stir') panel.hidden = true;
     }
     const undo = document.querySelector('[data-testid="cook-undo"]');
     if (undo) /** @type {HTMLButtonElement} */ (undo).disabled = cookingUndo.length === 0;
@@ -4853,6 +4947,14 @@ function undoLastCookStep() {
         }
     }
     const undone = state.cookingPlanSteps.find((step) => step.id === id);
+    if (undone?.periodicStir?.role === 'timer') {
+        const paired = pairedPeriodicStir(undone);
+        if (paired) {
+            cookingDone.delete(paired.id);
+            cookingSkipped.delete(paired.id);
+            removeCookUndo(paired.id);
+        }
+    }
     if (undone?.periodicStir?.role === 'timer') {
         const group = periodicStirGroup(undone, state.cookingPlanSteps);
         const leader = group[0];
@@ -5277,10 +5379,13 @@ function renderCookingScreen() {
             const recipeForChecks = step.recipeId ? state.recipes.get(step.recipeId) : undefined;
             const checks = recipeForChecks ? preparedComponentChecks(recipeForChecks, () => renderCookingScreen()) : null;
             if (checks) root.appendChild(checks);
+            const milkSwap = recipeForChecks ? milkSwapCheck(recipeForChecks, () => renderCookingScreen()) : null;
+            if (milkSwap) root.appendChild(milkSwap);
             continue;
         }
 
         const panel = renderStep(step);
+        if (step.periodicStir?.role === 'stir') panel.hidden = true;
         root.appendChild(panel);
         cookSectionEntries.push({ step, panel });
     }
@@ -5535,6 +5640,9 @@ function baseScaledStepText(step) {
 
 function restoreCookingProgress() {
     const steps = new Map(cookingPlanStepsFlat().map((step) => [step.id, step]));
+    for (const step of steps.values()) {
+        if (step.periodicStir?.role === 'timer' && cookingDone.has(step.id)) finishPairedPeriodicStir(step);
+    }
     for (const id of cookingDone) {
         const panel = document.getElementById(`step-${id}`);
         const step = steps.get(id);
@@ -5748,6 +5856,7 @@ function completeTimer(step, panel, onDone, dueAt) {
         rememberCookUndo(step.id);
     }
     cookingTimers.set(step.id, { status: 'completed' });
+    finishPairedPeriodicStir(step);
     saveAppState();
     refreshCookChrome();
     onDone?.();
@@ -5801,6 +5910,7 @@ function skipTimer(step, panel, onDone) {
     cookingSkipped.add(step.id);
     rememberCookUndo(step.id, { kind: 'end', previous });
     cookingTimers.set(step.id, { status: 'completed' });
+    finishPairedPeriodicStir(step);
     saveAppState();
     refreshCookChrome();
     onDone?.();
@@ -6475,10 +6585,10 @@ function startAlarm(step, panel, dueAt, onAcknowledge) {
 
     const countdown = h('div', { class: 'ringing-countdown' });
     panel.append(
-        h('div', { class: 'ringing-label', text: `⏰ ${scaledStepText(step)} - time's up!` }),
+        h('div', { class: 'ringing-label', text: step.periodicStir?.role === 'timer' ? 'Stir now, tap Stop when stirred' : `⏰ ${scaledStepText(step)} - time's up!` }),
         countdown,
         h('button', {
-            class: 'stop-alarm-btn', text: 'Stop Alarm',
+            class: 'stop-alarm-btn', text: step.periodicStir?.role === 'timer' ? 'Stop' : 'Stop Alarm',
             on: { click: (e) => { e.stopPropagation(); acknowledgeAlarm(step.id); } },
         }),
     );
@@ -6704,7 +6814,7 @@ function renderPrepScreen() {
         const count = getCookServings(recipe.id);
         const visibleSteps = preparedCookSteps(recipe, count);
         const prepSteps = [...walkSteps(visibleSteps)].filter(s => s.prep);
-        if (prepSteps.length === 0 && !recipe.preparedComponents?.length) return;
+        if (prepSteps.length === 0 && !recipe.preparedComponents?.length && !recipeUsesDairyMilk(recipe)) return;
         anyFound = true;
 
         root.appendChild(h('div', { class: 'prep-recipe-title', text: recipe.name + (count > 1 ? ` ×${count}` : '') }));
@@ -6713,6 +6823,8 @@ function renderPrepScreen() {
         if (infoSteps.length > 0) root.appendChild(notesBox('prep', infoSteps));
         const checks = preparedComponentChecks(recipe, () => renderPrepScreen());
         if (checks) root.appendChild(checks);
+        const milkSwap = milkSwapCheck(recipe, () => renderPrepScreen());
+        if (milkSwap) root.appendChild(milkSwap);
         if (prepSteps.length === 0) return;
 
         prepSteps.forEach(step => {
@@ -8661,6 +8773,7 @@ export const i = {
 
     // USDA.
     lowFatMilk: ingredientFactory('Low-Fat Milk', {
+        milkSubstitute: true,
         nutrition: {
             [u.cup.name]: { servings: 1, servingSize: 1, calories: 102, fat: 2.37, saturatedFat: 1.54, transFat: 0, cholesterol: 12.2, carbs: 12.18, sodium: 107, sugar: 12.69, protein: 8.22, fiber: 0 },
         },
@@ -9709,6 +9822,7 @@ export const i = {
 
     // Product label.
     reducedFatMilk: ingredientFactory('Reduced-Fat (2%) Milk', {
+        milkSubstitute: true,
         products: [
             {
                 brand: '365', variant: 'Reduced Fat 2% Milk (32 fl oz)', size: 32, sizeUnit: u.fluidOunce,
@@ -9954,7 +10068,7 @@ const blueprintSmoothie = withPlan(createRecipe('blueprint-smoothie', 'Blueprint
         const mixer = e.bulletMixer();
         const knife = e.knife();
         const board = e.cuttingBoard();
-        const MACADAMIA_MILK = i.macadamiaNutMilk(1.75, u.cup);
+        const MACADAMIA_MILK = i.macadamiaNutMilk(420, u.gram);
         const MACADAMIA_NUT  = i.macadamiaNut(0.25, u.cup);
         // Frozen weights from each label serving. Cherries: 3/15 cup × 140 g. Kale: ½ × 85 g / 1⅓ cup. Spinach: ¼ × 85 g / ¾ cup. Berry blend: ½ × 140 g.
         const CHERRY         = i.cherry(28, u.gram);
@@ -10357,7 +10471,7 @@ registerGroup('Dinner', [
         return steps;
     })()), { planMinutes: 10, portable: false }),
     // Cheddy Mac box: 6 cups water, cook 8–9 minutes, 1/4 cup low-fat milk,
-    // optional 2 Tbsp butter, then the cheese packet. Water here is 32 ounces (4 cups).
+    // optional 2 Tbsp butter, then the cheese packet. Water here is 30 ounces. Butter is 1.5 Tbsp.
     withPlan(createRecipe('goodles-noodles', 'Goodles Cheddy Mac', (() => {
         const pot = e.pot();
         const colander = e.colander();
@@ -10366,16 +10480,20 @@ registerGroup('Dinner', [
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
 
-        const WATER = i.water(32, u.ounce);
+        const WATER = i.water(30, u.ounce);
         const GOODLES = i.goodlesCheddyMac(1, u.unit);
         const MILK = i.lowFatMilk(0.25, u.cup);
-        const BUTTER = i.unsaltedButter(2, u.tbsp);
+        const BUTTER = i.unsaltedButter(1.5, u.tbsp);
 
-        s(info('Cheddy Mac box directions boil the macaroni in 6 cups of water for 8–9 minutes, then stir in 1/4 cup low-fat milk and the cheese packet. This recipe uses 32 ounces (4 cups) of water. The box lists 2 Tbsp butter as optional for richer flavor, and this recipe includes it. The box does not season the boiling water.', {
+        s(info(`Cheddy Mac box directions boil the macaroni in 6 cups of water for 8–9 minutes, then stir in ${formatIngredient(MILK)} and the cheese packet. This recipe uses 30 ounces of water. The box lists 2 Tbsp butter as optional for richer flavor, and this recipe uses 1.5 Tbsp. The box does not season the boiling water.`, {
             ingredients: [WATER, MILK, BUTTER],
         }));
         s(pot.add([WATER]));
-        s(pot.boilWater(575, 32));
+        const boil = pot.boilWater(575, 32);
+        const boilSeconds = (boil.durationSeconds ?? 0) - 30;
+        boil.durationSeconds = boilSeconds;
+        boil.text = `Bring water to a boil in ${pot.name} (575°) Estimated ~${Math.floor(boilSeconds / 60)} min ${boilSeconds % 60} sec`;
+        s(boil);
         s(pot.add([[GOODLES, 'macaroni only; set the cheese packet aside']]));
         s(...pot.cookWithPeriodicStirs('Cook the macaroni, stirring occasionally', time.minutes(9), 3));
         s(instruction(`Drain ${formatIngredient(GOODLES)} in the colander, without rinsing, and return the macaroni to the pot.`, {
@@ -11386,7 +11504,7 @@ registerRecipe(withPlan(createRecipe(
         const platter      = e.platter();
 
         // requiresDateLabel: true - exercises the auto-inserted put-away/date-label step
-        const MACADAMIA_MILK = i.macadamiaNutMilk(1, u.cup);
+        const MACADAMIA_MILK = i.macadamiaNutMilk(240, u.gram);
         const CARROT_OK      = i.carrot(1, u.cup);
         const CARROT_NO_UNIT = i.carrot(1, u.unit);
         const CHICKPEAS_BAG  = i.chickpeas(1, u.bag);
