@@ -42,13 +42,14 @@ test('bean salad shreds whole carrots and the smoothie uses frozen produce', asy
     assert.ok(Math.abs(app.convertWithDensity(28, 'g', 'cup', cherries.conversions) - 0.2) < 1e-12);
 
     const veggie = app.recipeById('super-veggie');
-    const veggieText = veggie.steps.map((step) => step.text).join('\n');
-    assert.match(veggieText, /Add 250 g Broccoli frozen to the pan, then tare the scale/);
-    assert.match(veggieText, /Add 150 g Cauliflower frozen to the pan, then tare the scale/);
-    assert.match(veggieText, /Add 50 g Shiitake Mushroom frozen to the pan/);
-    const broccoli = [...veggie.steps].flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Broccoli');
-    const cauliflower = [...veggie.steps].flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Cauliflower');
-    const shiitake = [...veggie.steps].flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Shiitake Mushroom');
+    const veggieText = [...app.walkSteps(veggie.steps)].map((step) => step.text).join('\n');
+    assert.match(veggieText, /Add to Nuwave pan - weigh into the pan on the scale/);
+    assert.match(veggieText, /250 g Broccoli - frozen/);
+    assert.match(veggieText, /150 g Cauliflower - frozen/);
+    assert.match(veggieText, /50 g Shiitake Mushroom - frozen/);
+    const broccoli = [...app.walkSteps(veggie.steps)].flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Broccoli');
+    const cauliflower = [...app.walkSteps(veggie.steps)].flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Cauliflower');
+    const shiitake = [...app.walkSteps(veggie.steps)].flatMap((step) => step.ingredients || []).find((ing) => ing.name === 'Shiitake Mushroom');
     assert.equal(broccoli.quantity, 250);
     assert.equal(cauliflower.quantity, 150);
     assert.equal(shiitake.quantity, 50);

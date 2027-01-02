@@ -10,9 +10,17 @@ test('Super Veggie thaws frozen vegetables in the NuWave pan instead of cooking 
 
     assert.match(text, /Get out the kitchen scale/);
     assert.match(text, /Put the cold, empty Nuwave pan on the scale and tare it to zero/);
-    assert.match(text, /Add 250 g Broccoli frozen to the pan, then tare the scale/);
-    assert.match(text, /Add 150 g Cauliflower frozen to the pan, then tare the scale/);
-    assert.match(text, /Add 50 g Shiitake Mushroom frozen to the pan/);
+    assert.match(text, /Add to Nuwave pan - weigh into the pan on the scale/);
+    assert.match(text, /250 g Broccoli - frozen/);
+    assert.match(text, /150 g Cauliflower - frozen/);
+    assert.match(text, /50 g Shiitake Mushroom - frozen/);
+    const weighFrozen = recipe.steps.find((step) => step.text === 'Add to Nuwave pan - weigh into the pan on the scale');
+    assert.equal(weighFrozen.children.length, 3);
+    assert.deepEqual(weighFrozen.children.map((step) => step.text), [
+        '250 g Broccoli - frozen',
+        '150 g Cauliflower - frozen',
+        '50 g Shiitake Mushroom - frozen',
+    ]);
     assert.match(text, /Put the lid on the Nuwave pan, move the pan to the NuWave, and set it to 225°F at 1500W/);
     assert.equal(text.includes('2 tbsp Water'), false);
     assert.equal(text.includes('Confirm the NuWave'), false);
