@@ -10862,9 +10862,14 @@ registerGroup('Blueprint', [
         getScale.waitFor(panDelay);
         s(getScale);
         s(instruction(`Put the cold, empty ${pan.name} on the scale and tare it to zero.`, { equipment: [scale.name, pan.name] }));
-        s(instruction(`Add ${formatIngredient(BROCCOLI)} frozen to the pan, then tare the scale.`, { equipment: [scale.name, pan.name], ingredients: [BROCCOLI] }));
-        s(instruction(`Add ${formatIngredient(CAULIFLOWER)} frozen to the pan, then tare the scale.`, { equipment: [scale.name, pan.name], ingredients: [CAULIFLOWER] }));
-        s(instruction(`Add ${formatIngredient(MUSHROOMS)} frozen to the pan.`, { equipment: [scale.name, pan.name], ingredients: [MUSHROOMS] }));
+        const weighFrozen = pan.add([
+            [BROCCOLI, 'frozen'],
+            [CAULIFLOWER, 'frozen'],
+            [MUSHROOMS, 'frozen'],
+        ], 'weigh into the pan on the scale');
+        weighFrozen.equipment = [...new Set([...(weighFrozen.equipment ?? []), scale.name])];
+        for (const child of weighFrozen.children ?? []) child.equipment = [...new Set([...(child.equipment ?? []), scale.name])];
+        s(weighFrozen);
         const panToNuwave = pan.setTemp(225, 1500);
         panToNuwave.text = `Put the lid on the ${pan.name}, move the pan to the NuWave, and set it to 225°F at 1500W.`;
         s(panToNuwave);
