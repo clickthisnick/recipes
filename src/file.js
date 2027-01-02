@@ -7897,6 +7897,11 @@ export const i = {
 
     macadamiaNutMilk: ingredientFactory('Macadamia Nut Milk', {
         requiresDateLabel: true,
+        conversions: {
+            // Label serving is 8 fl oz (240 ml). USDA branded Milkadamia Unsweetened lists that serving as 240 g.
+            [u.cup.name]: { to: u.gram, factor: 240 },
+            [u.gram.name]: { to: u.cup, factor: 1 / 240 },
+        },
         products: [{
             brand: 'Milkadamia', variant: 'Unsweetened', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B01JZ0BY8C', price: 6.19 }], size: 32, sizeUnit: u.fluidOunce,
             nutrition: {
@@ -8000,6 +8005,11 @@ export const i = {
     }),
 
     vanillaExtract: ingredientFactory('Vanilla Extract', {
+        conversions: {
+            // USDA SR Legacy vanilla extract: 1 tsp = 4.2 g, so 1 fl oz = 6 tsp = 25.2 g.
+            [u.tsp.name]: { to: u.gram, factor: 4.2 },
+            [u.gram.name]: { to: u.fluidOunce, factor: 1 / 25.2 },
+        },
         products: [{
             brand: 'Frontier Co-op', variant: 'Organic Pure Vanilla Extract (4 fl oz)', listings: [{ store: stores.wholeFoods, link: 'https://www.amazon.com/dp/B00JRCCXRU' }],
             nutrition: { [u.fluidOunce.name]: { servings: 2, servingSize: 2, calories: 0, fat: 0, saturatedFat: 0, transFat: 0, cholesterol: 0, carbs: 0, sodium: 0, sugar: 0, protein: 0, fiber: 0 } }, size: 4, sizeUnit: u.fluidOunce, organic: true,
@@ -9905,6 +9915,7 @@ export const i = {
     brewedCoffee: ingredientFactory('Brewed Coffee', {
         conversions: {
             [u.fluidOunce.name]: { to: u.gram, factor: 29.625 }, // USDA portion: 8 fl oz = 237 g
+            [u.gram.name]: { to: u.fluidOunce, factor: 1 / 29.625 },
         },
         nutrition: {
             [u.fluidOunce.name]: { servings: 1, servingSize: 8, calories: 2.37, fat: 0.0474, saturatedFat: 0.00474, transFat: 0, cholesterol: 0, carbs: 0, sodium: 4.74, sugar: 0, protein: 0.2844, fiber: 0, potassium: 116.13, magnesium: 7.11, calcium: 4.74, iron: 0.0237, zinc: 0.0474, copper: 0.00474, selenium: 0, manganese: 0.05451, phosphorus: 7.11, folate: 4.74, thiamin: 0.03318, riboflavin: 0.18012, niacin: 0.45267, vitaminB6: 0.00237, vitaminA: 0, vitaminC: 0, vitaminE: 0.0237, vitaminK1: 0.237, choline: 6.162 },
@@ -10069,26 +10080,25 @@ registerGroup('Breakfast', [
     })(), undefined, 2), { planMinutes: 2, portable: true }),
     withPlan(createRecipe('macadamia-vanilla-coffee', 'Macadamia Vanilla Coffee', (() => {
         const glass = e.glass();
-        const kettle = e.kettle();
+        const scale = e.scale();
         /** @type {Step[]} */
         const steps = [];
         /** @param {...Step} newSteps */
         const s = (...newSteps) => steps.push(...newSteps);
-        const COFFEE = i.brewedCoffee(8, u.fluidOunce);
-        const MILK = i.macadamiaNutMilk(0.25, u.cup);
-        const VANILLA = i.vanillaExtract(0.25, u.tsp);
-        const ALLULOSE = i.alluloseGranulated(1, u.tsp);
-        s(info('Macadamia Vanilla Coffee, 1 serving. Vegan. Brew the coffee, dissolve the allulose and vanilla in it, then add the macadamia milk. The milk can be warmed or frothed first if you want.'));
-        s(kettle.add([i.water(8, u.fluidOunce)]));
-        s(instruction(`Brew ${formatIngredient(COFFEE)} with the hot water. Use black coffee with nothing else in it.`, {
-            equipment: [kettle.name],
-            ingredients: [COFFEE],
-        }));
-        s(instruction(`Pour the brewed ${formatIngredient(COFFEE)} into the glass`, {
-            equipment: [glass.name, kettle.name],
-            ingredients: [COFFEE],
-        }));
-        s(glass.add([ALLULOSE, VANILLA]));
+        // Same serving as before, weighed. Coffee: USDA 8 fl oz = 237 g. Allulose: catalog 1 tsp = 4 g.
+        // Vanilla: USDA 1 tsp = 4.2 g, so ¼ tsp = 1.05 g. Milk: ¼ cup of the 240 g / 8 fl oz label serving = 60 g.
+        const COFFEE = i.brewedCoffee(237, u.gram);
+        const MILK = i.macadamiaNutMilk(60, u.gram);
+        const VANILLA = i.vanillaExtract(1.05, u.gram);
+        const ALLULOSE = i.alluloseGranulated(4, u.gram);
+        s(info('Macadamia Vanilla Coffee, 1 serving. Vegan. Start with brewed black coffee. Weigh each ingredient on the kitchen scale, dissolve the allulose and vanilla in the coffee, then add the macadamia milk. The milk can be warmed or frothed first if you want.'));
+        s(instruction('Get out the kitchen scale.', { equipment: [scale.name] }));
+        s(instruction(`Put the ${glass.name} on the scale and tare it to zero.`, { equipment: [scale.name, glass.name] }));
+        s(glass.add([
+            [COFFEE, 'weigh into the glass on the scale, then tare'],
+            [ALLULOSE, 'weigh into the glass on the scale, then tare'],
+            [VANILLA, 'weigh into the glass on the scale, then tare'],
+        ]));
         const dissolve = instruction(`Stir the ${formatIngredient(ALLULOSE)} and ${formatIngredient(VANILLA)} into the coffee until the allulose dissolves and no grains remain on the bottom of the glass`, {
             equipment: [glass.name],
             ingredients: [ALLULOSE, VANILLA, COFFEE],
@@ -10099,7 +10109,8 @@ registerGroup('Breakfast', [
         });
         warmMilk.waitFor(dissolve);
         s(warmMilk);
-        s(instruction(`Add ${formatIngredient(MILK)} to the glass and stir once or twice to combine`, {
+        s(glass.add([[MILK, 'weigh into the glass on the scale']]));
+        s(instruction(`Stir ${formatIngredient(MILK)} into the coffee once or twice to combine`, {
             equipment: [glass.name],
             ingredients: [MILK, COFFEE],
         }));
