@@ -30,7 +30,7 @@ import {
  * @typedef {Object} PeriodicStir
  * @property {number} index
  * @property {number} count
- * @property {'timer' | 'stir'} role
+ * @property {'timer' | 'stir' | 'done'} role
  * @property {number} totalSeconds
  * @property {string} label
  */
@@ -1523,6 +1523,7 @@ export const e = {
     rubberSpatula: /** @param {string} [label] */ (label) => new Equipment('rubber spatula', label),
     handheldMixer: /** @param {string} [label] */ (label) => new Equipment('handheld electric mixer', label),
     tongs:        /** @param {string} [label] */ (label) => new Equipment('tongs',         label),
+    scale:        /** @param {string} [label] */ (label) => new Equipment('scale',         label),
     siliconeBag:  /** @param {string} [label] */ (label) => new Equipment('silicone bag',  label),
 };
 
@@ -1541,23 +1542,29 @@ function periodicStirSteps(vessel, base, durationSeconds, stirs, utensil) {
     const result = [];
     let previous = 0;
     const label = base.text;
-    for (let index = 1; index <= stirs; index++) {
-        const seconds = Math.max(previous + 1, Math.round(durationSeconds * index / stirs));
-        previous = seconds;
-        const timer = index === 1 ? base : timerStep('', seconds);
-        if (index !== 1) {
+    /** @param {number} seconds @param {number} index @param {'timer' | 'done'} role */
+    const cookTimer = (seconds, index, role) => {
+        const timer = index === 1 && role === 'timer' ? base : timerStep('', seconds);
+        if (timer !== base) {
             Object.assign(timer, { equipment: [...(base.equipment ?? [])], ingredients: [...(base.ingredients ?? [])] });
             if (base.temperature !== undefined) timer.temperature = base.temperature;
             if (base.wattage !== undefined) timer.wattage = base.wattage;
         }
         timer.durationSeconds = seconds;
-        timer.text = `${label} (stir ${index}/${stirs})`;
-        timer.periodicStir = { index, count: stirs, role: 'timer', totalSeconds: durationSeconds, label };
+        timer.text = role === 'done' ? `${label} (done)` : `${label} (stir ${index}/${stirs})`;
+        timer.periodicStir = { index, count: stirs, role, totalSeconds: durationSeconds, label };
+        return timer;
+    };
+    for (let index = 1; index <= stirs; index++) {
+        const seconds = Math.max(previous + 1, Math.round(durationSeconds * index / (stirs + 1)));
+        previous = seconds;
+        const timer = cookTimer(seconds, index, 'timer');
         const stir = vessel.stirWithSpatula({ ingredients: [...(base.ingredients ?? [])], ...(utensil ? { utensil } : {}) });
         stir.periodicStir = { index, count: stirs, role: 'stir', totalSeconds: durationSeconds, label };
         stir.waitFor(timer);
         result.push(timer, stir);
     }
+    result.push(cookTimer(durationSeconds, stirs + 1, 'done'));
     return result;
 }
 
@@ -1573,7 +1580,7 @@ function periodicStirGroup(step, steps) {
     let begin = position;
     while (begin > 0 && steps[begin - 1].periodicStir &&
         !(steps[begin].periodicStir?.index === 1 && steps[begin].periodicStir?.role === 'timer')) begin--;
-    return steps.slice(begin, begin + step.periodicStir.count * 2);
+    return steps.slice(begin, begin + step.periodicStir.count * 2 + 1);
 }
 
 // RECIPE REGISTRATION
@@ -2306,7 +2313,7 @@ function buildCookingPlan(recipes) {
         }
         if (waitFor.size > 0) step.waitForIds = [...waitFor];
         if (periodic) {
-            if (periodic.index === periodic.count && periodic.role === 'stir') {
+            if (periodic.role === 'done') {
                 const group = periodicStirGroup(step, steps);
                 parallelExits.set(step.id, group.map((member) => member.id));
                 for (const member of group) {
@@ -4549,7 +4556,7 @@ function hideFinishedCookSteps() {
         /** @type {HTMLElement} */ (panel).hidden = panel.matches('.completed, .skipped, .done-child');
     }
     for (const { step, panel } of cookSectionEntries) {
-        if (step.periodicStir?.role === 'timer' && step.periodicStir.index > 1 && !cookingTimers.has(step.id)) {
+        if ((step.periodicStir?.role === 'timer' || step.periodicStir?.role === 'done') && step.periodicStir.index > 1 && !cookingTimers.has(step.id)) {
             panel.hidden = true;
         }
     }
@@ -5977,7 +5984,7 @@ function startTimer(step, panel, onDone) {
     if (leader?.status !== 'running' || leader.startedAt === undefined) return;
     const startedAt = leader.startedAt;
     for (const member of periodicStirGroup(step, state.cookingPlanSteps)) {
-        if (member === step || member.periodicStir?.role !== 'timer' || cookingTimers.has(member.id)) continue;
+        if (member === step || (member.periodicStir?.role !== 'timer' && member.periodicStir?.role !== 'done') || cookingTimers.has(member.id)) continue;
         const memberPanel = document.getElementById(`step-${member.id}`);
         if (!memberPanel) continue;
         memberPanel.classList.remove('step-locked');
@@ -10830,61 +10837,65 @@ registerGroup('Blueprint', [
         const VINEGAR = i.appleCiderVinegar(1, u.tbsp);
         const HEMP = i.hempSeed(1, u.tbsp);
         const OIL = i.oliveOil(1, u.tbsp);
-        const WATER = i.water(2, u.tbsp);
         const pan = e.pan();
         const lentilPot = e.pot('lentil pot');
         const colander = e.colander();
         const spatula = e.rubberSpatula();
+        const scale = e.scale();
+        const lentilBowl = e.bowl('lentil bowl');
         s(info('Bryan Johnson Super Veggie, 1 serving. https://blueprint.bryanjohnson.com/blogs/news/how-to-make-my-anti-aging-lunch-live-to-120. 45 g dry black lentils (~150 g cooked). Shiitake or maitake; nutrition uses shiitake. Thaw the frozen vegetables in the NuWave pan. Do not boil, steam, or brown them.'));
-        s(info('For this pan, Nicholas uses 1500W set to 225°F. There is one NuWave induction cooktop, and it is used for the vegetable pan. Start the black lentils first on the stove and simmer them 18-20 min. About 8 minutes after the lentils start, set the NuWave to 225°F at 1500W and thaw the frozen vegetables so the lentils and vegetables finish together. Do not preheat the pan to 275°F.'));
-        s(prepOnly(`Weigh frozen ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, and ${formatIngredient(MUSHROOMS)}`, {
-            ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS],
-        }));
+        s(info('For this pan, Nicholas uses 1500W set to 225°F. There is one NuWave induction cooktop, and it is used for the vegetable pan. Start the black lentils first on the stove and simmer them 18-20 min. About 8 minutes after the lentils start, weigh the frozen vegetables straight into the cold pan on the scale, then set the NuWave to 225°F at 1500W and thaw them so the lentils and vegetables finish together. Do not preheat the pan to 275°F. While the vegetables thaw, grate or grind the ginger into the lentils in a bowl.'));
         const weighLentils = prepOnly(`Weigh dry ${formatIngredient(LENTILS)} before cooking`, { ingredients: [LENTILS] });
         weighLentils.component = 'lentils';
         s(weighLentils);
-        s(instruction(`Weigh ${formatIngredient(BROCCOLI)}, ${formatIngredient(CAULIFLOWER)}, ${formatIngredient(MUSHROOMS)}, ${formatIngredient(GINGER)}, and ${formatIngredient(GARLIC)}`, { ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS, GINGER, GARLIC] }));
-        s(instruction(`Mince ${formatIngredient(GARLIC)} and ${formatIngredient(GINGER)}`, { ingredients: [GARLIC, GINGER] }));
+        s(instruction(`Weigh ${formatIngredient(GINGER)} and ${formatIngredient(GARLIC)}`, { ingredients: [GINGER, GARLIC] }));
+        s(instruction(`Mince ${formatIngredient(GARLIC)}`, { ingredients: [GARLIC] }));
         const lentilPotStep = instruction(`Put ${formatIngredient(LENTILS)} in the lentil pot and cover them with water`, { equipment: [lentilPot.name], ingredients: [LENTILS] });
         const lentilLid = instruction("Place the lid on the lentil pot, slid slightly to one side so there's a small gap for steam to escape.", { equipment: [lentilPot.name] });
         const lentilSimmerStart = instruction(`Set the lentil pot on the stove, not the NuWave, and bring ${formatIngredient(LENTILS)} to a simmer. The NuWave stays free for the vegetable pan.`, { equipment: [lentilPot.name], ingredients: [LENTILS] });
         const lentilSimmer = Timer.set(20, 'm', 'Simmer the lentils on the stove until al dente, 18-20 min', { equipment: [lentilPot.name], ingredients: [LENTILS] });
-        const panDelay = Timer.set(8, 'm', 'Wait 8 minutes after the lentils start simmering. Leave the lentil timer running, then set the NuWave pan to 225°F at 1500W.');
+        const panDelay = Timer.set(8, 'm', 'Wait 8 minutes after the lentils start simmering. Leave the lentil timer running, then weigh the frozen vegetables into the pan.');
         panDelay.startWhen(lentilSimmer);
         for (const step of [lentilPotStep, lentilLid, lentilSimmerStart, lentilSimmer, panDelay]) step.component = 'lentils';
         s(lentilPotStep, lentilLid, lentilSimmerStart, lentilSimmer, panDelay);
-        const panHeat = pan.setTemp(225, 1500);
-        panHeat.waitFor(panDelay);
-        s(panHeat);
-        const confirmPan = instruction('Confirm the NuWave is at 1500W and 225°F. Do not preheat it to 275°F. The lentils keep simmering on the stove.', { equipment: [pan.name] });
-        confirmPan.preparedWhen = { lentils: 'Confirm the NuWave is at 1500W and 225°F. Do not preheat it to 275°F.' };
-        s(confirmPan);
-        s(pan.add([
-            [BROCCOLI, 'weighed frozen'],
-            [CAULIFLOWER, 'weighed frozen'],
-            [MUSHROOMS, 'weighed frozen'],
-            [WATER, 'about 2 tbsp'],
-        ], 'spread the frozen vegetables in the pan'));
-        s(instruction('Cover the pan with the lid', { equipment: [pan.name] }));
-        s(...pan.cookWithPeriodicStirs(
+        const getScale = instruction('Get out the kitchen scale.', { equipment: [scale.name] });
+        getScale.waitFor(panDelay);
+        s(getScale);
+        s(instruction(`Put the cold, empty ${pan.name} on the scale and tare it to zero.`, { equipment: [scale.name, pan.name] }));
+        s(instruction(`Add ${formatIngredient(BROCCOLI)} frozen to the pan, then tare the scale.`, { equipment: [scale.name, pan.name], ingredients: [BROCCOLI] }));
+        s(instruction(`Add ${formatIngredient(CAULIFLOWER)} frozen to the pan, then tare the scale.`, { equipment: [scale.name, pan.name], ingredients: [CAULIFLOWER] }));
+        s(instruction(`Add ${formatIngredient(MUSHROOMS)} frozen to the pan.`, { equipment: [scale.name, pan.name], ingredients: [MUSHROOMS] }));
+        const panToNuwave = pan.setTemp(225, 1500);
+        panToNuwave.text = `Put the lid on the ${pan.name}, move the pan to the NuWave, and set it to 225°F at 1500W.`;
+        s(panToNuwave);
+        const thawSteps = pan.cookWithPeriodicStirs(
             'Thaw covered until nothing is icy in the middle, 8-12 min, stirring halfway. Check the broccoli stems',
             time.minutes(12),
             2,
             225,
             1500,
             spatula,
-        ));
-        s(Timer.gate('Is nothing icy in the middle? Check the broccoli stems.', 2, 'm', { equipment: [pan.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS] }));
-        s(instruction('Uncover the pan. Do not drain the vegetables; keep any liquid in the pan.', { equipment: [pan.name] }));
-        s(pan.add([GARLIC, GINGER, CUMIN], 'stir into the thawed vegetables'));
-        s(pan.cook('Keep the same NuWave setting and warm the garlic, ginger, and cumin, 1-2 min', time.minutes(2), 225, 1500));
-        s(instruction('Turn off the NuWave and take the pan off the heat', { equipment: [pan.name] }));
-        const drainLentils = instruction(`Drain ${formatIngredient(LENTILS)} in a colander and rinse under a cold tap`, { equipment: [lentilPot.name, colander.name], ingredients: [LENTILS] });
+        );
+        s(...thawSteps);
+        const thawTimer = thawSteps[0];
+        const drainLentils = instruction(`While the vegetables thaw, drain ${formatIngredient(LENTILS)} in a colander and rinse under a cold tap, then put them in the lentil bowl`, { equipment: [lentilPot.name, colander.name, lentilBowl.name], ingredients: [LENTILS] });
         drainLentils.waitFor(lentilSimmer);
+        drainLentils.startWhen(thawTimer);
         drainLentils.component = 'lentils';
         s(drainLentils);
-        const addLentils = instruction(`Add the drained ${formatIngredient(LENTILS)} to the pan`, { equipment: [pan.name, lentilPot.name], ingredients: [LENTILS] });
-        addLentils.preparedWhen = { lentils: 'Add your already-cooked lentils (about 150 g cooked) to the pan' };
+        const gingerIntoLentils = instruction(`While the vegetables thaw, grate or grind ${formatIngredient(GINGER)} into the drained ${formatIngredient(LENTILS)} in the lentil bowl`, { equipment: [lentilBowl.name], ingredients: [GINGER, LENTILS] });
+        gingerIntoLentils.waitFor(drainLentils);
+        gingerIntoLentils.startWhen(thawTimer);
+        gingerIntoLentils.preparedWhen = { lentils: `While the vegetables thaw, grate or grind ${formatIngredient(GINGER)} into your already-cooked lentils (about 150 g cooked) in the lentil bowl` };
+        s(gingerIntoLentils);
+        s(Timer.gate('Is nothing icy in the middle? Check the broccoli stems.', 2, 'm', { equipment: [pan.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS] }));
+        s(instruction('Uncover the pan. Do not drain the vegetables; keep any liquid in the pan.', { equipment: [pan.name] }));
+        s(pan.add([GARLIC, CUMIN], 'stir into the thawed vegetables'));
+        s(pan.cook('Keep the same NuWave setting and warm the garlic and cumin, 1-2 min', time.minutes(2), 225, 1500));
+        s(instruction('Turn off the NuWave and take the pan off the heat', { equipment: [pan.name] }));
+        const addLentils = instruction(`Add the ${formatIngredient(LENTILS)} and ${formatIngredient(GINGER)} mixture to the pan`, { equipment: [pan.name, lentilBowl.name], ingredients: [LENTILS, GINGER] });
+        addLentils.waitFor(gingerIntoLentils);
+        addLentils.preparedWhen = { lentils: 'Add your already-cooked lentils with the ginger (about 150 g cooked) to the pan' };
         s(addLentils);
         s(instruction(`Off the heat, finish with ${formatIngredient(LIME)}, ${formatIngredient(VINEGAR)}, ${formatIngredient(HEMP)}, and ${formatIngredient(OIL)}`, {
             equipment: [pan.name],
