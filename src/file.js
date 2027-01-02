@@ -10844,7 +10844,7 @@ registerGroup('Blueprint', [
         const scale = e.scale();
         const lentilBowl = e.bowl('lentil bowl');
         s(info('Bryan Johnson Super Veggie, 1 serving. https://blueprint.bryanjohnson.com/blogs/news/how-to-make-my-anti-aging-lunch-live-to-120. 45 g dry black lentils (~150 g cooked). Shiitake or maitake; nutrition uses shiitake. Thaw the frozen vegetables in the NuWave pan. Do not boil, steam, or brown them.'));
-        s(info('For this pan, Nicholas uses 1500W set to 225°F. There is one NuWave induction cooktop, and it is used for the vegetable pan. Start the black lentils first on the stove and simmer them 18-20 min. About 8 minutes after the lentils start, weigh the frozen vegetables straight into the cold pan on the scale, then set the NuWave to 225°F at 1500W and thaw them so the lentils and vegetables finish together. Do not preheat the pan to 275°F. While the vegetables thaw, grate or grind the ginger into the lentils in a bowl.'));
+        s(info('For this pan, Nicholas uses 1500W set to 225°F. There is one NuWave induction cooktop, and it is used for the vegetable pan. Start the black lentils first on the stove and simmer them 18-20 min. About 8 minutes after the lentils start, weigh the frozen vegetables straight into the cold pan on the scale, then set the NuWave to 225°F at 1500W and thaw them so the lentils and vegetables finish together. Do not preheat the pan to 275°F. While the vegetables thaw, grate the ginger into the lentils and stir in the hemp seeds in a bowl. Keep the Hemp Seed unheated.'));
         const weighLentils = prepOnly(`Weigh dry ${formatIngredient(LENTILS)} before cooking`, { ingredients: [LENTILS] });
         weighLentils.component = 'lentils';
         s(weighLentils);
@@ -10883,23 +10883,23 @@ registerGroup('Blueprint', [
         drainLentils.startWhen(thawTimer);
         drainLentils.component = 'lentils';
         s(drainLentils);
-        const gingerIntoLentils = instruction(`While the vegetables thaw, grate or grind ${formatIngredient(GINGER)} into the drained ${formatIngredient(LENTILS)} in the lentil bowl`, { equipment: [lentilBowl.name], ingredients: [GINGER, LENTILS] });
+        const gingerIntoLentils = instruction(`While the vegetables thaw, grate ${formatIngredient(GINGER)} into the drained ${formatIngredient(LENTILS)} and stir in ${formatIngredient(HEMP)} in the lentil bowl. Keep the Hemp Seed unheated.`, { equipment: [lentilBowl.name], ingredients: [GINGER, LENTILS, HEMP] });
         gingerIntoLentils.waitFor(drainLentils);
         gingerIntoLentils.startWhen(thawTimer);
-        gingerIntoLentils.preparedWhen = { lentils: `While the vegetables thaw, grate or grind ${formatIngredient(GINGER)} into your already-cooked lentils (about 150 g cooked) in the lentil bowl` };
+        gingerIntoLentils.preparedWhen = { lentils: `While the vegetables thaw, grate ${formatIngredient(GINGER)} into your already-cooked lentils (about 150 g cooked) and stir in ${formatIngredient(HEMP)} in the lentil bowl. Keep the Hemp Seed unheated.` };
         s(gingerIntoLentils);
         s(Timer.gate('Is nothing icy in the middle? Check the broccoli stems.', 2, 'm', { equipment: [pan.name], ingredients: [BROCCOLI, CAULIFLOWER, MUSHROOMS] }));
         s(instruction('Uncover the pan. Do not drain the vegetables; keep any liquid in the pan.', { equipment: [pan.name] }));
         s(pan.add([GARLIC, CUMIN], 'stir into the thawed vegetables'));
         s(pan.cook('Keep the same NuWave setting and warm the garlic and cumin, 1-2 min', time.minutes(2), 225, 1500));
         s(instruction('Turn off the NuWave and take the pan off the heat', { equipment: [pan.name] }));
-        const addLentils = instruction(`Add the ${formatIngredient(LENTILS)} and ${formatIngredient(GINGER)} mixture to the pan`, { equipment: [pan.name, lentilBowl.name], ingredients: [LENTILS, GINGER] });
+        const addLentils = instruction(`Add the ${formatIngredient(LENTILS)}, ${formatIngredient(GINGER)}, and ${formatIngredient(HEMP)} mixture to the pan`, { equipment: [pan.name, lentilBowl.name], ingredients: [LENTILS, GINGER, HEMP] });
         addLentils.waitFor(gingerIntoLentils);
-        addLentils.preparedWhen = { lentils: 'Add your already-cooked lentils with the ginger (about 150 g cooked) to the pan' };
+        addLentils.preparedWhen = { lentils: 'Add your already-cooked lentils with the ginger and hemp seeds (about 150 g cooked) to the pan' };
         s(addLentils);
-        s(instruction(`Off the heat, finish with ${formatIngredient(LIME)}, ${formatIngredient(VINEGAR)}, ${formatIngredient(HEMP)}, and ${formatIngredient(OIL)}`, {
+        s(instruction(`Off the heat, finish with ${formatIngredient(LIME)}, ${formatIngredient(VINEGAR)}, and ${formatIngredient(OIL)}`, {
             equipment: [pan.name],
-            ingredients: [LIME, VINEGAR, HEMP, OIL],
+            ingredients: [LIME, VINEGAR, OIL],
         }));
         return steps;
     })()), { planMinutes: 40, portable: false, preparedComponents: [{ id: 'lentils', label: 'lentils', ingredientName: 'Black Lentils' }] }),

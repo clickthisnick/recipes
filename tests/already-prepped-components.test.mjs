@@ -19,8 +19,8 @@ test('Super Veggie can skip lentil steps when the lentils are already made', asy
     assert.equal(document.body.textContent.includes('Wait 8 minutes after the lentils start simmering'), false);
     assert.equal(document.body.textContent.includes('Simmer the lentils on the stove'), false);
     assert.equal(document.body.textContent.includes('Drain 45 g Black Lentils'), false);
-    assert.match(document.body.textContent, /grate or grind .* into your already-cooked lentils/);
-    assert.match(document.body.textContent, /Add your already-cooked lentils with the ginger \(about 150 g cooked\) to the pan/);
+    assert.match(document.body.textContent, /grate .* into your already-cooked lentils .* and stir in .* Hemp Seed/);
+    assert.match(document.body.textContent, /Add your already-cooked lentils with the ginger and hemp seeds \(about 150 g cooked\) to the pan/);
     assert.match(document.body.textContent, /Get out the kitchen scale/);
     assert.ok(document.querySelector('[data-testid="prepared-check-super-veggie-lentils"]'));
 
@@ -28,7 +28,7 @@ test('Super Veggie can skip lentil steps when the lentils are already made', asy
     assert.ok(step);
     step.click();
     assert.equal(document.querySelector('[data-testid="prepared-super-veggie"]'), null);
-    assert.match(document.body.textContent, /Add your already-cooked lentils with the ginger \(about 150 g cooked\) to the pan/);
+    assert.match(document.body.textContent, /Add your already-cooked lentils with the ginger and hemp seeds \(about 150 g cooked\) to the pan/);
 
     document.querySelector('[data-testid="back-top"]').click();
     document.querySelector('[data-testid="start-cooking"]').click();
