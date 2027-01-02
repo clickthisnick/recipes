@@ -3670,6 +3670,18 @@ function nutritionTypeFilters() {
     );
 }
 
+/** @param {string} a @param {string} b */
+function nutritionNameCompare(a, b) {
+    return a.localeCompare(b, undefined, { sensitivity: 'base' });
+}
+
+/** @param {{ type: 'bundle' | 'recipe' | 'ingredient', row: any }} entry */
+function nutritionListedName(entry) {
+    if ('bundle' in entry.row) return entry.row.bundle.name;
+    if ('recipe' in entry.row) return entry.row.recipe.name;
+    return entry.row.food?.name ?? '';
+}
+
 /** @param {'bundle' | 'recipe' | 'ingredient'} type */
 function nutritionTypeVisible(type) {
     if (nutritionTypeFilter === 'all') return true;
@@ -3688,7 +3700,7 @@ function nutritionTypeVisible(type) {
  */
 /** @param {string} groupKey */
 function nutritionGroupExpanded(groupKey) {
-    return nutritionGroupOpen[groupKey] !== false;
+    return nutritionGroupOpen[groupKey] === true;
 }
 
 /**
@@ -3710,8 +3722,10 @@ function nutritionGroupToggle(groupKey, name, type, modified) {
     },
         h('span', { class: 'nutrition-group-chevron', text: open ? '▾' : '▸', attrs: { 'aria-hidden': 'true' } }),
         h('span', { class: 'nutrition-item-name', text: name }),
-        nutritionTypeBadge(type),
-        modified ? h('span', { class: 'nutrition-modified-tag', text: 'Modified' }) : null,
+        h('span', { class: 'nutrition-group-meta' },
+            nutritionTypeBadge(type),
+            modified ? h('span', { class: 'nutrition-modified-tag', text: 'Modified' }) : null,
+        ),
     );
 }
 
@@ -3782,7 +3796,7 @@ function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId, lo
     ));
     if (!open) return;
     const nutrition = recipeNutrition(recipe);
-    nutrition.breakdown.forEach(({ ing, result }) => {
+    [...nutrition.breakdown].sort((a, b) => nutritionNameCompare(a.ing.name, b.ing.name)).forEach(({ ing, result }) => {
         const removed = excluded.has(ing);
         const kcal = result.status === 'ok' ? Math.round(scaleTotals(result.totals, servings).calories) : null;
         body.appendChild(h('tr', {
@@ -3810,7 +3824,7 @@ function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId, lo
             )),
         ));
     });
-    for (const add of nutritionGroupAdds[groupKey] ?? []) {
+    for (const add of [...(nutritionGroupAdds[groupKey] ?? [])].sort((a, b) => nutritionNameCompare(trackerFoods()[a.key]?.name ?? a.key, trackerFoods()[b.key]?.name ?? b.key))) {
         const food = trackerFoods()[add.key];
         if (!food) continue;
         const addTotalsForFood = trackerFoodTotals(food, add.quantity);
@@ -3872,7 +3886,7 @@ function appendNutritionBundleGroup(body, row) {
         ));
     }
     if (!bundleOpen) return;
-    for (const recipeId of row.recipeIds) {
+    for (const recipeId of [...row.recipeIds].sort((a, b) => nutritionNameCompare(state.recipes.get(a)?.name ?? a, state.recipes.get(b)?.name ?? b))) {
         const recipe = state.recipes.get(recipeId);
         if (!recipe) continue;
         if (row.removed.has(recipeId)) {
@@ -3999,7 +4013,10 @@ function appendNutritionStapleGroup(body, food, quantity, totals) {
         ),
     ));
     if (!open) return;
-    for (const part of stapleBundleParts(food)) {
+    for (const part of [...stapleBundleParts(food)].sort((a, b) => nutritionNameCompare(
+        STAPLE_PART_NAMES[/** @type {keyof typeof STAPLE_PART_NAMES} */ (a.key)] ?? a.key,
+        STAPLE_PART_NAMES[/** @type {keyof typeof STAPLE_PART_NAMES} */ (b.key)] ?? b.key,
+    ))) {
         const removed = excluded.has(part.key);
         const raw = TRACKER_STAPLE_PARTS[/** @type {keyof typeof TRACKER_STAPLE_PARTS} */ (part.key)];
         const kcal = raw ? Math.round((raw.calories || 0) * part.quantity * quantity) : null;
@@ -4140,7 +4157,8 @@ function renderNutritionScreen() {
         ...recipeRows.map((row) => ({ type: /** @type {const} */ ('recipe'), row })),
         ...foodRows.map((row) => ({ type: nutritionItemType(row.key, row.food), row })),
     ].filter((entry) => nutritionTypeVisible(entry.type))
-        .sort((a, b) => ['bundle', 'recipe', 'ingredient'].indexOf(a.type) - ['bundle', 'recipe', 'ingredient'].indexOf(b.type));
+        .sort((a, b) => ['bundle', 'recipe', 'ingredient'].indexOf(a.type) - ['bundle', 'recipe', 'ingredient'].indexOf(b.type)
+            || nutritionNameCompare(nutritionListedName(a), nutritionListedName(b)));
 
     listedRows.forEach((entry) => {
         if (entry.type === 'bundle' && 'bundle' in entry.row) {
@@ -4449,7 +4467,8 @@ function renderNutritionAddList() {
     });
     const visible = rows
         .filter((row) => nutritionTypeVisible(row.type))
-        .sort((a, b) => ['bundle', 'recipe', 'ingredient'].indexOf(a.type) - ['bundle', 'recipe', 'ingredient'].indexOf(b.type));
+        .sort((a, b) => ['bundle', 'recipe', 'ingredient'].indexOf(a.type) - ['bundle', 'recipe', 'ingredient'].indexOf(b.type)
+            || nutritionNameCompare(a.node.textContent ?? '', b.node.textContent ?? ''));
     visible.forEach((row) => root.appendChild(row.node));
     if (!visible.length) {
         root.appendChild(h('p', { class: 'empty', text: 'No matching recipes or ingredients.' }));

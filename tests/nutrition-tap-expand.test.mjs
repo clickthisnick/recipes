@@ -15,18 +15,30 @@ test('Nutrition recipe, bundle, and staple groups expand and collapse from the h
 
     fillSearch(document, window, 'Blueprint Pills');
     document.querySelector('[data-testid="nutrition-add-recipe-blueprint-pills"]').click();
+    const pillsToggle = () => document.querySelector('[data-testid="nutrition-toggle-recipe:blueprint-pills"]');
+    assert.equal(pillsToggle().getAttribute('aria-expanded'), 'false');
+    assert.equal(pillsToggle().querySelector('.nutrition-group-chevron').textContent, '▸');
+    assert.equal(document.querySelector('[data-testid^="nutrition-group-ing-blueprint-pills-"]'), null);
+    assert.ok(document.querySelector('[data-testid="nutrition-total-row"]'));
+    pillsToggle().click();
+    assert.equal(pillsToggle().getAttribute('aria-expanded'), 'true');
+    assert.equal(pillsToggle().querySelector('.nutrition-group-chevron').textContent, '▾');
     assert.ok(document.querySelector('[data-testid^="nutrition-group-ing-blueprint-pills-"]'));
-    document.querySelector('[data-testid="nutrition-toggle-recipe:blueprint-pills"]').click();
+    pillsToggle().click();
     assert.equal(document.querySelector('[data-testid^="nutrition-group-ing-blueprint-pills-"]'), null);
     document.querySelector('[data-testid="nutrition-toggle-recipe:blueprint-pills"] .nutrition-type-badge').click();
     assert.ok(document.querySelector('[data-testid^="nutrition-group-ing-blueprint-pills-"]'));
 
     fillSearch(document, window, 'Nutty Pudding');
     document.querySelector('[data-testid="nutrition-add-recipe-protein-nutmix-oliveoil"]').click();
+    assert.equal(document.querySelector('[data-testid^="nutrition-group-ing-protein-nutmix-oliveoil-"]'), null);
+    document.querySelector('[data-testid="nutrition-toggle-recipe:protein-nutmix-oliveoil"]').click();
     assert.ok(document.querySelector('[data-testid^="nutrition-group-ing-protein-nutmix-oliveoil-"]'));
 
     fillSearch(document, window, 'avocado');
     document.querySelector('[data-testid="tracker-add-avocado_with_olives"]').click();
+    assert.equal(document.querySelector('[data-testid^="nutrition-group-ing-avocado_with_olives-"]'), null);
+    document.querySelector('[data-testid="nutrition-toggle-staple:avocado_with_olives"]').click();
     const avocadoParts = [...document.querySelectorAll('[data-testid^="nutrition-group-ing-avocado_with_olives-"]')];
     assert.equal(avocadoParts.length, 2);
     assert.match(document.body.textContent, /Medium Avocado/);
@@ -49,11 +61,21 @@ test('Nutrition recipe, bundle, and staple groups expand and collapse from the h
             missing.push(`${id}: not addable`);
             continue;
         }
+        if (document.querySelector(`[data-testid="nutrition-row-${id}"]`)) continue;
         add.click();
+        if (document.querySelector(`[data-testid^="nutrition-group-ing-${id}-"]`)) {
+            missing.push(`${id}: started expanded`);
+            continue;
+        }
+        document.querySelector(`[data-testid="nutrition-toggle-recipe:${id}"]`)?.click();
         if (!document.querySelector(`[data-testid^="nutrition-group-ing-${id}-"]`)) missing.push(id);
     }
     assert.deepEqual(missing, []);
 
     assert.equal(app.recipeById('blueprint-longevity-drink').name, 'Morning Blueprint Vitamin Mix');
     assert.equal(app.recipeById('blueprint-longevity-drink-raspberry').name, 'Blueprint Longevity Drink (Raspberry Longevity Mix)');
+
+    const advanced = document.querySelector('[data-testid="nutrition-advanced"]');
+    assert.equal(advanced.open, false);
+    assert.ok(document.querySelector('[data-testid="nutrition-total-row"]'));
 });

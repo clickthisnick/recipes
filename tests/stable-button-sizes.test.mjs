@@ -50,6 +50,7 @@ test('minus and trash buttons use identical dimensions everywhere they swap', as
     el('back-top').click();
     el(`recipe-${id}`).click();
     el('open-nutrition').click();
+    el(`nutrition-toggle-recipe:${id}`).click();
     const trash = dimensions(el(`nutrition-remove-${id}`));
     el(`nutrition-add-${id}`).click();
     assert.equal(el(`nutrition-remove-${id}`).querySelector('svg'), null);

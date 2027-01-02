@@ -1132,11 +1132,20 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     font-size: 16px;
 }
 
+.nutrition-group-header th,
+.nutrition-group-header td {
+    vertical-align: middle;
+}
+
 .nutrition-group-toggle {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+        "chevron name"
+        ". meta";
     align-items: center;
-    gap: 4px 8px;
+    column-gap: 4px;
+    row-gap: 2px;
     inline-size: 100%;
     max-inline-size: 100%;
     min-block-size: 44px;
@@ -1149,8 +1158,24 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
 }
 
 .nutrition-group-toggle .nutrition-item-name {
-    flex: 1 1 6rem;
+    grid-area: name;
     min-inline-size: 0;
+    text-box: trim-both cap alphabetic;
+}
+
+.nutrition-group-meta {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-inline-size: 0;
+}
+
+.nutrition-group-toggle .nutrition-type-badge,
+.nutrition-group-toggle .nutrition-modified-tag {
+    margin-left: 0;
+    margin-inline-start: 0;
 }
 
 .nutrition-group-toggle:focus-visible {
@@ -1159,12 +1184,16 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
 }
 
 .nutrition-group-chevron {
-    flex: 0 0 44px;
+    grid-area: chevron;
+    align-self: center;
+    min-inline-size: 1.25rem;
     min-block-size: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 18px;
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
 }
 
 .nutrition-type-filters {
