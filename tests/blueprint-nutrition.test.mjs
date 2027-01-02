@@ -39,7 +39,7 @@ test('blueprint flavor recipes keep separate nutrition totals', async () => {
     document.dispatchEvent(new window.Event('DOMContentLoaded'));
 
     const bundle = document.querySelector('[data-testid="bundle-daily-blueprint"]').textContent;
-    assert.match(bundle, /Blood Orange Longevity Mix/);
+    assert.match(bundle, /Morning Blueprint Vitamin Mix/);
     assert.match(bundle, /Protein, Nut Mix & Olive Oil/);
     assert.equal(bundle.includes('Raspberry'), false);
     assert.equal(bundle.includes('Super Shrooms'), false);
@@ -97,7 +97,7 @@ test('blueprint flavor recipes keep separate nutrition totals', async () => {
         };
     };
 
-    const blood = openNutrition('blueprint-longevity-drink', 'Blood Orange');
+    const blood = openNutrition('blueprint-longevity-drink', 'Morning Blueprint Vitamin Mix');
     const bloodMacros = recipeRow(blood, 'blueprint-longevity-drink');
     const bloodPanel = advanced();
     const bloodMix = row(bloodPanel, 'Longevity Mix');

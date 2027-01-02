@@ -412,6 +412,10 @@ let nutritionAddTarget = null;
 /** @type {string | null} */
 let nutritionResetTarget = null;
 let nutritionAddRecipeQuery = '';
+/** @type {Record<string, boolean>} */
+let nutritionGroupOpen = {};
+/** @type {Record<string, string[]>} */
+let nutritionStapleExcluded = {};
 /** @type {'all' | 'bundles' | 'recipes' | 'ingredients'} */
 let nutritionTypeFilter = 'all';
 const NUTRITION_BUNDLE_STAPLES = new Set([
@@ -463,6 +467,7 @@ function saveNutritionGroups() {
         adds: nutritionGroupAdds,
         removedRecipes: nutritionRemovedRecipes,
         excluded: Object.fromEntries([...nutritionExclusions].map(([id, set]) => [id, [...set].map((ing) => ing.name)])),
+        stapleExcluded: nutritionStapleExcluded,
     }));
 }
 
@@ -474,6 +479,7 @@ function loadNutritionGroups() {
         nutritionBundleIds = Array.isArray(parsed.bundles) ? parsed.bundles.filter((/** @type {unknown} */ id) => typeof id === 'string') : [];
         nutritionGroupAdds = parsed.adds && typeof parsed.adds === 'object' ? parsed.adds : {};
         nutritionRemovedRecipes = parsed.removedRecipes && typeof parsed.removedRecipes === 'object' ? parsed.removedRecipes : {};
+        nutritionStapleExcluded = parsed.stapleExcluded && typeof parsed.stapleExcluded === 'object' ? parsed.stapleExcluded : {};
         nutritionExclusions.clear();
         for (const [id, names] of Object.entries(parsed.excluded ?? {})) {
             const recipe = state.recipes.get(id);
@@ -496,6 +502,7 @@ function nutritionGroupModified(groupKey) {
         return [...new Set(bundle?.recipeIds ?? [])].some((id) => nutritionGroupModified(`recipe:${resolveRecipeRef(id).id}`));
     }
     if (groupKey.startsWith('recipe:')) return getNutritionExcluded(groupKey.slice('recipe:'.length)).size > 0;
+    if (groupKey.startsWith('staple:')) return (nutritionStapleExcluded[groupKey.slice('staple:'.length)] ?? []).length > 0;
     return false;
 }
 
@@ -3677,26 +3684,65 @@ function nutritionTypeVisible(type) {
  * @param {number} servings
  * @param {NutritionTotals} totals
  * @param {string | null} bundleId
+ * @param {string | null} [loggedKey]
  */
-function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId) {
+/** @param {string} groupKey */
+function nutritionGroupExpanded(groupKey) {
+    return nutritionGroupOpen[groupKey] !== false;
+}
+
+/**
+ * @param {string} groupKey
+ * @param {string} name
+ * @param {'bundle' | 'recipe' | 'ingredient'} type
+ * @param {boolean} modified
+ */
+function nutritionGroupToggle(groupKey, name, type, modified) {
+    const open = nutritionGroupExpanded(groupKey);
+    return h('button', {
+        class: 'nutrition-group-toggle',
+        testid: `nutrition-toggle-${groupKey}`,
+        attrs: { type: 'button', 'aria-expanded': open ? 'true' : 'false' },
+        on: { click: () => {
+            nutritionGroupOpen[groupKey] = !nutritionGroupExpanded(groupKey);
+            renderNutritionScreen();
+        } },
+    },
+        h('span', { class: 'nutrition-group-chevron', text: open ? '▾' : '▸', attrs: { 'aria-hidden': 'true' } }),
+        h('span', { class: 'nutrition-item-name', text: name }),
+        nutritionTypeBadge(type),
+        modified ? h('span', { class: 'nutrition-modified-tag', text: 'Modified' }) : null,
+    );
+}
+
+/**
+ * @param {HTMLTableSectionElement} body
+ * @param {Recipe} recipe
+ * @param {number} servings
+ * @param {NutritionTotals} totals
+ * @param {string | null} bundleId
+ * @param {string | null} [loggedKey]
+ */
+function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId, loggedKey = null) {
     const groupKey = `recipe:${recipe.id}`;
     const modified = nutritionGroupModified(groupKey);
     const excluded = getNutritionExcluded(recipe.id);
+    const open = nutritionGroupExpanded(groupKey);
     body.appendChild(h('tr', {
         class: `nutrition-item-row nutrition-type-recipe nutrition-group-header${modified ? ' nutrition-group-modified' : ''}`,
         testid: `nutrition-row-${recipe.id}`,
     },
-        h('th', { attrs: { scope: 'row' } },
-            h('span', { class: 'nutrition-item-name', text: recipe.name }),
-            nutritionTypeBadge('recipe'),
-            modified ? h('span', { class: 'nutrition-modified-tag', text: 'Modified' }) : null,
-        ),
+        h('th', { attrs: { scope: 'row' } }, nutritionGroupToggle(groupKey, recipe.name, 'recipe', modified)),
         ...nutritionMetricCells(totals),
     ));
     body.appendChild(h('tr', { class: `nutrition-controls-row nutrition-group-controls${modified ? ' nutrition-group-modified' : ''}` },
         h('td', { colSpan: 5 },
             h('div', { class: 'nutrition-serving-controls' },
-                nutritionMinusOrTrash(isLowestScale(recipe, servings) ? 1 : servings, recipe.name, () => {
+                nutritionMinusOrTrash(loggedKey ? servings : (isLowestScale(recipe, servings) ? 1 : servings), recipe.name, () => {
+                    if (loggedKey) {
+                        setTrackerFoodQuantity(loggedKey, 0);
+                        return;
+                    }
                     if (bundleId) {
                         nutritionRemovedRecipes[bundleId] = [...new Set([...(nutritionRemovedRecipes[bundleId] ?? []), recipe.id])];
                         saveNutritionGroups();
@@ -3705,16 +3751,22 @@ function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId) {
                     }
                     dropNutritionRecipe(recipe.id);
                 }, () => {
-                    setNutritionServings(recipe.id, steppedScale(recipe, servings, -1));
-                    renderNutritionScreen();
-                }, `nutrition-remove-${recipe.id}`),
+                    if (loggedKey) setTrackerFoodQuantity(loggedKey, stepTrackerQuantity(servings, -1));
+                    else {
+                        setNutritionServings(recipe.id, steppedScale(recipe, servings, -1));
+                        renderNutritionScreen();
+                    }
+                }, loggedKey ? `tracker-minus-${loggedKey}` : `nutrition-remove-${recipe.id}`),
                 h('span', { class: 'nutrition-serving-count', text: `×${servings}`, testid: `nutrition-servings-${recipe.id}` }),
                 (() => {
                     const plus = nutritionControl('nutrition-serving-btn', '+', `Add a serving of ${recipe.name}`, () => {
                         if (plus.getAttribute('aria-disabled') === 'true') return;
-                        setNutritionServings(recipe.id, steppedScale(recipe, servings, 1));
-                        renderNutritionScreen();
-                    }, `nutrition-add-${recipe.id}`);
+                        if (loggedKey) setTrackerFoodQuantity(loggedKey, stepTrackerQuantity(servings, 1));
+                        else {
+                            setNutritionServings(recipe.id, steppedScale(recipe, servings, 1));
+                            renderNutritionScreen();
+                        }
+                    }, loggedKey ? `tracker-plus-${loggedKey}` : `nutrition-add-${recipe.id}`);
                     const allowed = recipeAllowedScales(recipe);
                     setStepperDisabled(plus, allowed.length > 0 && servings >= allowed[allowed.length - 1]);
                     return plus;
@@ -3728,6 +3780,7 @@ function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId) {
             ),
         ),
     ));
+    if (!open) return;
     const nutrition = recipeNutrition(recipe);
     nutrition.breakdown.forEach(({ ing, result }) => {
         const removed = excluded.has(ing);
@@ -3799,15 +3852,13 @@ function appendNutritionRecipeGroup(body, recipe, servings, totals, bundleId) {
  */
 function appendNutritionBundleGroup(body, row) {
     const modified = nutritionGroupModified(`bundle:${row.bundle.id}`);
+    const bundleKey = `bundle:${row.bundle.id}`;
+    const bundleOpen = nutritionGroupExpanded(bundleKey);
     body.appendChild(h('tr', {
         class: `nutrition-item-row nutrition-type-bundle nutrition-group-header${modified ? ' nutrition-group-modified' : ''}`,
         testid: `nutrition-row-bundle-${row.bundle.id}`,
     },
-        h('th', { attrs: { scope: 'row' } },
-            h('span', { class: 'nutrition-item-name', text: row.bundle.name }),
-            nutritionTypeBadge('bundle'),
-            modified ? h('span', { class: 'nutrition-modified-tag', text: 'Modified' }) : null,
-        ),
+        h('th', { attrs: { scope: 'row' } }, nutritionGroupToggle(bundleKey, row.bundle.name, 'bundle', modified)),
         ...nutritionMetricCells(row.totals),
     ));
     if (modified) {
@@ -3820,6 +3871,7 @@ function appendNutritionBundleGroup(body, row) {
             })),
         ));
     }
+    if (!bundleOpen) return;
     for (const recipeId of row.recipeIds) {
         const recipe = state.recipes.get(recipeId);
         if (!recipe) continue;
@@ -3851,10 +3903,156 @@ function resetNutritionGroup(groupKey) {
         saveNutritionGroups();
         return;
     }
+    if (groupKey.startsWith('staple:')) {
+        const stapleKey = groupKey.slice('staple:'.length);
+        delete nutritionStapleExcluded[stapleKey];
+        delete nutritionGroupAdds[groupKey];
+        saveNutritionGroups();
+        return;
+    }
     const recipeId = groupKey.slice('recipe:'.length);
     nutritionExclusions.delete(recipeId);
     delete nutritionGroupAdds[groupKey];
     saveNutritionGroups();
+}
+
+/** @param {any} food */
+function stapleBundleParts(food) {
+    return Array.isArray(food?.parts) ? food.parts : [];
+}
+
+/** @param {string} key @param {any} food @param {number} quantity */
+function nutritionLoggedTotals(key, food, quantity) {
+    if (food.kind === 'recipe' && nutritionGroupModified(key)) {
+        const recipeId = resolveRecipeRef(key.slice('recipe:'.length)).id;
+        return recipeGroupTotals(recipeId, quantity);
+    }
+    if (NUTRITION_BUNDLE_STAPLES.has(food.key) && nutritionGroupModified(`staple:${food.key}`)) {
+        return stapleGroupTotals(food, quantity);
+    }
+    return trackerFoodTotals(food, quantity);
+}
+
+/** @param {any} food @param {number} quantity */
+function stapleGroupTotals(food, quantity) {
+    const excluded = new Set(nutritionStapleExcluded[food.key] ?? []);
+    let totals = emptyTotals();
+    for (const part of stapleBundleParts(food)) {
+        if (excluded.has(part.key)) continue;
+        const raw = TRACKER_STAPLE_PARTS[/** @type {keyof typeof TRACKER_STAPLE_PARTS} */ (part.key)];
+        if (!raw) continue;
+        totals = addTotals(totals, scaleTotals({
+            ...emptyTotals(),
+            calories: raw.calories || 0,
+            protein: raw.protein || 0,
+            carbs: raw.carbs || 0,
+            fat: raw.fat || 0,
+            saturatedFat: raw.saturatedFat || 0,
+            fiber: raw.fiber || 0,
+            sugar: raw.sugar || 0,
+            sodium: raw.sodium || 0,
+        }, part.quantity * quantity));
+    }
+    if (!stapleBundleParts(food).length) totals = trackerFoodTotals(food, quantity);
+    for (const add of nutritionGroupAdds[`staple:${food.key}`] ?? []) {
+        const added = trackerFoods()[add.key];
+        if (added) totals = addTotals(totals, trackerFoodTotals(added, add.quantity));
+    }
+    return totals;
+}
+
+/**
+ * @param {HTMLTableSectionElement} body
+ * @param {any} food
+ * @param {number} quantity
+ * @param {NutritionTotals} totals
+ */
+function appendNutritionStapleGroup(body, food, quantity, totals) {
+    const groupKey = `staple:${food.key}`;
+    const modified = nutritionGroupModified(groupKey);
+    const open = nutritionGroupExpanded(groupKey);
+    const excluded = new Set(nutritionStapleExcluded[food.key] ?? []);
+    body.appendChild(h('tr', {
+        class: `nutrition-item-row nutrition-type-bundle nutrition-group-header${modified ? ' nutrition-group-modified' : ''}`,
+        testid: `nutrition-row-${food.key}`,
+    },
+        h('th', { attrs: { scope: 'row' } }, nutritionGroupToggle(groupKey, food.name, 'bundle', modified)),
+        ...nutritionMetricCells(totals),
+    ));
+    body.appendChild(h('tr', { class: `nutrition-controls-row nutrition-group-controls${modified ? ' nutrition-group-modified' : ''}` },
+        h('td', { colSpan: 5 },
+            h('div', { class: 'nutrition-serving-controls' },
+                nutritionMinusOrTrash(quantity, food.name, () => setTrackerFoodQuantity(food.key, 0), () => {
+                    setTrackerFoodQuantity(food.key, stepTrackerQuantity(quantity, -1));
+                }, `tracker-minus-${food.key}`),
+                h('span', { class: 'nutrition-serving-count', text: `×${formatTrackerQty(quantity)}`, testid: `tracker-qty-${food.key}` }),
+                nutritionControl('nutrition-serving-btn', '+', `Increase ${food.name}`, () => {
+                    setTrackerFoodQuantity(food.key, stepTrackerQuantity(quantity, 1));
+                }, `tracker-plus-${food.key}`),
+                modified ? h('button', {
+                    class: 'nutrition-reset-btn',
+                    text: 'Reset to original',
+                    testid: `nutrition-reset-${food.key}`,
+                    on: { click: () => { nutritionResetTarget = groupKey; renderNutritionScreen(); } },
+                }) : null,
+            ),
+        ),
+    ));
+    if (!open) return;
+    for (const part of stapleBundleParts(food)) {
+        const removed = excluded.has(part.key);
+        const raw = TRACKER_STAPLE_PARTS[/** @type {keyof typeof TRACKER_STAPLE_PARTS} */ (part.key)];
+        const kcal = raw ? Math.round((raw.calories || 0) * part.quantity * quantity) : null;
+        const label = STAPLE_PART_NAMES[/** @type {keyof typeof STAPLE_PART_NAMES} */ (part.key)] ?? part.key;
+        body.appendChild(h('tr', {
+            class: `nutrition-group-ingredient${removed ? ' nutrition-group-removed' : ''}${modified ? ' nutrition-group-modified' : ''}`,
+            testid: `nutrition-group-ing-${food.key}-${part.key}`,
+        },
+            h('th', { attrs: { scope: 'row', colspan: '5' } }, h('div', { class: 'nutrition-group-line' },
+                removed
+                    ? nutritionControl('nutrition-restore-btn', 'Undo', `Restore ${label}`, () => {
+                        nutritionStapleExcluded[food.key] = (nutritionStapleExcluded[food.key] ?? []).filter((key) => key !== part.key);
+                        saveNutritionGroups();
+                        renderNutritionScreen();
+                    }, `nutrition-restore-${food.key}-${part.key}`)
+                    : h('button', {
+                        class: 'nutrition-ingredient-toggle nutrition-trash-btn',
+                        testid: `nutrition-exclude-${food.key}-${part.key}`,
+                        on: { click: () => {
+                            nutritionStapleExcluded[food.key] = [...new Set([...(nutritionStapleExcluded[food.key] ?? []), part.key])];
+                            saveNutritionGroups();
+                            renderNutritionScreen();
+                        } },
+                    }, nutritionTrashIcon(), srOnly(`Remove ${label} from ${food.name}`)),
+                h('span', { class: 'nutrition-group-ingredient-name', text: part.quantity === 1 ? label : `${label} ×${part.quantity}` }),
+                h('span', { class: 'nutrition-group-kcal', text: `${kcal === null ? '—' : kcal} kcal${removed ? ' · Removed' : ''}` }),
+            )),
+        ));
+    }
+    for (const add of nutritionGroupAdds[groupKey] ?? []) {
+        const added = trackerFoods()[add.key];
+        if (!added) continue;
+        body.appendChild(h('tr', { class: `nutrition-group-ingredient nutrition-group-added${modified ? ' nutrition-group-modified' : ''}` },
+            h('th', { attrs: { scope: 'row', colspan: '5' } }, h('div', { class: 'nutrition-group-line' },
+                h('span', { class: 'nutrition-group-ingredient-name', text: `${added.name} ×${formatTrackerQty(add.quantity)}` }),
+                h('span', { class: 'nutrition-added-tag', text: 'Added' }),
+            )),
+        ));
+    }
+    body.appendChild(h('tr', { class: `nutrition-group-add-row${modified ? ' nutrition-group-modified' : ''}` },
+        h('td', { colSpan: 5 },
+            h('button', {
+                class: 'nutrition-add-to-group',
+                text: `+ Add ingredient to ${food.name}`,
+                testid: `nutrition-add-to-${food.key}`,
+                on: { click: () => {
+                    nutritionAddTarget = groupKey;
+                    renderNutritionScreen();
+                    document.getElementById('nutrition-recipe-search')?.focus();
+                } },
+            }),
+        ),
+    ));
 }
 
 function renderNutritionScreen() {
@@ -3899,7 +4097,7 @@ function renderNutritionScreen() {
     });
 
     const foodRows = logged.map(({ key, food, quantity }) => ({
-        key, food, quantity, totals: trackerFoodTotals(food, quantity),
+        key, food, quantity, totals: nutritionLoggedTotals(key, food, quantity),
     }));
 
     const bundleRows = nutritionBundleIds.flatMap((id) => {
@@ -3956,6 +4154,17 @@ function renderNutritionScreen() {
         }
         if (!('food' in entry.row)) return;
         const { key, food, quantity, totals } = entry.row;
+        if (food.kind === 'recipe') {
+            const recipe = state.recipes.get(resolveRecipeRef(key.slice('recipe:'.length)).id);
+            if (recipe) {
+                appendNutritionRecipeGroup(body, recipe, quantity, totals, null, key);
+                return;
+            }
+        }
+        if (NUTRITION_BUNDLE_STAPLES.has(food.key)) {
+            appendNutritionStapleGroup(body, food, quantity, totals);
+            return;
+        }
         body.appendChild(h('tr', { class: `nutrition-item-row nutrition-type-${entry.type}`, testid: `nutrition-row-${key}` },
             h('th', { attrs: { scope: 'row' } }, h('span', { class: 'nutrition-item-name', text: food.name }), nutritionTypeBadge(entry.type)),
             ...nutritionMetricCells(totals),
@@ -10859,7 +11068,7 @@ function nuttyPudding(withShrooms) {
 registerGroup('Blueprint', [
     withPlan(createRecipe('protein-nutmix-oliveoil', 'Blueprint (Nutty Pudding) - Protein, Nut Mix & Olive Oil', nuttyPudding()), { planMinutes: 5 }),
     withPlan(createRecipe('protein-nutmix-oliveoil-super-shrooms', 'Blueprint (Nutty Pudding) - Protein, Nut Mix, Olive Oil & Super Shrooms', nuttyPudding(true)), { planMinutes: 5 }),
-    withPlan(createRecipe('blueprint-longevity-drink', 'Blueprint Longevity Drink (Blood Orange Longevity Mix)', longevityDrink('Blood Orange')), { planMinutes: 3 }),
+    withPlan(createRecipe('blueprint-longevity-drink', 'Morning Blueprint Vitamin Mix', longevityDrink('Blood Orange')), { planMinutes: 3 }),
     withPlan(createRecipe('blueprint-longevity-drink-raspberry', 'Blueprint Longevity Drink (Raspberry Longevity Mix)', longevityDrink('Raspberry')), { planMinutes: 3 }),
     withPlan(createRecipe('super-veggie', 'Super Veggie', (() => {
         /** @type {Step[]} */
@@ -11290,11 +11499,21 @@ function stapleFromParts(parts) {
     }
     return totals;
 }
+const STAPLE_PART_NAMES = {
+    medium_avocado: 'Medium Avocado',
+    '4_Kalamata_Olives': '4 Kalamata Olives',
+    Blueprint_Longevity_Protein: 'Blueprint Longevity Protein',
+    Blueprint_Blueberry_Nut_Mix: 'Blueprint Blueberry Nut Mix',
+    Blueprint_Cocoa: 'Blueprint Cocoa',
+    Blueprint_Olive_Oil_Tbsp: 'Blueprint Olive Oil',
+    Blueprint_Macadamia_Puree: 'Blueprint Macadamia Puree',
+    Blueprint_Longevity_Vitamin_Mix: 'Blueprint Longevity Vitamin Mix',
+};
 const TRACKER_STAPLES = [
-    { key: 'bp_longevity_vitamin_mix', name: 'Blueprint Longevity Vitamin Mix', serving: '1 serving', aliases: ['vitamin mix', 'longevity vitamin', 'Blueprint_Longevity_Vitamin_Mix'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Vitamin_Mix', quantity: 1 }]) },
-    { key: 'bp_longevity_protein', name: 'Blueprint Longevity Protein (legacy mix)', serving: '1 bowl', aliases: ['blueprint protein'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }, { key: 'Blueprint_Macadamia_Puree', quantity: 1 }]) },
-    { key: 'bp_longevity_protein_without_macadamia', name: 'Blueprint Longevity Protein (No Macadamia)', serving: '1 bowl', aliases: ['protein no macadamia'], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }]) },
-    { key: 'avocado_with_olives', name: 'Medium Avocado + 4 Kalamata Olives', serving: '1 plate', aliases: ['avocado olives', 'kalamata'], nutrition: stapleFromParts([{ key: 'medium_avocado', quantity: 1 }, { key: '4_Kalamata_Olives', quantity: 1 }]) },
+    { key: 'bp_longevity_vitamin_mix', name: 'Blueprint Longevity Vitamin Mix', serving: '1 serving', aliases: ['vitamin mix', 'longevity vitamin', 'Blueprint_Longevity_Vitamin_Mix'], parts: [{ key: 'Blueprint_Longevity_Vitamin_Mix', quantity: 1 }], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Vitamin_Mix', quantity: 1 }]) },
+    { key: 'bp_longevity_protein', name: 'Blueprint Longevity Protein (legacy mix)', serving: '1 bowl', aliases: ['blueprint protein'], parts: [{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }, { key: 'Blueprint_Macadamia_Puree', quantity: 1 }], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }, { key: 'Blueprint_Macadamia_Puree', quantity: 1 }]) },
+    { key: 'bp_longevity_protein_without_macadamia', name: 'Blueprint Longevity Protein (No Macadamia)', serving: '1 bowl', aliases: ['protein no macadamia'], parts: [{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }], nutrition: stapleFromParts([{ key: 'Blueprint_Longevity_Protein', quantity: 1 }, { key: 'Blueprint_Blueberry_Nut_Mix', quantity: 1 }, { key: 'Blueprint_Cocoa', quantity: 1 }, { key: 'Blueprint_Olive_Oil_Tbsp', quantity: 2 }]) },
+    { key: 'avocado_with_olives', name: 'Medium Avocado + 4 Kalamata Olives', serving: '1 plate', aliases: ['avocado olives', 'kalamata'], parts: [{ key: 'medium_avocado', quantity: 1 }, { key: '4_Kalamata_Olives', quantity: 1 }], nutrition: stapleFromParts([{ key: 'medium_avocado', quantity: 1 }, { key: '4_Kalamata_Olives', quantity: 1 }]) },
     { key: 'blueprint_vanilla_metabolic_protein', name: 'Blueprint Vanilla Metabolic Protein (With Water)', serving: '1 shake', aliases: ['vanilla protein', 'blueprint vanilla protein', 'blueprint_bananna_protein'], nutrition: stapleFromParts([{ key: 'Blueprint_Vanilla_Metabolic_Protein', quantity: 1 }]) },
     { key: 'grams_65_black_lentils_dry', name: '365 Organic Black Lentils (65g dry)', serving: '65 g dry', aliases: ['black lentils dry', '365 lentils'], nutrition: nStaple(260, 20, 45, 2, 0, 14, 0, 0) },
     { key: 'psyillium_husks', name: 'Whole Foods Organic Psyllium Husks', serving: '1 tbsp', aliases: ['psyllium husks', 'psyillium'], nutrition: nStaple(20, 0, 8, 0, 0, 7, 0, 0) },
@@ -11390,11 +11609,11 @@ export function trackerCatalog() {
             const computed = recipeNutrition(recipe);
             const yielded = recipeYield(recipe);
             const nutrition = computed.covered ? trackerNutrients(scaleNutritionTotals(computed.totals, yielded.count)) : null;
-            if (nutrition) recipes.push({ key: `recipe:${recipe.id}`, name: recipe.name, serving: yielded.serving, kind: 'recipe', aliases: [recipe.id, recipe.name], ...nutrition });
+            if (nutrition) recipes.push({ key: `recipe:${recipe.id}`, name: recipe.name, serving: yielded.serving, kind: 'recipe', aliases: [recipe.id, recipe.name, ...(recipe.id === 'blueprint-longevity-drink' ? ['Blueprint Longevity Drink (Blood Orange Longevity Mix)'] : [])], ...nutrition });
         } catch { /* skip incomplete recipes */ }
     }
     const staples = TRACKER_STAPLES.map((food) => ({
-        key: food.key, name: food.name, serving: food.serving, kind: 'staple', aliases: food.aliases, ...trackerNutrients(food.nutrition),
+        key: food.key, name: food.name, serving: food.serving, kind: 'staple', aliases: food.aliases, parts: food.parts ?? [], ...trackerNutrients(food.nutrition),
     }));
     return { products, recipes, staples };
 }

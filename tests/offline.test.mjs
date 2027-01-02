@@ -36,7 +36,7 @@ test('pages ship a tight CSP and the recipe app can install for offline use', ()
     assert.equal(manifest.display, 'standalone');
 
     const worker = readFileSync(resolve('sw.js'), 'utf8');
-    assert.match(worker, /recipes-shell-v1/);
+    assert.match(worker, /recipes-shell-v2/);
     assert.match(worker, /\.\/main\.html/);
     assert.match(worker, /\.\/src\/file\.js/);
     assert.match(worker, /ignoreSearch: true/);

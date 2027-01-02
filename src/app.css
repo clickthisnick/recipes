@@ -1132,6 +1132,41 @@ details[open] > summary :is(.info-step-caret, .prep-info-caret)::before {
     font-size: 16px;
 }
 
+.nutrition-group-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+.nutrition-group-toggle .nutrition-item-name {
+    flex: 1 1 6rem;
+    min-inline-size: 0;
+}
+
+.nutrition-group-toggle:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 3px;
+}
+
+.nutrition-group-chevron {
+    flex: 0 0 44px;
+    min-block-size: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+}
+
 .nutrition-type-filters {
     display: flex;
     flex-wrap: wrap;
