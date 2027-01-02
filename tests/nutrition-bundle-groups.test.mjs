@@ -18,6 +18,9 @@ test('nutrition groups a recipe, marks edits, and resets without changing the re
     assert.ok(header);
     assert.match(header.textContent, /Super Veggie/);
     assert.match(header.textContent, /Recipe/);
+    assert.equal(document.querySelector('[data-testid="nutrition-toggle-recipe:super-veggie"]').getAttribute('aria-expanded'), 'false');
+    assert.equal(document.querySelector('[data-testid^="nutrition-group-ing-super-veggie-"]'), null);
+    document.querySelector('[data-testid="nutrition-toggle-recipe:super-veggie"]').click();
     const ingredient = document.querySelector('[data-testid^="nutrition-group-ing-super-veggie-"]');
     assert.ok(ingredient);
     const before = document.querySelector('[data-testid="nutrition-total-row"]').textContent;
@@ -51,6 +54,11 @@ test('nutrition groups a recipe, marks edits, and resets without changing the re
     assert.ok(bundleHeader);
     assert.match(bundleHeader.textContent, /Daily Blueprint/);
     assert.match(bundleHeader.textContent, /Bundle/);
+    assert.equal(document.querySelector('[data-testid="nutrition-toggle-bundle:daily-blueprint"]').getAttribute('aria-expanded'), 'false');
+    assert.equal(document.querySelector('[data-testid="nutrition-row-blueprint-smoothie"]'), null);
+    document.querySelector('[data-testid="nutrition-toggle-bundle:daily-blueprint"]').click();
     assert.ok(document.querySelector('[data-testid="nutrition-row-blueprint-smoothie"]'));
+    assert.equal(document.querySelector('[data-testid^="nutrition-group-ing-blueprint-smoothie-"]'), null);
+    document.querySelector('[data-testid="nutrition-toggle-recipe:blueprint-smoothie"]').click();
     assert.ok(document.querySelector('[data-testid^="nutrition-group-ing-blueprint-smoothie-"]'));
 });

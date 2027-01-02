@@ -18,6 +18,8 @@ test('main.html keeps iOS Safari zoom, viewport-fit, and a 16px-or-larger search
     assert.match(css, /\.nutrition-serving-btn\s*\{[^}]*height:\s*44px/s);
     assert.match(css, /\.nutrition-serving-btn\s*\{[^}]*width:\s*44px/s);
     assert.match(css, /\.nutrition-url-choice button\s*\{[^}]*min-block-size:\s*44px/s);
+    assert.match(css, /\.nutrition-group-toggle\s*\{[^}]*min-block-size:\s*44px/s);
+    assert.match(css, /\.nutrition-group-chevron\s*\{[^}]*min-block-size:\s*44px/s);
     const js = readFileSync(new URL('../src/file.js', import.meta.url), 'utf8');
     assert.equal(/const audio = createAlarmAudio\(\)/.test(js), false);
     assert.match(js, /function getAudio\(\)/);

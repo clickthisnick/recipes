@@ -82,8 +82,12 @@ test('nutrition ingredient exclusion uses trash and restores the ingredient with
     document.querySelector('[data-testid="clear-selection"]')?.click();
     click('[data-testid="recipe-scrambled-eggs"]');
     click('[data-testid="open-nutrition"]');
+    click('[data-testid="nutrition-toggle-recipe:scrambled-eggs"]');
 
-    const toggle = () => document.querySelector('.nutrition-ingredient-toggle');
+    const toggle = () => [...document.querySelectorAll('.nutrition-group-ingredient')].find((row) => {
+        const kcal = Number((row.querySelector('.nutrition-group-kcal')?.textContent ?? '').replace(/[^\d.]/g, ''));
+        return kcal > 0;
+    })?.querySelector('.nutrition-ingredient-toggle');
     assert.ok(toggle());
     assert.ok(toggle().classList.contains('nutrition-trash-btn'));
     assert.ok(toggle().querySelector('svg'));
