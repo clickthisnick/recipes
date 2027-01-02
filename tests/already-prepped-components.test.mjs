@@ -31,6 +31,7 @@ test('Super Veggie can skip lentil steps when the lentils are already made', asy
     assert.match(document.body.textContent, /Add your already-cooked lentils with the ginger and hemp seeds \(about 150 g cooked\) to the pan/);
 
     document.querySelector('[data-testid="back-top"]').click();
+    document.querySelector('[data-testid="recipe-super-veggie"]').click();
     document.querySelector('[data-testid="start-cooking"]').click();
     const again = document.querySelector('[data-testid="prepared-check-super-veggie-lentils"]');
     assert.ok(again);

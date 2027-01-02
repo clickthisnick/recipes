@@ -44,6 +44,7 @@ test('lowest quantity turns minus into a trash button that removes the recipe', 
     const lentils = 'ing-black-lentils-induction';
     click(`recipe-${smoothie}`);
     click(`recipe-${smoothie}`);
+    click('select-multiple');
     click(`recipe-${lentils}`);
     click('start-cooking');
     minus(`cook-remove-${smoothie}`);

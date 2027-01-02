@@ -48,6 +48,7 @@ test('minus and trash buttons use identical dimensions everywhere they swap', as
     assert.deepEqual(dimensions(el(`cook-remove-${id}`)), cookMinus);
 
     el('back-top').click();
+    el(`recipe-${id}`).click();
     el('open-nutrition').click();
     const trash = dimensions(el(`nutrition-remove-${id}`));
     el(`nutrition-add-${id}`).click();
@@ -82,6 +83,7 @@ test('Cook mode uses one body font size for steps, notes, timers, and controls',
     assert.equal(before, null);
 
     document.querySelector('[data-testid="back-top"]').click();
+    document.querySelector('[data-testid="recipe-ing-black-lentils-induction"]').click();
     document.querySelector('[data-testid="start-cooking"]').click();
     assert.equal(root.classList.contains('cook-screen'), true);
     for (const el of root.querySelectorAll('.panel, .container-header, .info-step-header, .info-step-note, .timer-duration-badge, .waiting-pill, button, .cook-time-badge')) {

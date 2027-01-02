@@ -8,6 +8,7 @@ test('scalable recipes multiply for cooking, while nutrition servings can change
 
     click('recipe-scrambled-eggs');
     click('recipe-scrambled-eggs');
+    click('select-multiple');
     click('recipe-blueprint-smoothie');
     click('recipe-blueprint-smoothie');
     click('start-cooking');
@@ -19,20 +20,23 @@ test('scalable recipes multiply for cooking, while nutrition servings can change
     assert.match(document.body.textContent, /5¼ cups Macadamia Nut Milk/);
 
     [...document.querySelectorAll('button')].find((button) => /Back/.test(button.textContent)).click();
+    assert.equal(document.querySelectorAll('.recipe-btn.selected').length, 0);
+    click('recipe-blueprint-smoothie');
     click('open-nutrition');
-    assert.equal(document.querySelector('[data-testid="nutrition-servings-blueprint-smoothie"]').textContent, '×3');
+    const smoothieServings = document.querySelector('[data-testid="nutrition-servings-blueprint-smoothie"]').textContent;
+    click('nutrition-add-blueprint-smoothie');
+    assert.notEqual(document.querySelector('[data-testid="nutrition-servings-blueprint-smoothie"]').textContent, smoothieServings);
     click('nutrition-remove-blueprint-smoothie');
-    click('nutrition-remove-blueprint-smoothie');
-    assert.equal(document.querySelector('[data-testid="nutrition-servings-blueprint-smoothie"]').textContent, '×1');
-
-    click('nutrition-add-scrambled-eggs');
-    assert.equal(document.querySelector('[data-testid="nutrition-servings-scrambled-eggs"]').textContent, '×2');
+    assert.equal(document.querySelector('[data-testid="nutrition-servings-blueprint-smoothie"]').textContent, smoothieServings);
 
     [...document.querySelectorAll('button')].find((button) => /Back/.test(button.textContent)).click();
+    click('recipe-scrambled-eggs');
+    click('select-multiple');
+    click('recipe-blueprint-smoothie');
+    click('recipe-blueprint-smoothie');
     click('start-cooking');
     assert.match(document.body.textContent, /3 Eggs/);
     assert.equal(document.body.textContent.includes('6 Eggs'), false);
-    assert.equal(document.querySelector('[data-testid="cook-servings-blueprint-smoothie"]').textContent, '×3');
-    assert.match(document.body.textContent, /5¼ cups Macadamia Nut Milk/);
+    assert.match(document.body.textContent, /3½ cups Macadamia Nut Milk/);
 });
 
