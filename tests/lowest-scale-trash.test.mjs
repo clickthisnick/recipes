@@ -86,15 +86,15 @@ test('nutrition ingredient exclusion uses trash and restores the ingredient with
     assert.ok(toggle());
     assert.ok(toggle().classList.contains('nutrition-trash-btn'));
     assert.ok(toggle().querySelector('svg'));
-    assert.match(toggle().textContent, /Exclude .* from totals/);
+    assert.match(toggle().textContent, /Remove .* from /);
     const calories = Number(document.querySelector('[data-testid="nutrition-total-row"] td').textContent);
 
     toggle().click();
-    assert.equal(document.querySelector('.nutrition-ingredient-toggle').textContent.startsWith('+'), true);
-    assert.ok(document.querySelector('.nutrition-ingredient-excluded'));
+    assert.ok(document.querySelector('.nutrition-group-removed'));
+    assert.match(document.querySelector('[data-testid^="nutrition-row-"]').textContent, /Modified/);
     assert.ok(Number(document.querySelector('[data-testid="nutrition-total-row"] td').textContent) < calories);
 
-    toggle().click();
+    document.querySelector('.nutrition-restore-btn').click();
     assert.ok(toggle().querySelector('svg'));
     assert.equal(Number(document.querySelector('[data-testid="nutrition-total-row"] td').textContent), calories);
 
