@@ -1,5 +1,5 @@
 // Offline shell for the recipe app and kitchen tools. Bump CACHE when the precache list changes.
-const CACHE = 'recipes-shell-v1';
+const CACHE = 'recipes-shell-v2';
 const PRECACHE = [
     './',
     './index.html',
