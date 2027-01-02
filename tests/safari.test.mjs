@@ -31,4 +31,6 @@ test('main.html keeps iOS Safari zoom, viewport-fit, and a 16px-or-larger search
     assert.match(css, /\.cook-top-bar \.start-over-btn\.back-top[\s\S]*?font-size:\s*16px/);
     assert.match(css, /\.cook-log-btn\s*\{[^}]*min-block-size:\s*44px/s);
     assert.match(css, /\.cook-log-btn\s*\{[^}]*font-size:\s*16px/s);
+    assert.match(css, /\.volume-equivalent-toggle label\s*\{[^}]*min-block-size:\s*44px/s);
+    assert.match(css, /\.volume-equivalent-toggle label\s*\{[^}]*font-size:\s*16px/s);
 });

@@ -338,7 +338,8 @@ test('blueprint smoothie is scalable, uses more milk, and keeps the old 2x id as
     assert.equal(milk.unit, u.gram);
 
     const text = stepText(single);
-    assert.match(text, /420 g Macadamia Nut Milk \(= 1¾ cups\)/);
+    assert.match(text, /420 g Macadamia Nut Milk/);
+    assert.equal(/1¾ cups/.test(text), false);
     assert.match(text, /1 Organic Banana/);
     assert.match(text, /¼ cup Macadamia Nut/);
     assert.match(text, /Macadamia Nut Milk bottle/);

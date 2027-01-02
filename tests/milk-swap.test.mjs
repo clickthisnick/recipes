@@ -25,7 +25,8 @@ test('dairy-milk recipes can swap to macadamia milk by weight and reset like pre
 
     checkbox.checked = true;
     checkbox.dispatchEvent(new window.Event('change', { bubbles: true }));
-    assert.match(document.body.textContent, /60 g Macadamia Nut Milk \(= ¼ cup\)/);
+    assert.match(document.body.textContent, /60 g Macadamia Nut Milk/);
+    assert.equal(/¼ cup/.test(document.body.textContent), false);
     assert.equal(/Low-Fat Milk/.test(document.body.textContent), false);
 
     document.querySelector('[data-testid="back-top"]').click();
@@ -48,5 +49,6 @@ test('dairy-milk recipes can swap to macadamia milk by weight and reset like pre
     const swappedCalories = Number(document.querySelector('[data-testid="nutrition-row-goodles-noodles"] td').textContent);
     assert.notEqual(swappedCalories, dairyCalories);
     document.querySelector('[data-testid="nutrition-toggle-recipe:goodles-noodles"]').click();
-    assert.match(document.body.textContent, /60 g Macadamia Nut Milk \(= ¼ cup\)/);
+    assert.match(document.body.textContent, /60 g Macadamia Nut Milk/);
+    assert.equal(/¼ cup/.test(document.body.textContent), false);
 });

@@ -131,7 +131,8 @@ test('the recipe screens render from the select list through cooking', async () 
             `Write today's date: ${app.formatTodayDate()} on the Macadamia Nut Milk bottle with a Sharpie`,
         ),
     );
-    assert.match(document.body.textContent, /420 g Macadamia Nut Milk \(= 1¾ cups\)/);
+    assert.match(document.body.textContent, /420 g Macadamia Nut Milk/);
+    assert.equal(/1¾ cups/.test(document.body.textContent), false);
     assert.match(document.body.textContent, /1 inch of headspace/);
 
     const cookRecipe = (id, query) => {
@@ -268,7 +269,8 @@ test('the recipe screens render from the select list through cooking', async () 
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
     document.querySelector('[data-testid="recipe-blueprint-smoothie"]').click();
     open('start-cooking');
-    assert.match(document.body.textContent, /840 g Macadamia Nut Milk \(= 3½ cups\)/);
+    assert.match(document.body.textContent, /840 g Macadamia Nut Milk/);
+    assert.equal(/3½ cups/.test(document.body.textContent), false);
     document.querySelector('[data-testid="cook-add-blueprint-smoothie"]').click();
     assert.match(document.querySelector('[data-testid="cook-servings-blueprint-smoothie"]').textContent, /×3/);
     back();
